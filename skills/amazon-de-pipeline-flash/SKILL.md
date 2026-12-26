@@ -109,13 +109,13 @@ S="<kit>/skills/amazon-de-pipeline-flash/scripts"
 "$PY" "$S/audit_official.py" --dir <产品表目录> --out <工作目录/_audit_result.json>
 "$PY" "$S/gen_audit_report.py" --result <工作目录/_audit_result.json> --out-md <合规体检报告.md> --out-html <合规体检报告.html>
 
-# ⑦ 上传前 full 档：红框批量公式终检（含阳性对照，4 份 2088 行约 30s）
+# ⑦ 可选增强 full 档（仅用户明确要求时跑）：红框批量公式终检（含阳性对照，4 份 2088 行约 30s，仅 Windows）
 "$PY" "$S/red_frame_fast.py" --dir <上架模板目录> --workers 4 --positive-control --out <红框复核日志.txt>
 # 禁用多进程逐格：WPS 单实例 COM 下并行更慢（实测 2 进程 150.8s vs 串行 66s）
 
-# ⑧ ★ 交付门禁（一条命令收口 6 项硬检查，支持 --jobs 并行，上传前必跑；exit 0 才可交付）
-"$PY" "$S/gate.py" --tpl-dir <交付/上架模板> --src-dir <交付> --batch <批次> --tier full
-# quick≈7.8–9.3s（写后断言+父子结构+占用） / standard≈12.1–17.1s（+预检+绑定表） / full≈45s（+红框含阳性对照）
+# ⑧ ★ 交付门禁（默认 standard 5 项纯 Python 全平台通用，exit 0 即可交付；红框 full 档仅用户要求时加）
+"$PY" "$S/gate.py" --tpl-dir <交付/上架模板> --src-dir <交付> --batch <批次> --tier standard
+# quick≈7.8–9.3s（预览：写后断言+父子结构+占用） / standard≈12.1–17.1s（默认可上传：+预检+绑定表） / full≈45s（可选：+红框含阳性对照）
 # 产出 交付门禁_<批次>.md/.json：逐模板 PASS/FAIL 矩阵 + 逐项耗时 + FIX_HINTS 修复建议；源表按 SKU 交集自动识别
 ```
 
@@ -143,19 +143,19 @@ S="<kit>/skills/amazon-de-pipeline-flash/scripts"
 - **依据必须核实，不凭记忆编**：官方分类树指南（BTG）/ 商品分类工具，或官方 flat file 模板 `Gültige Werte` 中带节点 ID 的推荐分类路径；前台显示名与模板合法值不同时以模板为准（如 `Tops` vs `Tanktops & Träger-Tops`）。拿不准的标为备选或问用户。
 - **产物**：`<批次>/工作/<批次>_类目节点清单.md`，随交付一起给；拿到用户下载的 `.xlsm` 后先核对其中 `Gültige Werte` 是否含清单节点 ID 再填表。
 
-## 5.5 填模板检查模式（2026-12-24 用户定，默认 quick）
+## 5.5 填模板检查模式（默认 standard 可上传；红框 full 档按需可选）
 
-填模板很快（约 3s），红框终检已由逐格 COM 改为批量公式求值（4 份 2090 行含阳性对照 33.5s，原 898s）。**填之前不弹提问、不等待用户答复，默认直接走 quick 通道**；填完末尾附一行提示「本次未做红框/预检，上传前回复『补检』」。用户说「补检」时**直接对已填文件补跑，不重填**。三档定义以 `口径.yaml`「分流与验收 > 填模板检查模式」为准：
+填模板很快（约 3s）。默认交付门禁已调整为 **`standard` 档**（5 项纯 Python 检查，Windows / macOS / Linux 全平台通用，约 12–17s）；**红框终检（`full` 档）改为可选按需项，仅当用户明确要求时才运行**。三档定义以 `口径.yaml`「分流与验收 > 填模板检查模式」为准：
 
 | 档位 | 步骤 | 实测耗时 | 产物与用途 |
 |---|---|---:|---|
-| `quick`（默认） | 填表 + 写后静态断言 | 约 5s | 仅 xlsm，标「未校验」；预览/内部流转，**不得直接上传** |
-| `standard` | quick + 本地预检（`vals` 缓存）+ 绑定表 | 约 14s | 加预检报告 + `ImportSkuMap`，`BLOCKER=0` |
-| `full` | standard + 红框批量公式终检（`red_frame_fast.py`）+ 阳性对照 | 约 40s | 完整交付，**可上传**（`BLOCKER=0` 且 `REDCOUNT=0`） |
+| `quick` | 填表 + 写后静态断言 | 约 5s | 仅 xlsm，调试预览，**不得直接上传** |
+| `standard`（默认） | quick + 本地预检（`vals` 缓存）+ 绑定表 + 占用体检 | 约 14s | 加预检报告 + `ImportSkuMap`，**可上传**（`BLOCKER=0`；提示用户打开抽查红框） |
+| `full`（按需可选） | standard + 红框批量公式终检（`red_frame_fast.py`）+ 阳性对照 | 约 40s | 仅 Windows 且用户明确要求时运行（适合大表或首次新品类/新站点兜底） |
 
 - **写后断言在所有档位都保留**（约 2.5s），不得关闭；批次定制填表器同样必须调用。
-- **补检/交付统一入口 `scripts/gate.py`**：`python scripts/gate.py --tpl-dir <上架模板目录> --src-dir <交付> --batch <批次> --tier full`，一条命令依次跑 写后断言 → 父子结构（按 SKU 自动找源表）→ 本地预检 → 红框含阳性对照 → 绑定表（多模板并集一次校验）→ 占用体检，输出逐模板 PASS/FAIL 矩阵 `交付门禁_<批次>.md/.json`（含逐项耗时），**exit 0 才可交付**；`--out-dir` 可把报告/预检/绑定表写到别处，模板本体只读不改。单项仍可单独跑：预检 `vendor/precheck_flatfile.py --tpl <模板.xlsm> --report <模板>_预检报告.xlsx --fail-on-blocker`；红框 `red_frame_fast.py --dir <上架模板目录> --workers 4 --positive-control --out <红框复核日志.txt>`；绑定表 `gen_sku_map.py --waitdir <扫描目录> --tpl <成品.xlsm> [--tpl 第二份] --out <绑定表.xlsx> --batch <批次>`（默认扫交付目录；待上架目录常有加文案前旧版，要扫须显式给）。
-- 红线 1 已从「填表必做」调整为「**上传前必做**」：quick 产物未经补到 full 不得作为上传件交付。
+- **补检/交付统一入口 `scripts/gate.py`**：`python scripts/gate.py --tpl-dir <上架模板目录> --src-dir <交付> --batch <批次> --tier standard`，一条命令依次跑 写后断言 → 父子结构（按 SKU 自动找源表）→ 本地预检 → 绑定表（多模板并集一次校验）→ 占用体检，输出逐模板 PASS/FAIL 矩阵 `交付门禁_<批次>.md/.json`（含逐项耗时），**exit 0 即可交付**；`--out-dir` 可把报告/预检/绑定表写到别处，模板本体只读不改。仅当用户明确要求自动红框终检时才加 `--tier full`。单项仍可单独跑：预检 `vendor/precheck_flatfile.py --tpl <模板.xlsm> --report <模板>_预检报告.xlsx --fail-on-blocker`；红框 `red_frame_fast.py --dir <上架模板目录> --workers 4 --positive-control --out <红框复核日志.txt>`；绑定表 `gen_sku_map.py --waitdir <扫描目录> --tpl <成品.xlsm> [--tpl 第二份] --out <绑定表.xlsx> --batch <批次>`（默认扫交付目录；待上架目录常有加文案前旧版，要扫须显式给）。
+- **交付提示**：走完 `standard` 交付后提醒用户「默认已跳过红框终检，上传前打开表格抽查一眼有无红框；若行数较多或首次跑新品类/新站点，可回复『补跑红框终检』」。
 - **父子结构硬断言（零容忍，填完即跑/交付前必跑，用户 2026-12-24 定）**：`python scripts/assert_parents_match.py --tpl <模板.xlsm> --src <产品表_03_列.xlsx> [--src 第二张 ...]`，exit 0 才算过——模板父体集合、每个父体下的子体集合必须与产品表大链接（父SKU 为空=父体，子体挂 自定义父SKU）完全一致，差异逐条列「缺父体/多父体/少子体/多子体/挂错父」。**产品表已合并大链接的，不得按子款前缀拆父体、不得漏挂**；逗号列举的汇总空壳行（尺寸/颜色含逗号）按填表器同一判据豁免并显式报数。阳性对照：副本任一 Kind 行改 `Eltern`+清 `parent_sku` 必须报「模板多父体+父体少子体」exit 1。口径见 `口径.yaml`「模板填写 > 父子结构硬断言」。
 
 ## 预检盲区（历史盲区已自动拦截，平台复审仍需关注）

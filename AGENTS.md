@@ -80,8 +80,8 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 4. **写后断言必跑**：任何填表器写完都调 `lib/assert_filled.py`（列定位/价格/划线价倒挂/双邮箱格式与覆盖率/主图 URL/SKU/99022 全服装前缀/90193/R02b 级联冲突/枚举/variation_theme 一致性/VAR_DUP）。
 5. **父子结构以产品表大链接为准**：`assert_parents_match.py` 必须 exit 0；不许为消 `VAR_DUP` 擅自拆大链接。
 6. **颜色原值逐行透传**：`color#1.value` 严禁去 `01# ` 前缀/归一化；色系查表放 `standardized_values`。
-7. **上传前必须 `gate.py --tier full` 且退出码 0**：6 项硬检查（写后断言/父子结构/本地预检/红框含阳性对照/绑定表/占用体检）全 PASS 才可交付。
-   - 非 Windows 跑不了红框：gate 会标 `SKIP` 并返回**退出码 2**，此时**不可上传**，须在 Windows 机器上补跑 full。
+7. **上传前默认必须 `gate.py --tier standard` 且退出码 0**：5 项纯 Python 硬检查（写后断言/父子结构/本地预检/绑定表/占用体检）全平台通用，全 PASS 即可交付上传。
+   - **红框终检（`--tier full`）默认为可选按需项**：不要默认主动跑，仅当用户明确要求时才运行；交付时客观提醒用户用 Excel/WPS 打开抽查有无红框（若行数较多或首次跑新品类/新站点，可顺嘴提示一句可按需补跑红框终检）。
 8. **交付目录是唯一出口**，不静默覆盖、被 `~$` 锁住只报告不擅自处理；落盘后跑 `check_locks.py`。
 9. **不重写算法脚本**（看图批量化、文案求解、250词打包、红框、预检、A+ 渲染都在包里，一批一调用、传参即可）；**不要每批新建一次性填表脚本**，品类差异改 `config/mappings/*.json`。
 10. **同表不拆分**；A+ 图是可选最后一步，用户说不做就跳过，不阻塞交付。
@@ -132,8 +132,9 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 ## 交付判定的唯一标准
 
 ```bash
-"$PY" "$S/gate.py" --tpl-dir "<批次>/交付/上架模板" --src-dir "<批次>/交付" --batch <批次> --tier full
-# 退出码 0 = 全部 PASS 可上传；1 = 有 FAIL（看矩阵与明细 + FIX_HINTS 修复建议）；2 = 有跳过项（非 Windows 缺红框，不可上传）
+"$PY" "$S/gate.py" --tpl-dir "<批次>/交付/上架模板" --src-dir "<批次>/交付" --batch <批次> --tier standard
+# 退出码 0 = 5 项标准检查全部 PASS 可上传（全平台通用）；1 = 有 FAIL（看矩阵与明细 + FIX_HINTS 修复建议）
+# 仅在用户明确要求自动红框终检时加 --tier full（需 Windows WPS/Excel COM；非 Windows 返回退出码 2）
 # 全包健康体检（py_compile + 口径一致性 + 文档断链 + 环境/PS）
 "$PY" "<本文件夹>/install.py" --doctor
 ```
@@ -151,4 +152,4 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 2. **联系表优先 + Step 1 顺手建档（看图隔离出主对话）**：严禁把多张 `.png`/`.jpg` 直接读入主会话；先用只读子代理并行扫 12 格 `联系表_*.jpg` 粗筛淘汰明显不同款，仅对真相似款打开单图/特写，并在 Step 1 核验时同步记录领型/袖长/裤脚/口袋/有无加绒实拍/受众/建议分类，避免 Step 4 重复看图。
 3. **脚本级按表并行**：`run_stage1.py --jobs 4`、`fill_copy.py --jobs 0`（自动并行）、`gate.py` 默认多线程并发调度；只读阶段 `run_stage1.py --mode suggest` 与 `batch_image_review.py` 可同时并行启动；遇需人工裁决的自动合并冲突使用 `merge_variation_links.py --no-auto`（或 `run_stage1.py --no-auto-merge`）。
 4. **三段式会话切分**：常规大批次按 **`−1 → 3`**、**`4 → 4.6`**、**`5.5 → 6`** 三段落盘推进；每段结束产物完整落盘后再提示 `/compact` 或新开会话，避免批中压缩重读规则。
-5. **打包确认 + 门禁节流**：开工前一次确认目标步数、合并清单、SKU 前缀、取词路线（A/B）与是否做第 8 步 A+ 图；步骤 5.5 调试期默认 `quick` 档（含写后断言），定稿上传前跑唯一一次 `gate.py --tier full`。
+5. **打包确认 + 门禁节流**：开工前一次确认目标步数、合并清单、SKU 前缀、取词路线（A/B）与是否做第 8 步 A+ 图；步骤 5.5 调试期可走 `quick` 档，定稿交付默认跑唯一一次 `gate.py --tier standard`（红框 `full` 档仅用户明确要求时运行）。

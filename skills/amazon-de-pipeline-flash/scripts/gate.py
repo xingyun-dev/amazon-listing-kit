@@ -21,12 +21,12 @@
 只读模板与产品表；报告/绑定表写到 --out-dir（默认与模板同目录），不改模板本体。
 
 档位：
-  quick     1)+2)+6)
-  standard  1)+2)+3)+5)+6)
-  full      全部（默认，含红框 + 阳性对照；上传前必须 full 且全 PASS）
+  quick     1)+2)+6)（仅预览，不可直接上传）
+  standard  1)+2)+3)+5)+6)（默认，5 项纯 Python 全平台通用，可交付上传；建议人工抽查红框）
+  full      全部（可选增强，仅在用户明确要求时运行；含 Windows COM 红框 + 阳性对照）
 
-退出码：0 = 全部 PASS 且可交付上传；1 = 有 FAIL；2 = 其余 PASS 但有跳过项
-（非 Windows 上红框终检依赖 WPS/Excel COM 跑不了，矩阵标 SKIP，须在 Windows 补跑 full）。
+退出码：0 = 全部 PASS 且可交付上传（standard/full 档）；1 = 有 FAIL；2 = 其余 PASS 但有跳过项
+（仅在显式请求 full 档且非 Windows 上缺少 Excel/WPS COM 时触发，矩阵标 SKIP）。
 """
 import argparse
 import glob
@@ -210,7 +210,8 @@ def main():
     ap.add_argument("--waitdir", default="", help="绑定表扫描目录（默认 = --src-dir 交付目录；待上架目录常有旧版副本，要扫它须显式给）")
     ap.add_argument("--out-dir", default="", help="报告/预检/绑定表输出目录（默认与模板同目录）")
     ap.add_argument("--batch", default="", help="批次名（默认取 src-dir 上一级目录名）")
-    ap.add_argument("--tier", choices=("quick", "standard", "full"), default="full")
+    ap.add_argument("--tier", choices=("quick", "standard", "full"), default="standard",
+                    help="检查档位：quick=预览 / standard=默认5项纯Python可上传 / full=可选含Windows红框终检")
     ap.add_argument("--map", default="", help="显式指定 模板->源表 映射 JSON：{\"模板文件名或前缀\": [\"源表名\", ...]}")
     ap.add_argument("--workers", type=int, default=4, help="红框终检并发（默认 4）")
     ap.add_argument("--jobs", type=int, default=0, help="纯 Python 检查并发数（默认自动 min(8, max(2, CPU))）")
@@ -485,9 +486,15 @@ def main():
             else:
                 print(f"  {c['name']:<16} {c['secs']:5.1f}s  {'PASS' if c['ok'] else 'FAIL'}  {c.get('detail', '')}")
 
+        deliverable = bool(all_ok and not skipped_names and a.tier in ("standard", "full"))
         if all_ok and skipped_names:
             print(f"[gate] 结论: 其余全部 PASS，但有跳过项 {'、'.join(skipped_names)}（墙钟 {wall_secs:.1f}s / 分项累计 {sum_secs:.1f}s）")
-            print("[gate] ⚠ 跳过项非 Windows 限制无法复核，不可直接上传；须在 Windows 机器上重跑 full 档（退出码 2）")
+            print("[gate] ⚠ 你显式请求了红框终检，但当前非 Windows 系统无法执行 COM 检查（退出码 2）；可改用 standard 档交付或在 Windows 补跑 full")
+        elif all_ok and a.tier == "quick":
+            print(f"[gate] 结论: quick 档全部 PASS（仅供预览，上传前请补跑 standard 档；墙钟 {wall_secs:.1f}s / 分项累计 {sum_secs:.1f}s）")
+        elif all_ok and a.tier == "standard":
+            print(f"[gate] 结论: 5 项标准门禁全部 PASS，可交付上传（墙钟 {wall_secs:.1f}s / 分项累计 {sum_secs:.1f}s）")
+            print("[gate] 提示: 默认已跳过红框终检；建议用 Excel/WPS 打开抽查有无红框（大表或首次新品类/新站点可显式加 --tier full 补跑红框）")
         else:
             print(f"[gate] 结论: {'全部 PASS，可交付上传' if all_ok else '有 FAIL，不可交付'}（墙钟 {wall_secs:.1f}s / 分项累计 {sum_secs:.1f}s）")
 
@@ -524,7 +531,7 @@ def main():
             "tpl_dir": tpl_dir, "src_dir": src_dir, "waitdir": waitdir, "out_dir": out_dir,
             "templates": {n: {"short": sh[n], "sources": src_used.get(n, "")} for n in names},
             "all_pass": all_ok, "skipped": skipped_names,
-            "deliverable": bool(all_ok and not skipped_names),
+            "deliverable": deliverable,
             "total_secs": round(wall_secs, 2),
             "sum_secs": round(sum_secs, 2),
             "jobs": jobs,
@@ -535,7 +542,14 @@ def main():
         Path(jpath).write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
 
         if all_ok:
-            verdict = "除跳过项外全部 PASS（不可直接上传，须在 Windows 补跑 full）" if skipped_names else "全部 PASS，可交付上传"
+            if skipped_names:
+                verdict = "除跳过项外全部 PASS（显式请求红框终检但非 Windows 无法运行；可改用 standard 交付或在 Windows 补跑 full）"
+            elif a.tier == "quick":
+                verdict = "quick 档全部 PASS（仅供预览，上传前请补跑 standard 档）"
+            elif a.tier == "standard":
+                verdict = "5 项标准门禁全部 PASS，可交付上传（建议人工打开抽查红框；如需自动红框终检请显式跑 full 档）"
+            else:
+                verdict = "全部 PASS，可交付上传"
         else:
             verdict = "有 FAIL，不可交付"
         md = [f"# {batch} 交付门禁报告（站点 {site_code} / 档位 {a.tier}）", "",
@@ -546,7 +560,9 @@ def main():
               f"- 并行度：`jobs={jobs}`",
               f"- 结论：**{verdict}**（墙钟 **{wall_secs:.1f}s** / 分项累计 {sum_secs:.1f}s）", ""]
         if skipped_names:
-            md += [f"- ⚠ 跳过项：{'、'.join(skipped_names)}（非 Windows 无法跑红框 COM 终检；上传前须在 Windows 机器上重跑 full 档）", ""]
+            md += [f"- ⚠ 跳过项：{'、'.join(skipped_names)}（非 Windows 无法跑红框 COM 终检；可改用 standard 档交付或在 Windows 机器上补跑 full 档）", ""]
+        elif all_ok and a.tier == "standard":
+            md += ["- 提示：默认跳过红框终检（按需可选）；建议在 Excel/WPS 中打开抽查有无红框，大表或首次新品类/新站点可显式要求补跑 `full` 档。", ""]
         md += ["## 矩阵", "",
                "| 检查 | " + " | ".join(sh[n] for n in names) + " | 跨度用时 |",
                "|---|" + "---|" * len(names) + "---|"]

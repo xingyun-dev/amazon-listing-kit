@@ -8,4 +8,5 @@
 - **亚马逊多站点通用架构**：内置 `DE / US / UK / FR / IT / ES / JP / CA / AU` 共 9 大站点配置（`config/sites/*.json`）与纯标准库加载层（`lib/site_profile.py`）。
   - **DE（德国站）**：已有多批真实商品全链实战验证。
   - **US / UK / FR / IT / ES / JP / CA / AU**：通用多站点架构支持，按站点自动切换币种、建议价正则、标题/亮点/五点规则、搜索词字节上限（`JP=500B`，其余 `249B`）、模板工作表名、父子字面值与单位；EU 四国（DE/FR/IT/ES）强校验 GPSR 双邮箱，非 EU 站点可选。
+- **交付门禁与红框策略**：默认门禁设为 **`standard` 档**（5 项纯 Python 检查，Windows / macOS / Linux 全平台通用，PASS 即可交付上传）；红框终检（`full` 档）调整为可选按需项，仅在用户明确要求时运行，既降低跨平台门槛又保留大表/新品类兜底能力。
 - **配套工具与示例**：包含 16 个模块化 skill、中文交互式店铺配置向导 `setup_config.py`、全包 6 项健康体检 `install.py --doctor`、DE/US 双站脱敏离线演练包 `examples/`、初始产品表标准模板 `templates/初始产品表_标准模板.xlsx` 与双端自动体检 CI。
