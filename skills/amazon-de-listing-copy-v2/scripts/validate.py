@@ -13,8 +13,41 @@ Defaults (synced with amazon-de-pipeline-flash/config/口径.yaml v2.8+):
 """
 import argparse
 import collections
+import importlib.util
 import json
 import re
+from pathlib import Path
+
+_FALLBACK_SITE_SPECS = {
+    "DE": {"code": "DE", "language": "de", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Lieferumfang:", "crowd_words": ["Damen", "Herren", "Mädchen", "Jungen", "Kinder", "Baby", "Unisex"]},
+    "US": {"code": "US", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "bullet_range": [150, 499], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
+    "UK": {"code": "UK", "language": "en", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Baby", "Unisex"]},
+    "FR": {"code": "FR", "language": "fr", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Contenu:", "crowd_words": ["Femme", "Homme", "Fille", "Garçon", "Enfant", "Bébé", "Unisexe"]},
+    "IT": {"code": "IT", "language": "it", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Contenuto:", "crowd_words": ["Donna", "Uomo", "Bambina", "Bambino", "Bambini", "Neonato", "Unisex"]},
+    "ES": {"code": "ES", "language": "es", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Contenido:", "crowd_words": ["Mujer", "Hombre", "Niña", "Niño", "Niños", "Bebé", "Unisex"]},
+    "JP": {"code": "JP", "language": "ja", "title_range": [60, 120], "highlight_enabled": False, "highlight_range": None, "bullet_range": [100, 250], "bullet5_header": "セット内容:", "crowd_words": ["レディース", "メンズ", "ガールズ", "ボーイズ", "キッズ", "ベビー", "男女兼用", "ユニセックス"]},
+    "CA": {"code": "CA", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "bullet_range": [150, 499], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Baby", "Unisex"]},
+    "AU": {"code": "AU", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "bullet_range": [150, 499], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Baby", "Unisex"]},
+}
+
+
+def _load_site_profile(site=None):
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "site_profile.py", here.parent.parent / "lib" / "site_profile.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "site_profile.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_flash_site_profile", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.load_site_profile(site=site)
+    code = (str(site).strip().upper() if site else "DE")
+    code = "UK" if code == "GB" else code
+    if code not in _FALLBACK_SITE_SPECS:
+        raise ValueError(f"不支持的站点代码: {site!r}（可选: {', '.join(_FALLBACK_SITE_SPECS)}）")
+    return dict(_FALLBACK_SITE_SPECS[code])
+
 
 CROWDS = ("Herren", "Damen", "Mädchen", "Jungen", "Kinder", "Baby")
 
@@ -315,20 +348,21 @@ def _jaccard(a, b):
     return len(a & b) / max(1, len(a | b))
 
 
-def _score_copy_batch(copy, by_sku, exact_dup_skus, near_dup_skus, over_headers, parent=False):
+def _score_copy_batch(copy, by_sku, exact_dup_skus, near_dup_skus, over_headers, parent=False,
+                      title_lo=68, title_hi=75, hl_enabled=True):
     """独立内置 0–100 评分卡（避免 validate.py 依赖 lib/ 目录，保持双脚本字节级镜像）。"""
     per_sku = {}
     for x in copy:
         sku = x["sku"]
-        t, hl = x["title"], x["highlight"]
+        t, hl = x["title"], str(x.get("highlight") or "")
         b_obj = by_sku.get(sku) or {}
         b = b_obj.get("bullets", "").split("<br><br>") if b_obj.get("bullets") else []
         full_b = " ".join(b)
         sugs = []
         # D1 标题 (20)
         d1 = 20.0
-        if not (68 <= len(t) <= 75):
-            d1 -= 8 if len(t) > 75 or len(t) < 55 else 3
+        if not (title_lo <= len(t) <= title_hi):
+            d1 -= 8 if len(t) > title_hi or len(t) < max(40, title_lo - 13) else 3
         if len([w for w in word_tokens(t[:45]) if w not in FUNC_WORDS and len(w) >= 3]) < 4:
             d1 -= 4
             sugs.append("前45字符核心词偏少")
@@ -361,11 +395,11 @@ def _score_copy_batch(copy, by_sku, exact_dup_skus, near_dup_skus, over_headers,
         # D3 亮点协同 (15)
         d3 = 15.0
         tw, hw = _content_toks(t), _content_toks(hl)
-        ov = len(tw & hw) / max(1, len(hw))
-        if ov > 0.35:
+        ov = (len(tw & hw) / max(1, len(hw))) if hw else 0.0
+        if hl_enabled and ov > 0.35:
             d3 -= 4
             sugs.append(f"标题-亮点重叠{ov:.0%}")
-        elif ov > 0.25:
+        elif hl_enabled and ov > 0.25:
             d3 -= 2
         full_leaks = find_color_leaks(t + " , " + hl + " ; " + full_b) if parent else []
         if full_leaks:
@@ -412,26 +446,52 @@ def title_repeats(s, max_repeat):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="校验亚马逊德国站文案 JSON（v2.8+）")
+    global CROWDS
+    ap = argparse.ArgumentParser(description="校验亚马逊多站点文案 JSON（默认 DE）")
     ap.add_argument("copy")
     ap.add_argument("bullets")
-    ap.add_argument("--title-lo", type=int, default=68)
-    ap.add_argument("--title-hi", type=int, default=75)
-    ap.add_argument("--hl-lo", type=int, default=110)
-    ap.add_argument("--hl-hi", type=int, default=125)
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
+    ap.add_argument("--title-lo", type=int, default=None)
+    ap.add_argument("--title-hi", type=int, default=None)
+    ap.add_argument("--hl-lo", type=int, default=None)
+    ap.add_argument("--hl-hi", type=int, default=None)
     ap.add_argument("--hl-min-parts", type=int, default=4)
     ap.add_argument("--hl-max-parts", type=int, default=7)
     ap.add_argument("--title-max-repeat", type=int, default=2)
-    ap.add_argument("--bulk-lo", type=int, default=1024, help="total bullets chars floor (5 x 200 + 4 x <br><br>)")
-    ap.add_argument("--bulk-hi", type=int, default=1294, help="total bullets chars cap (5 x 254 + 4 x <br><br>)")
-    ap.add_argument("--item-min", type=int, default=200, help="per-bullet chars floor")
-    ap.add_argument("--item-max", type=int, default=254, help="per-bullet chars cap (official <255)")
+    ap.add_argument("--bulk-lo", type=int, default=None, help="total bullets chars floor")
+    ap.add_argument("--bulk-hi", type=int, default=None, help="total bullets chars cap")
+    ap.add_argument("--item-min", type=int, default=None, help="per-bullet chars floor")
+    ap.add_argument("--item-max", type=int, default=None, help="per-bullet chars cap")
     ap.add_argument("--parent", action="store_true", help="父体标题不放颜色与尺码")
     ap.add_argument("--no-crowd-first", action="store_true", help="关闭「标题含人群词则前置」校验")
     ap.add_argument("--allow-dup-titles", action="store_true", help="同批重复标题降级为 WARN（默认 ERROR）")
     ap.add_argument("--score", action="store_true", help="输出 0–100 高转化文案质量评分卡")
     ap.add_argument("--banned-extra", default="", help="comma-separated extra banned words")
     a = ap.parse_args()
+
+    prof = _load_site_profile(a.site)
+    site_code = prof["code"]
+    lang = prof.get("language", "de")
+    t_rng = prof.get("title_range") or [68, 75]
+    title_lo = a.title_lo if a.title_lo is not None else int(t_rng[0])
+    title_hi = a.title_hi if a.title_hi is not None else int(t_rng[1])
+    hl_enabled = bool(prof.get("highlight_enabled", True))
+    hl_rng = prof.get("highlight_range")
+    hl_lo = a.hl_lo if a.hl_lo is not None else (int(hl_rng[0]) if hl_rng else None)
+    hl_hi = a.hl_hi if a.hl_hi is not None else (int(hl_rng[1]) if hl_rng else None)
+    b_rng = prof.get("bullet_range") or [200, 254]
+    item_min = a.item_min if a.item_min is not None else int(b_rng[0])
+    item_max = a.item_max if a.item_max is not None else int(b_rng[1])
+    if site_code == "DE":
+        bulk_lo = a.bulk_lo if a.bulk_lo is not None else 1024
+        bulk_hi = a.bulk_hi if a.bulk_hi is not None else 1294
+    else:
+        bulk_lo = a.bulk_lo if a.bulk_lo is not None else (5 * item_min + 4 * 8)
+        bulk_hi = a.bulk_hi if a.bulk_hi is not None else (5 * item_max + 4 * 8)
+    bullet5_header = str(prof.get("bullet5_header") or "Lieferumfang:")
+    b5_hdr_low = bullet5_header.rstrip(":").strip().lower()
+    if site_code != "DE" and prof.get("crowd_words"):
+        CROWDS = tuple(prof["crowd_words"])
 
     with open(a.copy, encoding="utf-8-sig") as fh:
         copy = json.load(fh)
@@ -448,18 +508,21 @@ def main():
 
     for x in copy:
         sku = x["sku"]
-        t, h = x["title"], x["highlight"]
+        t = x["title"]
+        h = str(x.get("highlight") or "")
         nt, nh = len(t), len(h)
-        if not (a.title_lo <= nt <= a.title_hi):
-            errors.append(f"{sku} title {nt} out of [{a.title_lo},{a.title_hi}]")
-        if not (a.hl_lo <= nh <= a.hl_hi):
-            errors.append(f"{sku} highlight {nh} out of [{a.hl_lo},{a.hl_hi}]")
+        check_hl = hl_enabled or bool(h)
+        if not (title_lo <= nt <= title_hi):
+            errors.append(f"{sku} title {nt} out of [{title_lo},{title_hi}]")
+        if check_hl and hl_lo is not None and hl_hi is not None and not (hl_lo <= nh <= hl_hi):
+            errors.append(f"{sku} highlight {nh} out of [{hl_lo},{hl_hi}]")
         if "FSA" in t or "HSA" in t:
             errors.append(f"{sku} title FSA/HSA")
         m_size = SIZE_SYSTEM_RE.search(t)
         if m_size:
             errors.append(f"{sku} title 尺码体系词禁入标题: {m_size.group(0)}（大码/Plus Size 归亮点与关键词列）")
-        for field, txt in (("title", t), ("highlight", h)):
+        check_fields = (("title", t), ("highlight", h)) if check_hl else (("title", t),)
+        for field, txt in check_fields:
             iss = official_issues(txt, check_title_style=True)
             if iss:
                 errors.append(f"{sku} {field} official: {iss}")
@@ -477,18 +540,20 @@ def main():
         if t_syn:
             errors.append(f"{sku} title synonym duplication: {t_syn}")
         if a.parent:
-            h_leaks = find_color_leaks(h)
-            if h_leaks:
-                warnings.append(f"{sku} parent highlight color leak: {h_leaks}")
+            if check_hl:
+                h_leaks = find_color_leaks(h)
+                if h_leaks:
+                    warnings.append(f"{sku} parent highlight color leak: {h_leaks}")
             t_leaks = find_color_leaks(t)
             if t_leaks:
                 errors.append(f"{sku} parent title color leak: {t_leaks}")
-        hl_conf = find_attr_contradictions(h)
-        if hl_conf:
-            warnings.append(f"{sku} highlight attribute contradiction: {hl_conf}")
-        negs_hl = find_negative_framing(h)
-        if negs_hl:
-            warnings.append(f"{sku} highlight negative framing: {negs_hl}")
+        if check_hl:
+            hl_conf = find_attr_contradictions(h)
+            if hl_conf:
+                warnings.append(f"{sku} highlight attribute contradiction: {hl_conf}")
+            negs_hl = find_negative_framing(h)
+            if negs_hl:
+                warnings.append(f"{sku} highlight negative framing: {negs_hl}")
         brand = str(x.get("brand") or "").strip()
         if not a.no_crowd_first:
             crowds_low = {c.lower() for c in CROWDS}
@@ -498,16 +563,17 @@ def main():
                 start_idx = len(word_tokens(brand)) if brand else 0
                 if start_idx >= len(toks) or toks[start_idx] not in crowds_low:
                     errors.append(f"{sku} title contains crowd word {present_crowds} not at start")
-        parts = [p.strip() for p in h.split(",") if p.strip()]
-        if not (a.hl_min_parts <= len(parts) <= a.hl_max_parts):
-            errors.append(f"{sku} highlight parts {len(parts)} out of [{a.hl_min_parts},{a.hl_max_parts}]")
-        if h.rstrip().endswith(".") or any(c in h for c in BAD_HL_PUNCT):
-            errors.append(f"{sku} highlight punctuation/ending")
-        if SENTENCE_VERBS.search(h):
-            errors.append(f"{sku} highlight contains full-sentence verb")
-        if h.lower() in t.lower() or t.lower() in h.lower():
-            errors.append(f"{sku} highlight repeats title verbatim")
-        hits = hit_banned(t + " " + h, banned)
+        if check_hl:
+            parts = [p.strip() for p in h.split(",") if p.strip()]
+            if hl_lo is not None and hl_hi is not None and not (a.hl_min_parts <= len(parts) <= a.hl_max_parts):
+                errors.append(f"{sku} highlight parts {len(parts)} out of [{a.hl_min_parts},{a.hl_max_parts}]")
+            if h.rstrip().endswith(".") or any(c in h for c in BAD_HL_PUNCT):
+                errors.append(f"{sku} highlight punctuation/ending")
+            if SENTENCE_VERBS.search(h):
+                errors.append(f"{sku} highlight contains full-sentence verb")
+            if h.lower() in t.lower() or t.lower() in h.lower():
+                errors.append(f"{sku} highlight repeats title verbatim")
+        hits = hit_banned(t + (" " + h if h else ""), banned)
         if hits:
             errors.append(f"{sku} banned {hits}")
 
@@ -517,14 +583,14 @@ def main():
         text = b["bullets"]
         parts = text.split("<br><br>")
         total = len(text)
-        if not (a.bulk_lo <= total <= a.bulk_hi):
-            errors.append(f"{sku} bullets total {total} out of [{a.bulk_lo},{a.bulk_hi}]")
+        if not (bulk_lo <= total <= bulk_hi):
+            errors.append(f"{sku} bullets total {total} out of [{bulk_lo},{bulk_hi}]")
         if len(parts) != 5:
             errors.append(f"{sku} bullet count {len(parts)} != 5")
         for part in parts:
             n = len(part)
-            if n > a.item_max or n < a.item_min:
-                errors.append(f"{sku} bullet len {n} out of [{a.item_min},{a.item_max}]")
+            if n > item_max or n < item_min:
+                errors.append(f"{sku} bullet len {n} out of [{item_min},{item_max}]")
         iss = official_issues(text.replace("<br><br>", " "), check_title_style=False)
         if iss:
             errors.append(f"{sku} bullets official: {iss}")
@@ -548,9 +614,9 @@ def main():
                 errors.append(f"{sku} bullet {i} missing 'Header: ' colon structure")
             elif not (2 <= len(head) <= 80) or ":" in head:
                 errors.append(f"{sku} bullet {i} header invalid: {head!r}")
-            elif not head[0].isupper():
+            elif lang != "ja" and not head[0].isupper():
                 errors.append(f"{sku} bullet {i} header not uppercase")
-            if body and not body[0].isupper():
+            if body and lang != "ja" and not (body[0].isupper() or body[0].isdigit()):
                 errors.append(f"{sku} bullet {i} body not uppercase")
             if "." in part:
                 errors.append(f"{sku} bullet {i} contains full stop (use '; ' fragments)")
@@ -565,8 +631,8 @@ def main():
             dup_parts.append(body.strip())
         if len(set(dup_parts)) < 5:
             errors.append(f"{sku} duplicate bullet bodies")
-        if not parts[-1].startswith("Lieferumfang:"):
-            errors.append(f"{sku} bullet 5 must start with 'Lieferumfang:'")
+        if not parts[-1].startswith(bullet5_header):
+            errors.append(f"{sku} bullet 5 must start with '{bullet5_header}'")
         if a.parent:
             b_leaks = find_color_leaks(" ; ".join(parts))
             if b_leaks:
@@ -616,7 +682,7 @@ def main():
             for pt in b_obj["bullets"].split("<br><br>"):
                 if ":" in pt:
                     hd = pt.split(":", 1)[0].strip()
-                    if hd.lower() != "lieferumfang":
+                    if hd.lower() != b5_hdr_low:
                         hdr_cnt[hd] += 1
     exact_dup_skus = set()
     for t_txt, s_list in title_groups.items():
@@ -653,7 +719,10 @@ def main():
         for w in warnings:
             print(" ~", w)
     if a.score and copy:
-        avg_sc, sc_map = _score_copy_batch(copy, by_sku, exact_dup_skus, near_dup_skus, over_headers, parent=a.parent)
+        avg_sc, sc_map = _score_copy_batch(
+            copy, by_sku, exact_dup_skus, near_dup_skus, over_headers,
+            parent=a.parent, title_lo=title_lo, title_hi=title_hi, hl_enabled=hl_enabled,
+        )
         print(f"QUALITY SCORE avg={avg_sc}/100")
         for s, info in sorted(sc_map.items(), key=lambda kv: kv[1]["total"]):
             sug_str = "; ".join(info["suggestions"][:3]) if info["suggestions"] else "无明显短板"
@@ -661,7 +730,7 @@ def main():
     if not errors:
         print("ALL PASS")
         print("title range:", min(len(x["title"]) for x in copy), "-", max(len(x["title"]) for x in copy))
-        print("highlight range:", min(len(x["highlight"]) for x in copy), "-", max(len(x["highlight"]) for x in copy))
+        print("highlight range:", min(len(str(x.get("highlight") or "")) for x in copy), "-", max(len(str(x.get("highlight") or "")) for x in copy))
         print("bullets total:", min(len(x["bullets"]) for x in bullets), "-", max(len(x["bullets"]) for x in bullets))
         blens = [len(p) for x in bullets for p in x["bullets"].split("<br><br>")]
         print("single bullet:", min(blens), "-", max(blens))

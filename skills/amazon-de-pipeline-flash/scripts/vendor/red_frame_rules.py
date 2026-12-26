@@ -24,7 +24,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, __file__.rsplit('\\', 1)[0].rsplit('/', 1)[0])
-from red_cols import red_dxf_ids, sheet_path_from_wb  # noqa: E402
+from red_cols import red_dxf_ids, sheet_path_from_wb, resolve_template_sheet  # noqa: E402
 
 NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 CELL_REF = re.compile(r'(?<![A-Za-z0-9_!])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![A-Za-z0-9_])')
@@ -38,9 +38,10 @@ def abs_col_refs(formula):
     return CELL_REF.sub(repl, formula)
 
 
-def extract(xlsm, sheet='Vorlage'):
+def extract(xlsm, sheet=''):
     with zipfile.ZipFile(xlsm) as z:
-        sheet_xml = sheet_path_from_wb(z, sheet)
+        sheet_name = resolve_template_sheet(z, sheet)
+        sheet_xml = sheet_path_from_wb(z, sheet_name)
         red_ids, all4 = red_dxf_ids(z)
         root = ET.fromstring(z.read(sheet_xml))
     by_col = {}
@@ -59,24 +60,30 @@ def extract(xlsm, sheet='Vorlage'):
         if not rules:
             continue
         for part in sq.split():
-            m = re.match(r'(\$?[A-Z]+)\$?(\d+)', part)
+            m = re.match(r'(\$?[A-Z]+)\$?(\d+)(?::(\$?[A-Z]+)\$?(\d+))?', part)
             if not m:
                 continue
-            col = 0
-            for ch in m.group(1).replace('$', ''):
-                col = col * 26 + (ord(ch) - 64)
-            for pr, is_red, stop, f in rules:
-                if not stop:
-                    unsafe.add(col)  # 非 stopIfTrue 的叠加语义本批量模式不覆盖，回退逐格
-                by_col.setdefault(col, []).append({
-                    'priority': pr, 'red': is_red, 'stop': stop, 'f': abs_col_refs(f)
-                })
+            def _cidx(letters):
+                val = 0
+                for ch in letters.replace('$', ''):
+                    val = val * 26 + (ord(ch) - 64)
+                return val
+            c1 = _cidx(m.group(1))
+            c2 = _cidx(m.group(3)) if m.group(3) else c1
+            for col in range(min(c1, c2), max(c1, c2) + 1):
+                for pr, is_red, stop, f in rules:
+                    if not stop:
+                        unsafe.add(col)  # 非 stopIfTrue 的叠加语义本批量模式不覆盖，回退逐格
+                    by_col.setdefault(col, []).append({
+                        'priority': pr, 'red': is_red, 'stop': stop, 'f': abs_col_refs(f)
+                    })
     result = {}
     for col, rs in sorted(by_col.items()):
         rs.sort(key=lambda x: x['priority'])
         if any(r['red'] for r in rs):
             result[col] = rs
     return {
+        'sheet': sheet_name,
         'red_dxf': sorted(red_ids),
         'all4_edges': all4,
         'rules': {str(k): v for k, v in sorted(result.items())},
@@ -87,7 +94,7 @@ def extract(xlsm, sheet='Vorlage'):
 def main():
     ap = __import__('argparse').ArgumentParser()
     ap.add_argument('xlsm')
-    ap.add_argument('--sheet', default='Vorlage')
+    ap.add_argument('--sheet', default='')
     ap.add_argument('--out', default='')
     a = ap.parse_args()
     d = extract(a.xlsm, a.sheet)

@@ -3,12 +3,12 @@
 
 收口原本需现场手写临时脚本的四项重复动作：
   1) --class-map     : 按父SKU把 `分类` 列写入全部产品表（写前备份、写后浮动图锚点零变化断言）
-  2) --seeds-json    : 路线 B 并发采集 amazon.de 搜索联想词并经 compliance_rules 合规过滤，合并进 <cls>_gjc.txt
-  3) --pack          : 并行调用 vendor/pack_250_cells.py (--dedup-root --strip-colors-sizes --min-pool-bytes 230)
+  2) --seeds-json    : 路线 B 并发采集亚马逊对应站点搜索联想词并经合规过滤，合并进 <cls>_gjc.txt
+  3) --pack          : 并行调用 vendor/pack_250_cells.py (--site --dedup-root --strip-colors-sizes --min-pool-bytes 230)
   4) --export-shards : 导出全部独立父体元数据 JSON，并按 --shard-size（默认 7）切分均衡分片供并行写稿
 
 用法示例：
-  python prep_copy_stage.py --dir <交付目录> --class-map _sku_class_map.json \\
+  python prep_copy_stage.py --site DE --dir <交付目录> --class-map _sku_class_map.json \\
       --pool-dir <词池目录> --seeds-json seeds.json --pack \\
       --export-shards <文案/shards目录> --shard-size 7 --jobs 4
 """
@@ -32,6 +32,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 SKILLS_ROOT = SCRIPT_DIR.parent.parent
 sys.path.insert(0, str(SCRIPT_DIR))
 from lib.copy_rules import img_sig  # noqa: E402
+from lib.site_profile import load_site_profile  # noqa: E402
 
 PACK_SCRIPT = SCRIPT_DIR / "vendor" / "pack_250_cells.py"
 COMP_DIR = SKILLS_ROOT / "amazon-de-250-words-backfill" / "scripts"
@@ -115,13 +116,19 @@ def write_class_column(files, class_map: dict, class_col: str, backup_dir: Path)
     print(f"[prep] 分类写入完成：覆盖 {len(active)} 个独立父体")
 
 
-def _fetch_suggestions(prefix: str, timeout: int = 8):
+def _fetch_suggestions(prefix: str, site_prof: dict = None, timeout: int = 8):
+    prof = site_prof or load_site_profile("DE")
+    domain = prof.get("domain", "amazon.de")
+    mid = prof.get("marketplace_id", "A1PA6795UKMFR9")
+    locale = prof.get("locale", "de_DE")
+    lang = prof.get("language", "de")
+    accept_lang = f"{locale.replace('_', '-')},{lang};q=0.9"
     url = (
-        "https://completion.amazon.de/api/2017/suggestions"
-        "?mid=A1PA6795UKMFR9&alias=aps&prefix=" + urllib.parse.quote(prefix)
+        f"https://completion.{domain}/api/2017/suggestions"
+        f"?mid={mid}&alias=aps&prefix=" + urllib.parse.quote(prefix)
     )
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "de-DE,de;q=0.9"}
+        url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": accept_lang}
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -131,17 +138,20 @@ def _fetch_suggestions(prefix: str, timeout: int = 8):
         return []
 
 
-def _clean_kw(words, extra_ban=()):
+def _clean_kw(words, extra_ban=(), site_prof: dict = None):
+    prof = site_prof or load_site_profile("DE")
+    lang = prof.get("language", "de")
+    min_len = 2 if lang == "ja" else 4
     out, seen = [], set()
     for w in words:
         s = re.sub(r"\s+", " ", str(w or "").strip().lower())
-        if not s or len(s) < 4 or len(s) > 60:
+        if not s or len(s) < min_len or len(s) > 60:
             continue
         if any(b in s for b in BANNED_SUBSTR) or any(b in s for b in extra_ban):
             continue
-        if COLOR_RE.search(s) or SIZE_NUM_RE.search(s):
+        if lang == "de" and (COLOR_RE.search(s) or SIZE_NUM_RE.search(s)):
             continue
-        if compliance_rules is not None and compliance_rules.check(s) is not None:
+        if lang == "de" and compliance_rules is not None and compliance_rules.check(s) is not None:
             continue
         if s not in seen:
             seen.add(s)
@@ -149,7 +159,8 @@ def _clean_kw(words, extra_ban=()):
     return out
 
 
-def fetch_and_merge_seeds(seeds_json: Path, pool_dir: Path, jobs: int):
+def fetch_and_merge_seeds(seeds_json: Path, pool_dir: Path, jobs: int, site_prof: dict = None):
+    prof = site_prof or load_site_profile("DE")
     pool_dir.mkdir(parents=True, exist_ok=True)
     cfg = json.loads(seeds_json.read_text(encoding="utf-8-sig"))
     if not isinstance(cfg, dict):
@@ -163,17 +174,17 @@ def fetch_and_merge_seeds(seeds_json: Path, pool_dir: Path, jobs: int):
             seeds, extra_ban, curated = list(spec), (), []
         fetched = []
         with ThreadPoolExecutor(max_workers=max(1, min(jobs, 6))) as ex:
-            for res in ex.map(_fetch_suggestions, seeds):
+            for res in ex.map(lambda s: _fetch_suggestions(s, site_prof=prof), seeds):
                 fetched.extend(res)
         gjc = pool_dir / f"{cls}_gjc.txt"
         existing = [ln.strip() for ln in gjc.read_text(encoding="utf-8-sig").splitlines() if ln.strip()] if gjc.is_file() else []
-        merged = _clean_kw(existing + curated + fetched, extra_ban=extra_ban)
+        merged = _clean_kw(existing + curated + fetched, extra_ban=extra_ban, site_prof=prof)
         gjc.write_text("\n".join(merged) + ("\n" if merged else ""), encoding="utf-8")
-        print(f"  [词池] {cls:20s} | 已有 {len(existing)} + 抓取 {len(fetched)} -> 合规保留 {len(merged)}w")
+        print(f"  [词池:{prof['code']}] {cls:20s} | 已有 {len(existing)} + 抓取 {len(fetched)} -> 合规保留 {len(merged)}w")
         time.sleep(0.15)
 
 
-def pack_pools(pool_dir: Path, min_pool_bytes: int, jobs: int):
+def pack_pools(pool_dir: Path, min_pool_bytes: int, jobs: int, site_code: str = "DE"):
     gjcs = sorted(pool_dir.glob("*_gjc.txt"))
     if not gjcs:
         print("[pack] 未找到 *_gjc.txt，跳过")
@@ -186,7 +197,7 @@ def pack_pools(pool_dir: Path, min_pool_bytes: int, jobs: int):
         env["PYTHONUTF8"] = "1"
         env.setdefault("PYTHONWARNINGS", "ignore")
         p = subprocess.run(
-            [sys.executable, str(PACK_SCRIPT), "--xlsx", str(gjc), "--out", str(out_x),
+            [sys.executable, str(PACK_SCRIPT), "--site", site_code, "--xlsx", str(gjc), "--out", str(out_x),
              "--gjc", str(gjc), "--dedup-root", "--strip-colors-sizes",
              "--min-pool-bytes", str(min_pool_bytes)],
             capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
@@ -206,7 +217,9 @@ def pack_pools(pool_dir: Path, min_pool_bytes: int, jobs: int):
         raise SystemExit(f"打包未通过：{fails}/{len(gjcs)} 个词池低于字节闸（{min_pool_bytes}B）")
 
 
-def export_shards(files, class_col: str, out_dir: Path, shard_size: int):
+def export_shards(files, class_col: str, out_dir: Path, shard_size: int, site_prof: dict = None):
+    prof = site_prof or load_site_profile("DE")
+    color_cands = list(prof.get("color_column_cands") or ["亚马逊德国站颜色", "颜色", "Color"])
     out_dir.mkdir(parents=True, exist_ok=True)
     meta = []
     for fp in files:
@@ -219,6 +232,7 @@ def export_shards(files, class_col: str, out_dir: Path, shard_size: int):
             wb.close()
             continue
         ix = {h: i for i, h in enumerate(hdr) if h}
+        color_col = next((c for c in color_cands if c in ix), None)
         for r in it:
             if not r:
                 continue
@@ -228,7 +242,7 @@ def export_shards(files, class_col: str, out_dir: Path, shard_size: int):
             sku = gv("SKU")
             if not sku or gv("父SKU"):
                 continue
-            cv = gv("亚马逊德国站颜色")
+            cv = gv(color_col) if color_col else ""
             meta.append({
                 "sku": sku,
                 "file": fp.name,
@@ -260,7 +274,8 @@ def export_shards(files, class_col: str, out_dir: Path, shard_size: int):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="第 4 步前置一站式准备：分类回写 / 路线B采词 / 并行250词打包 / 均衡切分片")
+    ap = argparse.ArgumentParser(description="第 4 步前置一站式准备：分类回写 / 路线B采词 / 并行后台搜索词打包 / 均衡切分片")
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
     ap.add_argument("--dir", required=True, help="产品表目录（如 <批次>/交付）")
     ap.add_argument("--pattern", default="product_*_03_列.xlsx")
     ap.add_argument("--exclude", default="_备份_")
@@ -276,6 +291,8 @@ def main():
     ap.add_argument("--jobs", type=int, default=4, help="并发线程/进程数（默认 4）")
     a = ap.parse_args()
 
+    site_prof = load_site_profile(a.site)
+    site_code = site_prof["code"]
     data_dir = Path(a.dir).resolve()
     files = _list_tables(data_dir, a.pattern, a.exclude)
     if not files:
@@ -289,15 +306,15 @@ def main():
     if a.seeds_json:
         if not a.pool_dir:
             raise SystemExit("使用 --seeds-json 必须同时提供 --pool-dir")
-        fetch_and_merge_seeds(Path(a.seeds_json), Path(a.pool_dir), a.jobs)
+        fetch_and_merge_seeds(Path(a.seeds_json), Path(a.pool_dir), a.jobs, site_prof=site_prof)
 
     if a.pack:
         if not a.pool_dir:
             raise SystemExit("使用 --pack 必须同时提供 --pool-dir")
-        pack_pools(Path(a.pool_dir), a.min_pool_bytes, a.jobs)
+        pack_pools(Path(a.pool_dir), a.min_pool_bytes, a.jobs, site_code=site_code)
 
     if a.export_shards:
-        export_shards(files, a.class_col, Path(a.export_shards), a.shard_size)
+        export_shards(files, a.class_col, Path(a.export_shards), a.shard_size, site_prof=site_prof)
 
 
 if __name__ == "__main__":

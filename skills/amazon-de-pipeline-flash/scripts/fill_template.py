@@ -8,9 +8,29 @@ import openpyxl
 from lib.common import load_cfg, norm_api, build_header_map, color_family_of
 from lib.patch_xlsm import fill_sheet
 from lib.assert_filled import assert_filled
+from lib.site_profile import (
+    get_site_code, load_site_profile, resolve_sheet_name, get_color_cands, is_gpsr_required,
+)
 
 SKILL = Path(__file__).resolve().parents[1]   # scripts/ 的上一级 = skill 根
 CFG = load_cfg()
+
+BROWSE_NODE_LABEL_SUBS = (
+    "stöbern-kategorie", "stoebern-kategorie", "browse node",
+    "nœud de navigation", "noeud de navigation", "nodo di navigazione",
+    "nodo de búsqueda", "推奨ブラウズノード", "ブラウズノード",
+)
+FREE_TEXT_LABEL_SUBS = (
+    "preis", "price", "prix", "prezzo", "precio", "価格",
+    "mengen", "quantity", "quantité", "数量",
+    "suchbegriffe", "keyword", "search", "キーワード",
+)
+MAKER_EMAIL_LABEL_SUBS = (
+    "e-mail-adresse oder elektronische adresse des herstellers",
+    "manufacturer email", "electronic address of the manufacturer",
+    "adresse électronique du fabricant", "indirizzo e-mail o elettronico del produttore",
+    "correo electrónico del fabricante",
+)
 
 
 def load_mapping(product_type, mapping_path=""):
@@ -26,28 +46,43 @@ def load_mapping(product_type, mapping_path=""):
 
 
 class Tpl:
-    def __init__(self, path):
+    def __init__(self, path, site=None):
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-        ws = wb["Vorlage"]
+        tpl_sheet = resolve_sheet_name(wb.sheetnames, "template", site=site)
+        if not tpl_sheet:
+            wb.close()
+            raise SystemExit(f"模板里找不到主工作表（site={site}，实际表名={wb.sheetnames}）")
+        self.sheet_name = tpl_sheet
+        ws = wb[tpl_sheet]
         rows = list(ws.iter_rows(min_row=1, max_row=6, values_only=True))
         self.api = {}; self.label = {}
-        for c in range(len(rows[3])):
-            a = rows[4][c] if c < len(rows[4]) else None
-            l = rows[3][c] if c < len(rows[3]) else None
+        max_c = max(len(rows[3]), len(rows[4])) if len(rows) >= 5 else (len(rows[3]) if len(rows) >= 4 else 0)
+        for c in range(max_c):
+            a = rows[4][c] if len(rows) >= 5 and c < len(rows[4]) else None
+            l = rows[3][c] if len(rows) >= 4 and c < len(rows[3]) else None
             if a:
                 self.api.setdefault(norm_api(a), c + 1)
             if l:
                 self.label[c + 1] = str(l).replace("\xa0", " ").strip()
-        v = wb["Gültige Werte"]
         self.valid = {}
-        for row in v.iter_rows(values_only=True):
-            if len(row) < 2 or not row[1]:
-                continue
-            key = str(row[1]).split(" - [")[0].replace("\xa0", " ").strip()
-            vals = [str(x).strip() for x in row[2:] if x not in (None, "")]
-            if vals:
-                self.valid.setdefault(key, set()).update(vals)
+        self.node_valid = set()
+        valid_sheet = resolve_sheet_name(wb.sheetnames, "valid_values", site=site)
+        if valid_sheet:
+            v = wb[valid_sheet]
+            for row in v.iter_rows(values_only=True):
+                if len(row) < 2 or not row[1]:
+                    continue
+                key = str(row[1]).split(" - [")[0].replace("\xa0", " ").strip()
+                vals = [str(x).strip() for x in row[2:] if x not in (None, "")]
+                if vals:
+                    self.valid.setdefault(key, set()).update(vals)
+                    kl = key.lower()
+                    if any(sub in kl for sub in BROWSE_NODE_LABEL_SUBS):
+                        self.node_valid.update(vals)
         wb.close()
+        self.by_label = {}
+        for c, lab in self.label.items():
+            self.by_label.setdefault(lab, c)
 
     def col(self, prefix):
         if prefix in self.api:
@@ -58,6 +93,12 @@ class Tpl:
             raise KeyError("模板里没有列 " + prefix)
         cand.sort()
         return cand[0][0]
+
+    def col_opt(self, prefix):
+        try:
+            return self.col(prefix)
+        except KeyError:
+            return None
 
 
 def _years(n):
@@ -96,19 +137,41 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--product-type", default="PANTS")
     ap.add_argument("--mapping", default="", help="可选：自定义品类映射 JSON 路径（默认读 config/mappings/<product_type>.json）")
+    ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
     ap.add_argument("--stats-out", default="")
     args = ap.parse_args()
 
+    site_code = get_site_code(explicit=args.site or None)
+    site_prof = load_site_profile(site=site_code)
+    gpsr_req = is_gpsr_required(site=site_code)
+    PARENT_VAL = site_prof["parentage"]["parent"][0]
+    CHILD_VAL = site_prof["parentage"]["child"][0]
+    WEIGHT_UNIT = site_prof["units"]["weight"][0]
+    DIM_UNIT = site_prof["units"]["dim"][0]
+    DEF_FULFILL = site_prof.get("default_fulfillment", "DEFAULT")
+    if site_code == "DE" and DEF_FULFILL == "DEFAULT":
+        DEF_FULFILL = "Versand durch Händler (Standard)"
+    copy_cols = site_prof.get("copy_columns", {})
+    title_cands = list(copy_cols.get("title", [])) + ["德语标题", "标题", "Title"]
+    hl_cands = list(copy_cols.get("highlight", [])) + ["德语亮点", "亮点", "Item Highlights"]
+    desc_cands = list(copy_cols.get("bullets_full", [])) + ["五点描述(完整)"]
+    color_cands = list(get_color_cands(site=site_code)) + ["亚马逊德国站颜色", "颜色"]
+
     mp = load_mapping(args.product_type, args.mapping)
-    tpl = Tpl(args.tpl); C = tpl.col
+    tpl = Tpl(args.tpl, site=site_code); C = tpl.col; C_opt = tpl.col_opt
     cfg_brand = CFG["品牌与主体"]
     BRAND = cfg_brand["品牌"]; ORIGIN = cfg_brand["Ursprungsland"]
-    MAIL, MAKER_MAIL = cfg_brand["GPSR_邮箱"]
+    gpsr_mails = cfg_brand.get("GPSR_邮箱") or ["", ""]
+    MAIL = gpsr_mails[0] if len(gpsr_mails) >= 1 else ""
+    MAKER_MAIL = gpsr_mails[1] if len(gpsr_mails) >= 2 else ""
     tmpl_cfg = CFG["模板填写"]
     QTY = tmpl_cfg["库存"]; LEAD_TIME = tmpl_cfg["备货时间"].split("=")[-1].strip()
     QTY = int(QTY) if isinstance(QTY, str) else QTY
     LEAD_TIME = int(LEAD_TIME) if str(LEAD_TIME).isdigit() else 2
-    ACTION = mp["action"]; IDTYPE = mp["id_type"]; THEME = mp["theme"]
+    ACTION = mp.get("action") or site_prof["default_action"]
+    COND = mp.get("condition_type") or site_prof["default_condition"]
+    FULFILL = mp.get("fulfillment_channel") or DEF_FULFILL
+    IDTYPE = mp["id_type"]; THEME = mp["theme"]
     main_pos = json.loads(Path(args.mainpos).read_text(encoding="utf-8"))
 
     wb = openpyxl.load_workbook(args.data, read_only=True, data_only=True)
@@ -120,6 +183,12 @@ def main():
     def g(r, name):
         v = r[ix[name]] if name in ix else None
         return "" if v is None else str(v).strip()
+    def g_first(r, names):
+        for nm in names:
+            val = g(r, nm)
+            if val:
+                return val
+        return ""
     def num(v):
         if v in ("", None): return None
         try:
@@ -134,7 +203,7 @@ def main():
         if not par:
             parents.append(r)
         else:
-            if "," in g(r, "亚马逊德国站颜色") or "," in g(r, "尺寸"):
+            if "," in g_first(r, color_cands) or "," in g(r, "尺寸"):
                 skipped.append(g(r, "SKU")); continue
             child_map[par].append(r)
     groups = []
@@ -147,11 +216,12 @@ def main():
         raise SystemExit("存在找不到父体的子体: %s" % list(child_map)[:5])
 
     # 校验节点合法
-    node_valid = tpl.valid.get("Empfohlene Stöbern-Kategorie", set())
+    node_valid = tpl.node_valid or tpl.valid.get("Empfohlene Stöbern-Kategorie", set())
     all_nodes = [n for a in mp["audience"] for n in a["nodes"]]
-    for nd in all_nodes:
-        if nd not in node_valid:
-            raise SystemExit("节点不在合法值: %s" % nd)
+    if node_valid:
+        for nd in all_nodes:
+            if nd not in node_valid:
+                raise SystemExit("节点不在合法值: %s" % nd)
 
     grid = {}; warn = []
     def put(row, col, value, tag):
@@ -159,14 +229,20 @@ def main():
             raise KeyError(f"列定位失败（{tag}）：模板里找不到对应列，拒绝静默跳过")
         if value in (None, ""): return
         lab = tpl.label.get(col); vs = tpl.valid.get(lab) if lab else None
-        if vs and lab and "Preis" not in lab and not lab.startswith("Mengen") \
-                and "Stöbern-Kategorie" not in lab:
+        lab_low = (lab or "").lower()
+        if vs and not any(k in lab_low for k in FREE_TEXT_LABEL_SUBS) \
+                and not any(k in lab_low for k in BROWSE_NODE_LABEL_SUBS):
             if str(value) not in vs:
                 warn.append("R%d C%d %s = %r 不在合法值" % (row, col, lab, value))
         grid.setdefault(row, {})[col] = value
 
+    def put_opt(row, col, value, tag):
+        if col is None or value in (None, ""):
+            return
+        put(row, col, value, tag)
+
     def profile(parent):
-        title = g(parent, "德语标题")
+        title = g_first(parent, title_cands)
         aud = None
         for a in mp["audience"]:
             if title.startswith(a["prefix"]):
@@ -178,8 +254,9 @@ def main():
             if kw in name: pattern = pat; break
         cls = g(parent, "分类")
         return dict(psku=g(parent, "SKU"), cls=cls, title=title, aud=aud, pattern=pattern,
-                    attr=mp["class_attr"][cls], highlight=g(parent, "德语亮点"),
-                    desc=g(parent, "五点描述(完整)"), bullets=[g(parent, "五点%d" % i) for i in range(1, 6)],
+                    attr=mp["class_attr"][cls], highlight=g_first(parent, hl_cands),
+                    desc=g_first(parent, desc_cands),
+                    bullets=[g_first(parent, list(copy_cols.get(f"bullets_{i}", [])) + [f"五点{i}"]) for i in range(1, 6)],
                     kw=g(parent, "关键词"), kw250=g(parent, "250词"),
                     fabric=norm_fabric(g(parent, "纤维成分(EU Fabric)")),
                     weight=num(g(parent, "重量(g)")),
@@ -231,23 +308,30 @@ def main():
         put(row, C("item_package_quantity"), 1, "npkg")
         put(row, C("gift_options#1.can_be_messaged"), "Nein", "gift1")
         put(row, C("gift_options#1.can_be_wrapped"), "Nein", "gift2")
-        put(row, C("condition_type"), "Neu", "cond")
+        put(row, C("condition_type"), COND, "cond")
         put(row, C("country_of_origin"), ORIGIN, "origin")
-        put(row, C("is_this_product_subject_to_buyer_age_restrictions"), "Nein", "agelimit")
-        put(row, C("dsa_responsible_party_address"), MAIL, "dsa")
-        put(row, C("gpsr_safety_attestation"), "Ja", "gpsr")
-        put(row, C("gpsr_manufacturer_reference"), MAKER_MAIL, "gpsrmail")
+        put_opt(row, C_opt("is_this_product_subject_to_buyer_age_restrictions"), "Nein" if site_code == "DE" else None, "agelimit")
+        if gpsr_req:
+            put_opt(row, C_opt("dsa_responsible_party_address"), MAIL, "dsa")
+            put_opt(row, C_opt("gpsr_safety_attestation"), "Ja" if site_code == "DE" else "Yes", "gpsr")
+            maker_col = C_opt("gpsr_manufacturer_reference")
+            if maker_col is None:
+                for lb, col_idx in tpl.by_label.items():
+                    if any(sub in lb.lower() for sub in MAKER_EMAIL_LABEL_SUBS):
+                        maker_col = col_idx
+                        break
+            put_opt(row, maker_col, MAKER_MAIL, "gpsrmail")
         put(row, C("item_weight#1.value"), weight, "weight")
-        put(row, C("item_weight#1.unit"), "Gramm", "weightunit")
+        put(row, C("item_weight#1.unit"), WEIGHT_UNIT, "weightunit")
         put(row, C("item_package_weight#1.value"), weight, "pkgweight")
-        put(row, C("item_package_weight#1.unit"), "Gramm", "pkgunit")
+        put(row, C("item_package_weight#1.unit"), WEIGHT_UNIT, "pkgunit")
         for pcol, val in zip((C("item_package_dimensions#1.length.value"), C("item_package_dimensions#1.width.value"), C("item_package_dimensions#1.height.value")), dims):
             put(row, pcol, val, "dim")
         for ucol in (C("item_package_dimensions#1.length.unit"), C("item_package_dimensions#1.width.unit"), C("item_package_dimensions#1.height.unit")):
-            put(row, ucol, "Zentimeter", "dimunit")
+            put(row, ucol, DIM_UNIT, "dimunit")
         put(row, C("list_price"), price, "listprice")
         put(row, C("purchasable_offer#1.our_price"), price, "price")
-        put(row, C("fulfillment_availability#1.fulfillment_channel_code"), "Versand durch Händler (Standard)", "channel")
+        put(row, C("fulfillment_availability#1.fulfillment_channel_code"), FULFILL, "channel")
         put(row, C("fulfillment_availability#1.quantity"), QTY, "qty")
         put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD_TIME, "lead")
         put(row, C("merchant_shipping_group"), "0", "shipping")
@@ -292,13 +376,13 @@ def main():
         p_mi, p_murl = _pick_main(prof["psku"])
         common(row, prof, prof["fabric"], prof["weight"], prof["dims"], prof["price"],
                prof["child_par"], prof["kw"], prof["kw250"])
-        put(row, C("parentage_level"), "Eltern", "level")
+        put(row, C("parentage_level"), PARENT_VAL, "level")
         put(row, C("contribution_sku"), prof["child_par"], "psku")
         ref = children[0]   # 父体行主图取第一个子体代表行（与稳定版一致）
         fill_images(row, {k: g(ref, "代理链接 %d" % k) for k in range(1, 10)}, p_mi, "P", p_murl)
         row += 1
         for r in children:
-            color = g(r, "亚马逊德国站颜色")
+            color = g_first(r, color_cands)
             size_a, size_b = norm_size(g(r, "尺寸"))
             sku = g(r, "自定义SKU"); cpar = g(r, "自定义父SKU")
             if cpar != prof["child_par"]:
@@ -320,14 +404,14 @@ def main():
                 safe_age = "Kleinkind" if (not age_valid or "Kleinkind" in age_valid) else "Baby"
                 put(row, C("age_range_description"), safe_age, "age_cascade")
                 warn.append("R%d %s 月龄尺码(%s)原年龄组 Kind 触发级联冲突，已自动改写为 %s" % (row, sku, size_a, safe_age))
-            put(row, C("parentage_level"), "Kind", "level")
+            put(row, C("parentage_level"), CHILD_VAL, "level")
             put(row, C("contribution_sku"), sku, "sku")
             put(row, C("child_parent_sku_relationship"), cpar, "parent")
             put(row, C("model_number"), g(r, "SKU"), "model")
             put(row, C("color#1.standardized_values"), fam, "colorfam")
             put(row, C("color#1.value"), color, "color")
             sz = mp["size"]
-            put(row, C("bottoms_size#1.size_system"), sz["system"], "sizesys")
+            put(row, C("bottoms_size#1.size_system"), sz.get("system") or site_prof["size_system_default"], "sizesys")
             put(row, C("bottoms_size#1.size_class"), sz["class"], "sizeclass")
             put(row, C("bottoms_size#1.size"), size_a, "size")
             put(row, C("bottoms_size#1.size_to"), size_b, "sizeto")
@@ -339,11 +423,11 @@ def main():
             row += 1
 
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-    info = fill_sheet(args.tpl, args.out, "Vorlage", 7, grid)
-    # 写后静态断言：列定位/价格/双邮箱/SKU/父子/尺码组/枚举/变体键，几秒内拦住结构错误
-    chk = assert_filled(args.out)
-    print(f"[fill] 写后断言通过: {chk['rows']} 行（父 {chk['parents']} / 子 {chk['children']}），"
-          f"价格列 {chk['price_col']} / GPSR第二邮箱列 {chk['maker_mail_col']}")
+    info = fill_sheet(args.tpl, args.out, tpl.sheet_name, 7, grid)
+    # 写后静态断言：列定位/价格/双邮箱(按站点)/SKU/父子/尺码组/枚举/变体键，几秒内拦住结构错误
+    chk = assert_filled(args.out, site=site_code)
+    print(f"[fill] site={site_code} 写后断言通过: {chk['rows']} 行（父 {chk['parents']} / 子 {chk['children']}），"
+          f"价格列 {chk['price_col']} / GPSR {chk['gpsr_maker_coverage']}")
     print(f"[fill] 父体 {len(groups)} + 子体 {len(stats)} = {len(groups)+len(stats)} 行；跳过空壳 {len(skipped)}")
     print(f"[fill] 写出 {args.out} ({Path(args.out).stat().st_size} 字节) {info}")
     if warn:

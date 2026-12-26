@@ -1,0 +1,55 @@
+{
+  "code": "JP",
+  "name_zh": "日本站",
+  "domain": "amazon.co.jp",
+  "marketplace_id": "A1VC38T7YXB528",
+  "locale": "ja_JP",
+  "language": "ja",
+  "currency": "JPY",
+  "currency_symbol": "¥",
+  "currency_symbols": ["JPY", "¥", "￥", "円"],
+  "gpsr_required": false,
+  "price_regex": "(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \\t]*(?:JPY|¥|￥)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:JPY|¥|￥|円)?(?![ \\t]*(?:EUR|USD|GBP|CAD|AUD|€|\\$|£|C\\$|A\\$))",
+  "color_column_cands": ["亚马逊日本站颜色", "日本站颜色", "颜色", "カラー", "色", "Color", "color", "Farbe"],
+  "copy_columns": {
+    "title": ["日语标题", "日本站标题", "标题", "商品名", "Title", "德语标题"],
+    "highlight": ["日语亮点", "日本站亮点", "亮点", "Item Highlights", "Highlight", "德语亮点"],
+    "bullets_full": ["五点描述(完整)", "五点描述完整", "五点描述", "Bullet Points"],
+    "bullets_1": ["五点1", "Bullet 1", "bullet_point1"],
+    "bullets_2": ["五点2", "Bullet 2", "bullet_point2"],
+    "bullets_3": ["五点3", "Bullet 3", "bullet_point3"],
+    "bullets_4": ["五点4", "Bullet 4", "bullet_point4"],
+    "bullets_5": ["五点5", "Bullet 5", "bullet_point5"]
+  },
+  "title_range": [60, 120],
+  "title_max_official": 200,
+  "highlight_enabled": false,
+  "highlight_range": null,
+  "bullet_range": [100, 250],
+  "bullet5_header": "セット内容:",
+  "search_term_max_bytes": 500,
+  "crowd_words": ["レディース", "メンズ", "ガールズ", "ボーイズ", "キッズ", "ベビー", "男女兼用", "ユニセックス"],
+  "stopwords": ["の", "に", "は", "を", "た", "が", "で", "て", "と", "し", "れ", "さ", "ある", "いる", "も", "や", "から", "まで", "用", "向け"],
+  "template_sheets": {
+    "template": ["テンプレート", "Template", "Vorlage"],
+    "valid_values": ["有効な値", "Valid Values", "Gültige Werte"],
+    "browse_data": ["ブラウズデータ", "Browse Data", "Daten durchsuchen"]
+  },
+  "parentage": {
+    "parent": ["親", "Parent", "Eltern"],
+    "child": ["子", "Child", "Kind"]
+  },
+  "units": {
+    "weight": ["グラム", "Grams", "g"],
+    "dim": ["センチメートル", "Centimeters", "cm"]
+  },
+  "default_action": "作成または置換（完全更新）",
+  "default_condition": "新品",
+  "default_fulfillment": "DEFAULT",
+  "default_dg_hz": "該当なし",
+  "variation_theme_tokens": {
+    "size": ["サイズ", "SIZE", "GRÖSSE", "GROESSE", "TAILLE", "TAGLIA", "TALLA"],
+    "color": ["カラー", "色", "COLOR", "COLOUR", "FARBE", "COULEUR", "COLORE"]
+  },
+  "size_system_default": "JP"
+}

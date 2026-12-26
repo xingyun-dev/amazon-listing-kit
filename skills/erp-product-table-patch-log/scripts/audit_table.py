@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""体检 ERP 导出的产品表：列填充率、父子 SKU 结构、组内一致性、亚马逊 DE 运营前置风控。
+"""体检 ERP 导出的产品表：列填充率、父子 SKU 结构、组内一致性、亚马逊多站点运营前置风控。
 
 用法:
-  python3 audit_table.py book.xlsx [--sheet Sheet0] [--json report.json]
+  python3 audit_table.py book.xlsx [--site DE] [--sheet Sheet0] [--json report.json]
       [--out-md report.md] [--compare "重量(g),尺寸"] [--color-col 亚马逊德国站颜色]
 
 输出为可直接转述给人的分段报告，同时可写出 JSON / Markdown 供后续脚本使用。
 """
 import argparse
+import importlib.util
 import io
 import json
 import os
@@ -18,6 +19,7 @@ import sys
 import warnings
 import xml.etree.ElementTree as ET
 import zipfile
+from pathlib import Path
 
 import openpyxl
 
@@ -31,6 +33,73 @@ if hasattr(sys.stderr, "reconfigure"):
 ZIP_MAGIC = b"PK\x03\x04"
 OLE_MAGIC = b"\xd0\xcf\x11\xe0"
 DE_PRICE_RE = re.compile(r"(?:DE:20%利润价格|亚马逊-DE)[：:]\s*([\d.]+)\s*EUR", re.I)
+
+_FALLBACK_SITE_SPECS = {
+    "DE": {
+        "code": "DE", "name_zh": "德国站", "currency": "EUR",
+        "price_regex": r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))",
+        "color_column_cands": ["亚马逊德国站颜色", "德国站颜色", "颜色", "color", "Color", "Farbe"],
+    },
+    "US": {
+        "code": "US", "name_zh": "美国站", "currency": "USD",
+        "price_regex": r"(?:US:20%利润价格|亚马逊-US|亚马逊美国站?建议价?)[：:][ \t]*(?:USD|US\$|\$)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:USD|US\$|\$)?(?![ \t]*(?:EUR|GBP|JPY|CAD|AUD|€|£|¥|￥|円|C\$|A\$))",
+        "color_column_cands": ["亚马逊美国站颜色", "美国站颜色", "颜色", "Color", "color", "Farbe"],
+    },
+    "UK": {
+        "code": "UK", "name_zh": "英国站", "currency": "GBP",
+        "price_regex": r"(?:UK:20%利润价格|亚马逊-UK|亚马逊英国站?建议价?)[：:][ \t]*(?:GBP|£)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:GBP|£)?(?![ \t]*(?:EUR|USD|JPY|CAD|AUD|€|\$|¥|￥|円|C\$|A\$))",
+        "color_column_cands": ["亚马逊英国站颜色", "英国站颜色", "颜色", "Colour", "Color", "color", "Farbe"],
+    },
+    "FR": {
+        "code": "FR", "name_zh": "法国站", "currency": "EUR",
+        "price_regex": r"(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))",
+        "color_column_cands": ["亚马逊法国站颜色", "法国站颜色", "颜色", "Couleur", "Color", "color", "Farbe"],
+    },
+    "IT": {
+        "code": "IT", "name_zh": "意大利站", "currency": "EUR",
+        "price_regex": r"(?:IT:20%利润价格|亚马逊-IT|亚马逊意大利站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))",
+        "color_column_cands": ["亚马逊意大利站颜色", "意大利站颜色", "颜色", "Colore", "Color", "color", "Farbe"],
+    },
+    "ES": {
+        "code": "ES", "name_zh": "西班牙站", "currency": "EUR",
+        "price_regex": r"(?:ES:20%利润价格|亚马逊-ES|亚马逊西班牙站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))",
+        "color_column_cands": ["亚马逊西班牙站颜色", "西班牙站颜色", "颜色", "Color", "color", "Farbe"],
+    },
+    "JP": {
+        "code": "JP", "name_zh": "日本站", "currency": "JPY",
+        "price_regex": r"(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \t]*(?:JPY|¥|￥)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:JPY|¥|￥|円)?(?![ \t]*(?:EUR|USD|GBP|CAD|AUD|€|\$|£|C\$|A\$))",
+        "color_column_cands": ["亚马逊日本站颜色", "日本站颜色", "颜色", "カラー", "色", "Color", "color", "Farbe"],
+    },
+    "CA": {
+        "code": "CA", "name_zh": "加拿大站", "currency": "CAD",
+        "price_regex": r"(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \t]*(?:CAD|C\$|\$)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:CAD|C\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|AUD|€|£|¥|￥|円|A\$))",
+        "color_column_cands": ["亚马逊加拿大站颜色", "加拿大站颜色", "颜色", "Color", "Colour", "color", "Farbe"],
+    },
+    "AU": {
+        "code": "AU", "name_zh": "澳洲站", "currency": "AUD",
+        "price_regex": r"(?:AU:20%利润价格|亚马逊-AU|亚马逊澳洲站?建议价?|亚马逊澳大利亚站?建议价?)[：:][ \t]*(?:AUD|A\$|\$)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:AUD|A\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|CAD|€|£|¥|￥|円|C\$))",
+        "color_column_cands": ["亚马逊澳洲站颜色", "亚马逊澳大利亚站颜色", "澳洲站颜色", "颜色", "Colour", "Color", "color", "Farbe"],
+    },
+}
+
+
+def _load_site_profile(site=None):
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "site_profile.py", here.parent.parent / "lib" / "site_profile.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "site_profile.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_flash_site_profile", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.load_site_profile(site=site)
+    code = (str(site).strip().upper() if site else "DE")
+    code = "UK" if code == "GB" else code
+    if code not in _FALLBACK_SITE_SPECS:
+        raise ValueError(f"不支持的站点代码: {site!r}（可选: {', '.join(_FALLBACK_SITE_SPECS)}）")
+    return dict(_FALLBACK_SITE_SPECS[code])
+
 
 SKU_CANDS = ("SKU", "sku", "Seller SKU", "MSKU", "商品编码")
 PARENT_CANDS = ("父SKU", "父 SKU", "Parent SKU", "parent sku", "父体SKU")
@@ -193,14 +262,20 @@ def find_image_link_cols(header):
     return cols
 
 
-def audit(path, sheet=None, compare=None, color_col=None):
+def audit(path, sheet=None, compare=None, color_col=None, site=None):
+    prof = _load_site_profile(site)
+    site_code = prof["code"]
+    price_re = re.compile(prof["price_regex"], re.I)
+    color_cands = tuple(prof.get("color_column_cands") or COLOR_CANDS)
+    price_cands = (f"{site_code}建议价",) + PRICE_CANDS
+    ignore_for_group = IGNORE_FOR_GROUP | set(color_cands)
     try:
         title, numbered, raw_bytes, is_disguised_xls = load(path, sheet)
     except Exception as e:
-        return {"file": path, "error": f"{type(e).__name__}: {e}"}
+        return {"file": path, "site": site_code, "error": f"{type(e).__name__}: {e}"}
 
     if not numbered:
-        return {"file": path, "sheet": title, "rows": 0, "columns": 0, "total_columns": 0, "error": "工作表为空"}
+        return {"file": path, "site": site_code, "sheet": title, "rows": 0, "columns": 0, "total_columns": 0, "error": "工作表为空"}
 
     hdr_row_num, header = numbered[0]
     data_items = [(rno, r) for rno, r in numbered[1:] if any(norm(c) != "" for c in r)]
@@ -222,9 +297,9 @@ def audit(path, sheet=None, compare=None, color_col=None):
     if color_col:
         color_i = find_col(header, (color_col,))
     else:
-        color_i = find_exact_col(header, COLOR_CANDS)
+        color_i = find_exact_col(header, color_cands)
         if color_i is None:
-            color_i = find_col(header, COLOR_CANDS)
+            color_i = find_col(header, color_cands)
     size_i = find_exact_col(header, SIZE_CANDS)
     if size_i is None:
         size_i = find_col(header, SIZE_CANDS)
@@ -233,13 +308,13 @@ def audit(path, sheet=None, compare=None, color_col=None):
     len_i = find_exact_col(header, LEN_CANDS)
     wid_i = find_exact_col(header, WID_CANDS)
     hei_i = find_exact_col(header, HEI_CANDS)
-    price_i = find_exact_col(header, PRICE_CANDS)
+    price_i = find_exact_col(header, price_cands)
     img_cols = find_image_link_cols(header)
 
     img_anchors = scan_zip_image_anchors(raw_bytes, title)
 
     report = {
-        "file": path, "sheet": title, "header_row": hdr_row_num, "rows": n,
+        "file": path, "site": site_code, "sheet": title, "header_row": hdr_row_num, "rows": n,
         "columns": 0, "total_columns": width,
         "is_xlsx_disguised_as_xls": is_disguised_xls,
         "empty_columns": [], "partial_columns": [],
@@ -339,7 +414,7 @@ def audit(path, sheet=None, compare=None, color_col=None):
                 missing_dims.append({"row": rno, "sku": s, "l": norm(lv), "w": norm(wv), "h": norm(hv)})
         if price_i is not None:
             pv = norm(cell_at(r, price_i))
-            if not DE_PRICE_RE.search(pv):
+            if not price_re.search(pv):
                 missing_de_price.append({"row": rno, "sku": s, "val": pv})
         if img_cols:
             has_http = any(norm(cell_at(r, ic)).lower().startswith(("http://", "https://")) for ic in img_cols)
@@ -378,7 +453,7 @@ def audit(path, sheet=None, compare=None, color_col=None):
     else:
         cmp_cols = [
             j for j, h in enumerate(names)
-            if h not in IGNORE_FOR_GROUP and j != sku_i
+            if h not in ignore_for_group and j != sku_i
             and any(k in h for k in ("重量", "尺寸", "面料", "成分", "材质", "长", "宽", "高"))
         ]
     for p in children:
@@ -439,12 +514,13 @@ def render(rep):
     )
 
     dr = rep.get("de_risks", {})
-    out.append("\n【DE 运营前置风控】")
+    site_code = rep.get("site", "DE")
+    out.append(f"\n【{site_code} 运营前置风控】")
     def fmt_cnt(val, label):
         return f"  - {label}: 未检出对应列" if val == -1 else f"  - {label}: {val}" + (" ✅" if val == 0 else " ⚠️")
     out.append(fmt_cnt(dr.get("missing_weight_count", -1), "缺重量/非法重量"))
     out.append(fmt_cnt(dr.get("missing_dims_count", -1), "缺长宽高/非法尺寸"))
-    out.append(fmt_cnt(dr.get("missing_de_price_count", -1), "缺 DE 建议价"))
+    out.append(fmt_cnt(dr.get("missing_de_price_count", -1), f"缺 {site_code} 建议价"))
     out.append(fmt_cnt(dr.get("missing_image_links_count", -1), "缺图片链接(HTTP)"))
     out.append(fmt_cnt(dr.get("duplicate_sku_count", 0), "SKU 重复"))
     out.append(fmt_cnt(dr.get("missing_color_count", -1), "颜色缺失"))
@@ -494,13 +570,14 @@ def render(rep):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("file")
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
     ap.add_argument("--sheet", default=None)
     ap.add_argument("--json", default=None)
     ap.add_argument("--out-md", default=None, help="可选：将可读报告写入 Markdown 文件")
     ap.add_argument("--compare", default=None)
     ap.add_argument("--color-col", default=None)
     a = ap.parse_args()
-    rep = audit(a.file, a.sheet, a.compare, a.color_col)
+    rep = audit(a.file, a.sheet, a.compare, a.color_col, site=a.site)
     text = "\n".join(render(rep))
     print(text)
     if a.json:

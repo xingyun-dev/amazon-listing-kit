@@ -35,11 +35,42 @@ try:
 except ImportError:
     sys.exit("需要 openpyxl")
 
+try:
+    from lib.site_profile import (
+        get_site_code, load_site_profile, resolve_sheet_name,
+        get_currency_strip_tokens, is_gpsr_required,
+    )
+except ImportError:
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from lib.site_profile import (
+            get_site_code, load_site_profile, resolve_sheet_name,
+            get_currency_strip_tokens, is_gpsr_required,
+        )
+    except Exception:
+        get_site_code = lambda explicit=None, cfg_path=None: (explicit or "DE").strip().upper()
+        load_site_profile = lambda site=None, cfg_path=None: {"code": (site or "DE").upper(), "gpsr_required": (site or "DE").upper() in ("DE", "FR", "IT", "ES")}
+        resolve_sheet_name = lambda names, kind, site=None: next((n for n in names if n in ("Vorlage", "Template", "Modèle", "Modello", "Plantilla", "テンプレート")), None) if kind == "template" else next((n for n in names if n in ("Gültige Werte", "Gueltige Werte", "Valid Values", "Valeurs valides", "Valori validi", "Valores válidos", "有効な値")), None)
+        get_currency_strip_tokens = lambda site=None: ("EUR", "USD", "GBP", "JPY", "CAD", "AUD", "€", "$", "£", "¥", "￥", "円")
+        is_gpsr_required = lambda site=None: (site or "DE").upper() in ("DE", "FR", "IT", "ES")
+
 
 SIZE_GROUP_RE = re.compile(
     r"^(bottoms|apparel|shirt|skirt|dress|headwear|footwear|outerwear|pants|sock)_size#1\."
 )
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PARENT_VALUES = {"Eltern", "Parent", "parent", "Genitore", "genitore", "Principal", "principal", "親"}
+CHILD_VALUES = {"Kind", "Child", "child", "Enfant", "enfant", "Figlio", "figlio", "Secundario", "secundario", "子"}
+CURRENCY_TOKENS_ALL = ("US$", "CA$", "AU$", "C$", "A$", "EUR", "USD", "GBP", "JPY", "CAD", "AUD", "€", "$", "£", "¥", "￥", "円")
+THEME_SIZE_TOKENS = ("GRÖSSE", "GROESSE", "GRÖßE", "SIZE", "TAILLE", "TAGLIA", "TALLA", "サイズ")
+THEME_COLOR_TOKENS = ("FARBE", "COLOR", "COLOUR", "COULEUR", "COLORE", "カラー", "色")
+MAKER_EMAIL_LABEL_HINTS = (
+    "e-mail-adresse oder elektronische adresse des herstellers",
+    "manufacturer email", "electronic address of the manufacturer",
+    "adresse électronique du fabricant", "adresse e-mail du fabricant",
+    "indirizzo e-mail o elettronico del produttore",
+    "correo electrónico del fabricante", "dirección electrónica del fabricante",
+)
 
 
 class FilledTemplateError(AssertionError):
@@ -60,13 +91,18 @@ def norm_text(v):
     return re.sub(r"\s+", " ", str(v or "").replace("\xa0", " ")).strip()
 
 
-def _to_float(v):
-    """稳健解析数值（兼容 23.98 / '23,98' / '23.98 EUR' / '€ 23,98'）。"""
+def _to_float(v, site=None):
+    """稳健解析多币种数值（兼容 23.98 / '23,98' / '23.98 EUR' / '$19.99' / '£15.50' / '¥2980' 等）。"""
     if v is None or v == "":
         return None
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return float(v)
-    s = str(v).replace("\xa0", " ").replace("EUR", "").replace("€", "").strip()
+    s = str(v).replace("\xa0", " ").strip()
+    tokens = list(get_currency_strip_tokens(site=site)) + list(CURRENCY_TOKENS_ALL)
+    for tok in sorted(set(tokens), key=len, reverse=True):
+        if tok:
+            s = s.replace(tok, "")
+    s = s.strip()
     if not s:
         return None
     if "," in s and "." not in s:
@@ -112,10 +148,13 @@ def is_valid_electronic_address(v):
     return bool(EMAIL_RE.match(s)) or is_valid_http_url(s)
 
 
-def _theme_flags(theme):
+def _theme_flags(theme, site_prof=None):
     tu = (theme or "").upper()
-    has_size = ("GRÖSSE" in tu) or ("GROESSE" in tu) or ("SIZE" in tu)
-    has_color = ("FARBE" in tu) or ("COLOR" in tu)
+    vtok = (site_prof or {}).get("variation_theme_tokens") or {}
+    sz_tokens = set(THEME_SIZE_TOKENS) | {str(x).upper() for x in vtok.get("size", ())}
+    co_tokens = set(THEME_COLOR_TOKENS) | {str(x).upper() for x in vtok.get("color", ())}
+    has_size = any(tok in tu for tok in sz_tokens)
+    has_color = any(tok in tu for tok in co_tokens)
     return has_size, has_color
 
 
@@ -169,26 +208,50 @@ def find_col_hint(api, labels=None, api_sub=None, label_sub=None):
     return None
 
 
-def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, include_skus=False):
+def assert_filled(path, sheet=None, label_row=3, api_row=4, first_row=6, include_skus=False, site=None):
     """对填好的模板做写后静态断言；全通过返回统计 dict，任一失败抛 FilledTemplateError。
 
     行号说明：openpyxl 0-based，label_row=3(第4行)、api_row=4(第5行)、first_row=6(第7行首条数据)。
+    支持 9 站本地化表名、多币种、多语种父子字面值/变体主题词与按站点条件检查 GPSR。
     """
     path = Path(path)
+    site_code = get_site_code(explicit=site)
+    site_prof = load_site_profile(site=site_code)
+    gpsr_req = is_gpsr_required(site=site_code)
+
     wb = load_workbook(path, read_only=True, data_only=True)
-    ws = wb[sheet]
+    if sheet and sheet in wb.sheetnames:
+        tpl_sheet = sheet
+    else:
+        tpl_sheet = resolve_sheet_name(wb.sheetnames, "template", site=site_code)
+    if not tpl_sheet:
+        wb.close()
+        raise FilledTemplateError([f"模板里找不到主工作表（site={site_code}，实际表名={wb.sheetnames}）"])
+    ws = wb[tpl_sheet]
     rows = list(ws.iter_rows(values_only=True))
     gv_rows = []
-    for gname in ("Gültige Werte", "Gueltige Werte"):
-        if gname in wb.sheetnames:
-            gv_rows = list(wb[gname].iter_rows(values_only=True))
-            break
+    gname = resolve_sheet_name(wb.sheetnames, "valid_values", site=site_code)
+    if gname:
+        gv_rows = list(wb[gname].iter_rows(values_only=True))
     wb.close()
 
-    api = api_col_map(rows, api_row)
-    labels = label_col_map(rows, label_row)
+    # 若指定 api_row 没有 contribution_sku，则在头 10 行自动定位
+    api = api_col_map(rows, api_row) if len(rows) > api_row else {}
+    if "contribution_sku#1.value" not in api and not any(a.startswith("contribution_sku") for a in api):
+        for ri in range(min(10, len(rows))):
+            cand_api = api_col_map(rows, ri)
+            if any(a.startswith("contribution_sku") for a in cand_api):
+                api_row = ri
+                label_row = max(0, ri - 1)
+                first_row = max(first_row, ri + 2)
+                api = cand_api
+                break
+    labels = label_col_map(rows, label_row) if len(rows) > label_row else {}
     errors = []
     warnings = []
+
+    parent_vals = set(PARENT_VALUES) | set(site_prof.get("parentage", {}).get("parent", ()))
+    child_vals = set(CHILD_VALUES) | set(site_prof.get("parentage", {}).get("child", ()))
 
     # 0) 必需列定位：任一缺失立即抛错（不是静默跳过）
     try:
@@ -198,16 +261,23 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
         c_name = require_col(api, "item_name#1.value", "标题")
         c_img = require_col(api, "main_product_image_locator#1.media_location", "主图URL")
         c_price = require_col(api, "purchasable_offer#1.our_price", "售价(ALL)")
-        c_dsa = require_col(api, "dsa_responsible_party_address#1.value", "GPSR责任人邮箱")
     except KeyError as e:
         raise FilledTemplateError([str(e)])
 
-    # GPSR 第二邮箱：API 名随模板版本变化，API 子串 + label 双保险
-    c_maker = find_col_hint(api, labels, "gpsr_manufacturer_email_address",
-                            "e-mail-adresse oder elektronische adresse des herstellers")
+    # GPSR 两列：按站点决定是否强制存在
+    c_dsa = find_col_hint(api, labels, "dsa_responsible_party_address")
+    c_maker = find_col_hint(api, labels, "gpsr_manufacturer_email_address")
     if c_maker is None:
-        raise FilledTemplateError(["找不到 GPSR 第二邮箱列（gpsr_manufacturer_email_address / "
-                                   "E-Mail-Adresse oder elektronische Adresse des Herstellers）"])
+        for hint in MAKER_EMAIL_LABEL_HINTS:
+            c_maker = find_col_hint(api, labels, None, hint)
+            if c_maker is not None:
+                break
+    if gpsr_req:
+        if c_dsa is None:
+            raise FilledTemplateError([f"找不到 GPSR 责任人邮箱列 dsa_responsible_party_address（site={site_code} 强制要求 GPSR）"])
+        if c_maker is None:
+            raise FilledTemplateError(["找不到 GPSR 第二邮箱列（gpsr_manufacturer_email_address / "
+                                       "E-Mail-Adresse oder elektronische Adresse des Herstellers）"])
 
     # 价格列：检查原始 API 与 label，同名 API 必须取第一个（ALL），绝不能落到 B2B 列
     raw_price_api = norm_text(rows[api_row][c_price - 1]) if c_price - 1 < len(rows[api_row]) else ""
@@ -230,11 +300,12 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
 
     v_sku, v_lvl, v_par = vals(c_sku), vals(c_lvl), vals(c_par)
     v_name, v_img, v_price = vals(c_name), vals(c_img), vals(c_price)
-    v_dsa, v_maker = vals(c_dsa), vals(c_maker)
+    v_dsa = vals(c_dsa) if c_dsa is not None else {}
+    v_maker = vals(c_maker) if c_maker is not None else {}
     v_list_price = vals(c_list_price) if c_list_price else {}
     data_rows = [r for r in range(first_row, last) if v_sku.get(r) or v_lvl.get(r)]
-    parents = [r for r in data_rows if v_lvl.get(r) == "Eltern"]
-    kids = [r for r in data_rows if v_lvl.get(r) == "Kind"]
+    parents = [r for r in data_rows if v_lvl.get(r) in parent_vals]
+    kids = [r for r in data_rows if v_lvl.get(r) in child_vals]
     singles = [r for r in data_rows if not v_lvl.get(r) and not v_par.get(r)]
 
     # 2) SKU 非空唯一、父子层级合法（允许独立单品行：parentage_level 与 parent_sku 皆为空）
@@ -246,7 +317,7 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
         elif seen[s] > 1:
             errors.append("R%d SKU 重复: %s（%d 行）" % (r + 1, s, seen[s]))
         lv_val = v_lvl.get(r, "")
-        if lv_val not in ("Eltern", "Kind", ""):
+        if lv_val and lv_val not in parent_vals and lv_val not in child_vals:
             errors.append("R%d parentage_level 非法: %r" % (r + 1, lv_val))
         elif lv_val == "" and v_par.get(r, ""):
             errors.append("R%d parentage_level 为空但存在父SKU: %r" % (r + 1, v_par.get(r, "")))
@@ -264,8 +335,9 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
             errors.append("R%d 父体无子体: %s" % (r + 1, v_sku.get(r, "")))
 
     # 4) 必填基础字段 + 价格/双邮箱覆盖率 + 划线价 >= 售价 + 主图 URL 合法性
-    MUST = [("标题", v_name), ("售价", v_price), ("主图URL", v_img),
-            ("GPSR责任人邮箱", v_dsa), ("GPSR第二邮箱", v_maker)]
+    MUST = [("标题", v_name), ("售价", v_price), ("主图URL", v_img)]
+    if gpsr_req:
+        MUST.extend([("GPSR责任人邮箱", v_dsa), ("GPSR第二邮箱", v_maker)])
     dsa_valid_cnt = 0
     maker_valid_cnt = 0
     for r in data_rows:
@@ -277,23 +349,25 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
         im = v_img.get(r, "")
         if im and not is_valid_http_url(im):
             errors.append("R%d [%s] 主图URL非法: %r" % (r + 1, tag, im[:80]))
-        # 双邮箱格式与覆盖率统计
-        em_dsa = v_dsa.get(r, "")
-        if em_dsa:
-            if is_valid_electronic_address(em_dsa):
-                dsa_valid_cnt += 1
-            else:
-                errors.append("R%d [%s] GPSR责任人邮箱格式非法: %r" % (r + 1, tag, em_dsa))
-        em_maker = v_maker.get(r, "")
-        if em_maker:
-            if is_valid_electronic_address(em_maker):
-                maker_valid_cnt += 1
-            else:
-                errors.append("R%d [%s] GPSR第二邮箱格式非法: %r" % (r + 1, tag, em_maker))
+        # 双邮箱格式与覆盖率统计（非 EU 站点仅在已填时校验格式）
+        if c_dsa is not None:
+            em_dsa = v_dsa.get(r, "")
+            if em_dsa:
+                if is_valid_electronic_address(em_dsa):
+                    dsa_valid_cnt += 1
+                else:
+                    errors.append("R%d [%s] GPSR责任人邮箱格式非法: %r" % (r + 1, tag, em_dsa))
+        if c_maker is not None:
+            em_maker = v_maker.get(r, "")
+            if em_maker:
+                if is_valid_electronic_address(em_maker):
+                    maker_valid_cnt += 1
+                else:
+                    errors.append("R%d [%s] GPSR第二邮箱格式非法: %r" % (r + 1, tag, em_maker))
         # 划线价 list_price < our_price
         if c_list_price:
-            lp = _to_float(v_list_price.get(r, ""))
-            op = _to_float(v_price.get(r, ""))
+            lp = _to_float(v_list_price.get(r, ""), site=site_code)
+            op = _to_float(v_price.get(r, ""), site=site_code)
             if lp is not None and op is not None and lp < op - 1e-6:
                 errors.append("R%d [%s] 划线价倒挂(list_price < our_price): %.2f < %.2f"
                               % (r + 1, tag, lp, op))
@@ -353,7 +427,7 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
                                       % (r + 1, v_sku.get(r, ""), ctheme, ptheme))
             eff_theme = ptheme or (v_theme.get(krows[0], "") if c_theme else "")
             if eff_theme:
-                need_size, need_color = _theme_flags(eff_theme)
+                need_size, need_color = _theme_flags(eff_theme, site_prof=site_prof)
             else:
                 need_size, need_color = bool(c_size), bool(c_color)
 
@@ -409,10 +483,14 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
             s = {norm_text(x) for x in gr[2:] if x is not None}
             if s:
                 enum.setdefault(key, set()).update(s)
-    SKIP_ENUM = ("Preis", "Mengen", "Suchbegriffe", "URL", "E-Mail", "Kategorie", "Beschreibung")
+    SKIP_ENUM = (
+        "Preis", "Mengen", "Suchbegriffe", "URL", "E-Mail", "Email", "Kategorie", "Beschreibung",
+        "Price", "Quantity", "Keyword", "Search", "Browse", "Node", "Description",
+        "Prix", "Quantité", "Prezzo", "Precio", "価格", "数量", "キーワード", "説明",
+    )
     for c, lab in labels.items():
         ev = enum.get(lab)
-        if not ev or any(k in lab for k in SKIP_ENUM):
+        if not ev or any(k.lower() in lab.lower() for k in SKIP_ENUM):
             continue
         for r in data_rows:
             v = norm_text(rows[r][c - 1]) if c - 1 < len(rows[r]) else ""
@@ -423,8 +501,18 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
         raise FilledTemplateError(errors)
 
     n_rows = len(data_rows)
+    if c_dsa is None and not gpsr_req:
+        dsa_cov = "N/A(非EU)"
+    else:
+        dsa_cov = f"{dsa_valid_cnt}/{n_rows} ({(100.0 * dsa_valid_cnt / n_rows) if n_rows else 100.0:.1f}%)"
+    if c_maker is None and not gpsr_req:
+        maker_cov = "N/A(非EU)"
+    else:
+        maker_cov = f"{maker_valid_cnt}/{n_rows} ({(100.0 * maker_valid_cnt / n_rows) if n_rows else 100.0:.1f}%)"
     out = {
         "file": path.name,
+        "site": site_code,
+        "template_sheet": tpl_sheet,
         "rows": n_rows,
         "parents": len(parents),
         "children": len(kids),
@@ -432,8 +520,9 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
         "price_col": c_price,
         "maker_mail_col": c_maker,
         "dsa_mail_col": c_dsa,
-        "gpsr_dsa_coverage": f"{dsa_valid_cnt}/{n_rows} ({(100.0 * dsa_valid_cnt / n_rows) if n_rows else 100.0:.1f}%)",
-        "gpsr_maker_coverage": f"{maker_valid_cnt}/{n_rows} ({(100.0 * maker_valid_cnt / n_rows) if n_rows else 100.0:.1f}%)",
+        "gpsr_required": gpsr_req,
+        "gpsr_dsa_coverage": dsa_cov,
+        "gpsr_maker_coverage": maker_cov,
         "warnings": warnings,
     }
     if include_skus:
@@ -442,13 +531,15 @@ def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, in
 
 
 if __name__ == "__main__":
-    import json
-    if len(sys.argv) < 2:
-        sys.exit("用法: python assert_filled.py <模板.xlsm> [...]")
+    import argparse, json
+    ap = argparse.ArgumentParser(description="填表器写后静态断言（支持多站点）")
+    ap.add_argument("files", nargs="+", help="模板 .xlsm 文件")
+    ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
+    a = ap.parse_args()
     bad = 0
-    for p in sys.argv[1:]:
+    for p in a.files:
         try:
-            print("[OK]", json.dumps(assert_filled(p), ensure_ascii=False))
+            print("[OK]", json.dumps(assert_filled(p, site=a.site or None), ensure_ascii=False))
         except FilledTemplateError as e:
             bad += 1
             print("[FAIL]", p, "\n ", e)

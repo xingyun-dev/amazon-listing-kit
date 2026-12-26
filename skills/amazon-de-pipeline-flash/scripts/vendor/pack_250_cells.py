@@ -17,18 +17,54 @@
 """
 import argparse
 import csv
+import importlib.util
 import json
 import math
 import os
 import re
+from pathlib import Path
 
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-LIMIT = 250            # 每格必须 < 250 UTF-8 字节（内部上限 249）
+LIMIT = 250            # 每格必须 < 250 UTF-8 字节（内部上限 249；JP=500）
 DEFAULT_MIN_CELL_BYTES = 200
 MIN_POOL_BYTES = 230   # 词池字节闸默认值（与 口径.yaml 250词字节下限 对齐）
+
+_FALLBACK_SITE_SPECS = {
+    "DE": {"code": "DE", "language": "de", "search_term_max_bytes": 249, "stopwords": ["für", "fur", "und", "mit", "der", "die", "das", "von", "vom", "im", "in", "am", "an", "auf", "aus", "zu", "zum", "zur", "bei", "oder", "ein", "eine", "einen", "einem", "einer", "dem", "den", "des", "the", "and", "for", "with", "of", "by", "to", "a"]},
+    "US": {"code": "US", "language": "en", "search_term_max_bytes": 249, "stopwords": ["the", "and", "for", "with", "of", "by", "to", "a", "an", "in", "on", "at", "from", "or", "as", "is", "are", "be", "into", "over", "under", "your", "our", "all"]},
+    "UK": {"code": "UK", "language": "en", "search_term_max_bytes": 249, "stopwords": ["the", "and", "for", "with", "of", "by", "to", "a", "an", "in", "on", "at", "from", "or", "as", "is", "are", "be", "into", "over", "under", "your", "our", "all"]},
+    "FR": {"code": "FR", "language": "fr", "search_term_max_bytes": 249, "stopwords": ["de", "la", "le", "les", "et", "pour", "avec", "en", "du", "des", "un", "une", "au", "aux", "dans", "par", "sur", "ou", "the", "and", "for"]},
+    "IT": {"code": "IT", "language": "it", "search_term_max_bytes": 249, "stopwords": ["di", "da", "in", "con", "su", "per", "tra", "fra", "il", "lo", "la", "i", "gli", "le", "un", "uno", "una", "e", "o", "the", "and", "for"]},
+    "ES": {"code": "ES", "language": "es", "search_term_max_bytes": 249, "stopwords": ["de", "del", "la", "las", "el", "los", "y", "o", "en", "para", "con", "por", "un", "una", "al", "a", "the", "and", "for"]},
+    "JP": {"code": "JP", "language": "ja", "search_term_max_bytes": 500, "stopwords": ["の", "に", "は", "を", "た", "が", "で", "て", "と", "し", "れ", "さ", "ある", "いる", "も", "や", "から", "まで", "用", "向け"]},
+    "CA": {"code": "CA", "language": "en", "search_term_max_bytes": 249, "stopwords": ["the", "and", "for", "with", "of", "by", "to", "a", "an", "in", "on", "at", "from", "or", "as", "is", "are", "be", "into", "over", "under", "your", "our", "all"]},
+    "AU": {"code": "AU", "language": "en", "search_term_max_bytes": 249, "stopwords": ["the", "and", "for", "with", "of", "by", "to", "a", "an", "in", "on", "at", "from", "or", "as", "is", "are", "be", "into", "over", "under", "your", "our", "all"]},
+}
+
+
+def _load_site_profile(site=None):
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "site_profile.py", here.parent.parent / "lib" / "site_profile.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "site_profile.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_flash_site_profile", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.load_site_profile(site=site)
+    code = (str(site).strip().upper() if site else "DE")
+    code = "UK" if code == "GB" else code
+    if code not in _FALLBACK_SITE_SPECS:
+        raise ValueError(f"不支持的站点代码: {site!r}（可选: {', '.join(_FALLBACK_SITE_SPECS)}）")
+    return dict(_FALLBACK_SITE_SPECS[code])
+
+
+_LANG = "de"
+_SITE_CODE = "DE"
 
 # 关键词表口径（config/口径.yaml）：für / mit / for 必须保留在 回填关键词 与 _gjc.txt
 KW_KEEP_PREPS = {"für", "mit", "for"}
@@ -57,6 +93,8 @@ PHRASE_MAP = [  # 连写/分写同形词 → 统一到月搜索量更高的写�
 def stem_de(word):
     """轻量德语词根（仅用于 --dedup-root 与 --exclude-text 去重比对，不改写文案原词）。"""
     w = str(word or "").strip().lower()
+    if _LANG != "de":
+        return w
     w = TOKEN_MAP.get(w, w)
     w = w.replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
     for suf in ("ern", "en", "er", "es", "e", "n", "s"):
@@ -77,13 +115,14 @@ def normalize_kw(s, strip_st_stopwords=False):
     s = re.sub(r"[\s\-]+", " ", s).strip()
     if s != re.sub(r"\s+", " ", raw).strip():
         changed.append("标点/连字符改空格")
-    for a, b in PHRASE_MAP:
-        new = re.sub(r"(?<!\w)" + re.escape(a) + r"(?!\w)", b, s)
-        if new != s:
-            s = new
-            changed.append("连写/分写同形归并")
+    if _LANG == "de":
+        for a, b in PHRASE_MAP:
+            new = re.sub(r"(?<!\w)" + re.escape(a) + r"(?!\w)", b, s)
+            if new != s:
+                s = new
+                changed.append("连写/分写同形归并")
     toks = [t for t in s.split(" ") if t]
-    mapped = [TOKEN_MAP.get(t, t) for t in toks]
+    mapped = [TOKEN_MAP.get(t, t) for t in toks] if _LANG == "de" else toks
     if mapped != toks:
         changed.append("单复数/拼写归并")
     sw = ST_STOPWORDS if strip_st_stopwords else STOPWORDS
@@ -163,8 +202,8 @@ def _extract_tokens_for_exclude(val):
     for c in chunks:
         c = re.sub(r"[\s\-/,.;:!?()\[\]{}'\"–—]+", " ", str(c).lower())
         for t in c.split():
-            t = re.sub(r"^[^a-zäöüß0-9]+|[^a-zäöüß0-9]+$", "", t)
-            if t and t not in ST_STOPWORDS and not (len(t) == 1 and t.isalpha() and t not in ("s", "m", "l", "x")):
+            t = re.sub(r"^[^\w]+|[^\w]+$", "", t, flags=re.UNICODE)
+            if t and t not in ST_STOPWORDS and not (len(t) == 1 and t.isascii() and t.isalpha() and t not in ("s", "m", "l", "x")):
                 toks.append(t)
     return set(toks), {stem_de(t) for t in toks}
 
@@ -432,12 +471,12 @@ def pack_dedup_root(terms, excl_roots=(), limit=LIMIT, min_cell_bytes=0, strip_c
     for it in terms:
         st_kw = it.get("st_kw") or normalize_kw(it["kw"], strip_st_stopwords=True)[0]
         for raw_tok in re.split(r"[\s\-]+", st_kw.lower()):
-            tok = re.sub(r"^[^a-zäöüß0-9]+|[^a-zäöüß0-9]+$", "", raw_tok)
+            tok = re.sub(r"^[^\w]+|[^\w]+$", "", raw_tok, flags=re.UNICODE)
             if not tok or tok in ST_STOPWORDS:
                 continue
             if strip_colors_sizes and (COLOR_FILTER_RE.fullmatch(tok) or BARE_SIZE_RE.fullmatch(tok)):
                 continue
-            if len(tok) == 1 and tok.isalpha() and tok not in ("s", "m", "l", "x"):
+            if len(tok) == 1 and tok.isascii() and tok.isalpha() and tok not in ("s", "m", "l", "x"):
                 continue
             root = stem_de(tok)
             if root in excl_set:
@@ -589,7 +628,9 @@ def note_lines(n_terms, cells, short_cells, leftover, dropped_anchors, anchors, 
 
 
 def main():
-    ap = argparse.ArgumentParser(description="250 词整词多格 + 词级规范化 + 可选词根去重打包（UTF-8 字节 ≤249/格）")
+    global LIMIT, ST_STOPWORDS, STOPWORDS, _LANG, _SITE_CODE
+    ap = argparse.ArgumentParser(description="后台搜索词整词多格 + 词级规范化 + 可选词根去重打包（按站点上限，DE=249 / JP=500）")
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
     ap.add_argument("--xlsx", "--csv", "--txt", dest="src", required=True, help="词表：xlsx / csv / txt")
     ap.add_argument("--out", required=True, help="输出的 <品类>_250词.xlsx")
     ap.add_argument("--anchors", default="", help="锚词，逗号分隔；不给则按排序取前 N 个（N=总字节//240）")
@@ -608,6 +649,15 @@ def main():
     ap.add_argument("--allow-short", action="store_true",
                     help="用户已拍板接受不足 230 字节的短格时放行字节闸（默认模式同时将删短格下限降为 0 并写入说明页）")
     args = ap.parse_args()
+
+    prof = _load_site_profile(args.site)
+    _SITE_CODE = prof["code"]
+    _LANG = prof.get("language", "de")
+    max_st_bytes = int(prof.get("search_term_max_bytes", 249))
+    LIMIT = max_st_bytes + 1
+    if _SITE_CODE != "DE" and prof.get("stopwords"):
+        ST_STOPWORDS = {str(x).lower() for x in prof["stopwords"]}
+        STOPWORDS = set(ST_STOPWORDS)
 
     terms = load_terms(args.src)
     if not terms:
@@ -643,7 +693,7 @@ def main():
         for it in terms:
             st_kw = it.get("st_kw") or normalize_kw(it["kw"], strip_st_stopwords=True)[0]
             for raw_tok in re.split(r"[\s\-]+", st_kw.lower()):
-                tok = re.sub(r"^[^a-zäöüß0-9]+|[^a-zäöüß0-9]+$", "", raw_tok)
+                tok = re.sub(r"^[^\w]+|[^\w]+$", "", raw_tok, flags=re.UNICODE)
                 if tok and tok not in tok_meta:
                     tok_meta[tok] = it
         term_lookup = tok_meta

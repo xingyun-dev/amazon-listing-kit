@@ -10,7 +10,8 @@
 用法：
   python setup_config.py                     # 交互式中文向导（推荐新手使用）
   python setup_config.py --show              # 仅查看当前配置与占位项状态
-  python setup_config.py --non-interactive --brand MYBRAND --email-resp a@b.com --email-mfr c@d.com
+  python setup_config.py --non-interactive --site US --brand MYBRAND
+  python setup_config.py --non-interactive --site DE --brand MYBRAND --email-resp a@b.com --email-mfr c@d.com
 """
 import argparse
 import datetime as dt
@@ -24,10 +25,15 @@ import tempfile
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
+FLASH_SCRIPTS = KIT / "skills" / "amazon-de-pipeline-flash" / "scripts"
 CFG_PATH = KIT / "skills" / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
 INSTALL_SCRIPT = KIT / "install.py"
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 PREFIX_LETTERS_RE = re.compile(r"^[A-Za-z]{2,12}$")
+
+if str(FLASH_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(FLASH_SCRIPTS))
+from lib import site_profile as sp  # noqa: E402
 
 
 def _clean(val: str) -> str:
@@ -89,14 +95,24 @@ def extract_prefix_letters(cfg: dict) -> str:
     return m.group(1).upper() if m else "SHOP"
 
 
-def calc_demo_price(de_price: float, ratio: float, multiplier: float, tail: float, freight: float) -> float:
-    return math.trunc(de_price / ratio * multiplier) + tail + freight
+def calc_demo_price(base_price: float, ratio: float, multiplier: float, tail: float, freight: float) -> float:
+    return math.trunc(base_price / ratio * multiplier) + tail + freight
+
+
+def get_site_info(site_code: str) -> dict:
+    return sp.load_site_profile(site=site_code)
 
 
 def show_status(cfg: dict) -> int:
+    site_code = sp.get_site_code(explicit=cfg.get("站点"))
+    site_info = get_site_info(site_code)
+    currency = site_info.get("currency", "EUR")
+    gpsr_req = bool(site_info.get("gpsr_required", True))
+    site_name = site_info.get("name_zh", site_code)
+
     b = cfg.get("品牌与主体", {})
     p = cfg.get("定价", {})
-    emails = list(b.get("GPSR_邮箱", []))
+    emails = [str(x).strip() for x in (b.get("GPSR_邮箱") or []) if str(x).strip()]
     brand = str(b.get("品牌", ""))
     mfr = str(b.get("Hersteller", ""))
     origin = str(b.get("Ursprungsland", ""))
@@ -112,23 +128,36 @@ def show_status(cfg: dict) -> int:
         placeholders.append("品牌")
     if mfr in ("", "YOUR_BRAND"):
         placeholders.append("制造商(Hersteller)")
-    if not emails or any("example.com" in str(e).lower() for e in emails):
+    if gpsr_req and (len(emails) < 2 or any("example.com" in e.lower() for e in emails)):
         placeholders.append("GPSR_邮箱")
 
     print("== 当前店铺配置状态 ==")
     print(f"配置文件       : {CFG_PATH}")
+    print(f"目标站点       : {site_code}（{site_name} / {site_info.get('domain', '')} / 币种={currency}）")
+    print(f"GPSR 合规要求  : {'必需（欧盟站点，需填 2 个有效邮箱）' if gpsr_req else '可选（非欧盟站点，可留空）'}")
     print(f"品牌           : {brand} {'[待修改占位值]' if brand in ('', 'YOUR_BRAND') else '[已配置]'}")
     print(f"制造商         : {mfr} {'[待修改占位值]' if mfr in ('', 'YOUR_BRAND') else '[已配置]'}")
     print(f"原产国         : {origin}")
     if len(emails) >= 2:
-        e0_tag = "[待修改占位值]" if "example.com" in emails[0].lower() else "[已配置]"
-        e1_tag = "[待修改占位值]" if "example.com" in emails[1].lower() else "[已配置]"
+        if gpsr_req:
+            e0_tag = "[待修改占位值]" if "example.com" in emails[0].lower() else "[已配置]"
+            e1_tag = "[待修改占位值]" if "example.com" in emails[1].lower() else "[已配置]"
+        else:
+            e0_tag = "[可选/占位值]" if "example.com" in emails[0].lower() else "[已配置]"
+            e1_tag = "[可选/占位值]" if "example.com" in emails[1].lower() else "[已配置]"
         print(f"GPSR 负责人邮箱: {mask_email(emails[0])} {e0_tag}")
         print(f"GPSR 制造商邮箱: {mask_email(emails[1])} {e1_tag}")
+    elif not gpsr_req:
+        shown_emails = [mask_email(e) for e in emails] if emails else "未填写"
+        print(f"GPSR 邮箱      : {shown_emails} [非 EU 站点可选]")
     else:
         print(f"GPSR 邮箱      : {emails!r} [数量不足 2 个]")
-    demo = calc_demo_price(20.0, ratio, mult, tail, freight)
-    print(f"定价公式参数   : 比例={ratio}, 倍率={mult}, 尾数={tail}, 运费={freight} (试算 DE=20.00 -> {demo:.2f} EUR)")
+    sample_base = 3000.0 if currency == "JPY" else 20.0
+    demo = calc_demo_price(sample_base, ratio, mult, tail, freight)
+    print(
+        f"定价公式参数   : 比例={ratio}, 倍率={mult}, 尾数={tail}, 运费={freight} "
+        f"(试算 {site_code}={sample_base:.2f} -> {demo:.2f} {currency})"
+    )
     print(f"SKU 前缀示例   : {prefix}")
     if placeholders:
         print(f"提示           : 检测到 {len(placeholders)} 项仍为公开占位值（{' / '.join(placeholders)}），请运行 python setup_config.py 修改。")
@@ -137,16 +166,48 @@ def show_status(cfg: dict) -> int:
     return 0
 
 
-def prompt_str(label: str, default: str, validator=None, err_msg: str = "输入格式不正确，请重试。", mask_default: bool = False) -> str:
-    shown = mask_email(default) if mask_default else default
+def prompt_site(default_code: str) -> str:
+    sites = sp.list_sites()
+    valid = {s["code"]: s for s in sites}
+    print("  可选目标站点：")
+    for idx, s in enumerate(sites, 1):
+        gpsr_tag = "需GPSR" if s.get("gpsr_required") else "GPSR可选"
+        print(f"    {idx}. {s['code']} - {s['name_zh']}（{s['currency']} / {s['domain']} / {gpsr_tag}）")
+    idx_map = {str(i): s["code"] for i, s in enumerate(sites, 1)}
+    while True:
+        raw = input(f"  请选择站点编号或代码 [默认 {default_code}，直接回车保留]: ")
+        val = _clean(raw)
+        if not val:
+            return default_code
+        if val in idx_map:
+            return idx_map[val]
+        up = val.upper()
+        if up == "GB":
+            up = "UK"
+        if up in valid:
+            return up
+        print(f"    [错误] 请输入 1-{len(sites)} 或站点代码（{'/'.join(valid.keys())}）。")
+
+
+def prompt_str(
+    label: str,
+    default: str,
+    validator=None,
+    err_msg: str = "输入格式不正确，请重试。",
+    mask_default: bool = False,
+    allow_empty: bool = False,
+) -> str:
+    shown = mask_email(default) if (mask_default and default) else (default if default else "空")
     while True:
         raw = input(f"  {label} [默认 {shown}，直接回车保留]: ")
         val = _clean(raw)
         if not val:
-            if validator is None or validator(default):
+            if allow_empty or validator is None or validator(default):
                 return default
             print(f"    [提示] 当前默认值无效：{err_msg}")
             continue
+        if val in ("-", "无", "清空") and allow_empty:
+            return ""
         if validator is None or validator(val):
             return val
         print(f"    [错误] {err_msg}")
@@ -181,23 +242,54 @@ def apply_updates(
     tail: float,
     freight: float,
     sku_prefix: str,
+    site: str = None,
 ) -> dict:
+    site_code = sp.get_site_code(explicit=site if site is not None else cfg.get("站点"))
+    site_info = get_site_info(site_code)
+    gpsr_req = bool(site_info.get("gpsr_required", True))
+
     if not brand:
         raise ValueError("品牌名不能为空")
-    if not EMAIL_RE.match(email_resp):
-        raise ValueError(f"GPSR 负责人邮箱格式无效: {email_resp}")
-    if not EMAIL_RE.match(email_mfr):
-        raise ValueError(f"GPSR 制造商邮箱格式无效: {email_mfr}")
+    if gpsr_req:
+        if not EMAIL_RE.match(email_resp):
+            raise ValueError(f"当前站点 {site_code} 必须填写有效的 GPSR 负责人邮箱: {email_resp}")
+        if not EMAIL_RE.match(email_mfr):
+            raise ValueError(f"当前站点 {site_code} 必须填写有效的 GPSR 制造商邮箱: {email_mfr}")
+    else:
+        if email_resp and not EMAIL_RE.match(email_resp):
+            raise ValueError(f"GPSR 负责人邮箱格式无效: {email_resp}")
+        if email_mfr and not EMAIL_RE.match(email_mfr):
+            raise ValueError(f"GPSR 制造商邮箱格式无效: {email_mfr}")
     if ratio <= 0 or multiplier <= 0:
         raise ValueError("定价比例与倍率必须大于 0")
     if not PREFIX_LETTERS_RE.match(sku_prefix):
         raise ValueError(f"SKU 前缀字母应为 2-12 位英文字母，当前: {sku_prefix}")
 
+    # 保持 "站点" 键在前部，便于人工阅读
+    new_cfg = {}
+    inserted_site = False
+    for k, v in cfg.items():
+        if k == "站点":
+            new_cfg[k] = site_code
+            inserted_site = True
+        else:
+            new_cfg[k] = v
+            if k == "_版本" and not inserted_site:
+                new_cfg["站点"] = site_code
+                inserted_site = True
+    if not inserted_site:
+        new_cfg["站点"] = site_code
+    cfg = new_cfg
+
     cfg.setdefault("品牌与主体", {})
     cfg["品牌与主体"]["品牌"] = brand
     cfg["品牌与主体"]["Hersteller"] = manufacturer or brand
     cfg["品牌与主体"]["Ursprungsland"] = origin or "China"
-    cfg["品牌与主体"]["GPSR_邮箱"] = [email_resp, email_mfr]
+    if gpsr_req:
+        cfg["品牌与主体"]["GPSR_邮箱"] = [email_resp, email_mfr]
+    else:
+        kept_emails = [e for e in (email_resp, email_mfr) if e]
+        cfg["品牌与主体"]["GPSR_邮箱"] = kept_emails
 
     cfg.setdefault("定价", {})
     cfg["定价"]["比例"] = ratio
@@ -215,10 +307,11 @@ def apply_updates(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="amazon-de-pipeline-flash-kit 店铺首次配置向导")
+    ap = argparse.ArgumentParser(description="amazon-de-pipeline-flash-kit 店铺首次配置向导（支持 9 大站点）")
     ap.add_argument("--show", action="store_true", help="仅显示当前配置状态（不修改文件）")
     ap.add_argument("--non-interactive", action="store_true", help="非交互模式，配合参数直接写入")
     ap.add_argument("--skip-check", action="store_true", help="保存后跳过 install.py --check")
+    ap.add_argument("--site", default=None, help="目标站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU）")
     ap.add_argument("--brand", default=None)
     ap.add_argument("--manufacturer", default=None)
     ap.add_argument("--origin", default=None)
@@ -239,11 +332,16 @@ def main() -> int:
     if args.show:
         return show_status(cfg)
 
+    try:
+        cur_site = sp.get_site_code(explicit=cfg.get("站点"))
+    except ValueError:
+        cur_site = sp.DEFAULT_SITE
+
     b = cfg.get("品牌与主体", {})
     p = cfg.get("定价", {})
-    cur_emails = list(b.get("GPSR_邮箱", ["responsible@example.com", "manufacturer@example.com"]))
-    while len(cur_emails) < 2:
-        cur_emails.append("manufacturer@example.com")
+    raw_emails = [str(x).strip() for x in (b.get("GPSR_邮箱") or [])]
+    cur_email_resp = raw_emails[0] if len(raw_emails) >= 1 else ""
+    cur_email_mfr = raw_emails[1] if len(raw_emails) >= 2 else ""
     cur_brand = str(b.get("品牌", "YOUR_BRAND"))
     cur_mfr = str(b.get("Hersteller", cur_brand))
     cur_origin = str(b.get("Ursprungsland", "China"))
@@ -254,11 +352,18 @@ def main() -> int:
     cur_prefix = extract_prefix_letters(cfg)
 
     if args.non_interactive:
+        try:
+            site_code = sp.get_site_code(explicit=args.site if args.site is not None else cur_site)
+        except ValueError as exc:
+            print(f"[错误] {exc}", file=sys.stderr)
+            return 1
+        site_info = get_site_info(site_code)
+        gpsr_req = bool(site_info.get("gpsr_required", True))
         brand = _clean(args.brand) if args.brand is not None else cur_brand
         mfr = _clean(args.manufacturer) if args.manufacturer is not None else brand
         origin = _clean(args.origin) if args.origin is not None else cur_origin
-        e_resp = _clean(args.email_resp) if args.email_resp is not None else cur_emails[0]
-        e_mfr = _clean(args.email_mfr) if args.email_mfr is not None else cur_emails[1]
+        e_resp = _clean(args.email_resp) if args.email_resp is not None else (cur_email_resp or ("responsible@example.com" if gpsr_req else ""))
+        e_mfr = _clean(args.email_mfr) if args.email_mfr is not None else (cur_email_mfr or ("manufacturer@example.com" if gpsr_req else ""))
         ratio = args.ratio if args.ratio is not None else cur_ratio
         mult = args.multiplier if args.multiplier is not None else cur_mult
         tail = args.tail if args.tail is not None else cur_tail
@@ -266,40 +371,78 @@ def main() -> int:
         prefix = _clean(args.sku_prefix) if args.sku_prefix is not None else cur_prefix
     else:
         print("========================================================")
-        print("  亚马逊德国站整链（flash 版）· 首次使用中文配置向导")
+        print("  亚马逊多站点整链（flash 版）· 首次使用中文配置向导")
         print("========================================================")
         show_status(cfg)
         print("\n请逐项输入你的店铺参数（直接回车保留当前默认值，自动去除多余引号/空格）：\n")
-        print("[1/3] 品牌与欧盟 GPSR 合规信息")
-        brand = prompt_str("品牌名称 (Markenname)", cur_brand, lambda s: bool(s.strip()), "品牌名不能为空")
-        mfr_default = brand if cur_mfr in ("", "YOUR_BRAND") else cur_mfr
-        mfr = prompt_str("制造商名称 (Hersteller)", mfr_default, lambda s: bool(s.strip()), "制造商不能为空")
-        origin = prompt_str("原产国 (Ursprungsland，常用 China / Hongkong / Deutschland)", cur_origin)
-        e_resp = prompt_str(
-            "GPSR 欧盟负责人邮箱",
-            cur_emails[0],
-            lambda s: bool(EMAIL_RE.match(s)),
-            "请输入合法邮箱格式（如 eu-rep@yourdomain.com）",
-            mask_default=True,
-        )
-        e_mfr = prompt_str(
-            "GPSR 制造商邮箱",
-            cur_emails[1],
-            lambda s: bool(EMAIL_RE.match(s)),
-            "请输入合法邮箱格式（如 maker@yourdomain.com）",
-            mask_default=True,
-        )
 
-        print("\n[2/3] 德国站定价公式参数")
-        print("      公式: 最终展示售价 = 截断(DE建议价 ÷ 比例 × 倍率) + 尾数 + 运费")
+        print("[1/4] 目标亚马逊站点")
+        if args.site is not None:
+            try:
+                site_code = sp.get_site_code(explicit=args.site)
+            except ValueError as exc:
+                print(f"[错误] {exc}", file=sys.stderr)
+                return 1
+            print(f"  已通过 --site 指定站点: {site_code}")
+        else:
+            site_code = prompt_site(cur_site)
+        site_info = get_site_info(site_code)
+        gpsr_req = bool(site_info.get("gpsr_required", True))
+        currency = site_info.get("currency", "EUR")
+        site_name = site_info.get("name_zh", site_code)
+
+        print(f"\n[2/4] 品牌与 {'欧盟 GPSR 合规信息（必需）' if gpsr_req else f'主体信息（{site_code} 站 GPSR 邮箱可选）'}")
+        brand = prompt_str("品牌名称 (Brand)", cur_brand, lambda s: bool(s.strip()), "品牌名不能为空")
+        mfr_default = brand if cur_mfr in ("", "YOUR_BRAND") else cur_mfr
+        mfr = prompt_str("制造商名称 (Manufacturer)", mfr_default, lambda s: bool(s.strip()), "制造商不能为空")
+        origin = prompt_str("原产国 (Country of Origin，常用 China / Hongkong / Germany / USA)", cur_origin)
+        if gpsr_req:
+            resp_default = cur_email_resp or "responsible@example.com"
+            mfr_email_default = cur_email_mfr or "manufacturer@example.com"
+            e_resp = prompt_str(
+                "GPSR 欧盟负责人邮箱",
+                resp_default,
+                lambda s: bool(EMAIL_RE.match(s)),
+                "请输入合法邮箱格式（如 eu-rep@yourdomain.com）",
+                mask_default=True,
+            )
+            e_mfr = prompt_str(
+                "GPSR 制造商邮箱",
+                mfr_email_default,
+                lambda s: bool(EMAIL_RE.match(s)),
+                "请输入合法邮箱格式（如 maker@yourdomain.com）",
+                mask_default=True,
+            )
+        else:
+            print(f"      提示：{site_code}（{site_name}）为非欧盟站点，GPSR 邮箱可选，直接回车保留或输入 - 清空。")
+            e_resp = prompt_str(
+                "GPSR 负责人邮箱（可选）",
+                cur_email_resp,
+                lambda s: bool(EMAIL_RE.match(s)),
+                "请输入合法邮箱格式，或直接回车跳过 / 输入 - 清空",
+                mask_default=True,
+                allow_empty=True,
+            )
+            e_mfr = prompt_str(
+                "GPSR 制造商邮箱（可选）",
+                cur_email_mfr,
+                lambda s: bool(EMAIL_RE.match(s)),
+                "请输入合法邮箱格式，或直接回车跳过 / 输入 - 清空",
+                mask_default=True,
+                allow_empty=True,
+            )
+
+        print(f"\n[3/4] {site_name}（{site_code}）定价公式参数（币种：{currency}）")
+        print(f"      公式: 最终展示售价 = 截断({site_code}建议价 ÷ 比例 × 倍率) + 尾数 + 运费")
         ratio = prompt_float("成本占比 / 除数 (比例)", cur_ratio, must_positive=True)
         mult = prompt_float("利润档位 / 乘数 (倍率)", cur_mult, must_positive=True)
         tail = prompt_float("尾数 (如 0.98 / 0.99)", cur_tail, must_positive=False)
         freight = prompt_float("统一运费 (无则填 0)", cur_freight, must_positive=False)
-        demo_20 = calc_demo_price(20.0, ratio, mult, tail, freight)
-        print(f"      -> 试算：若 ERP DE建议价 = 20.00 EUR，则最终展示售价 = {demo_20:.2f} EUR")
+        sample_base = 3000.0 if currency == "JPY" else 20.0
+        demo_val = calc_demo_price(sample_base, ratio, mult, tail, freight)
+        print(f"      -> 试算：若 ERP {site_code}建议价 = {sample_base:.2f} {currency}，则最终展示售价 = {demo_val:.2f} {currency}")
 
-        print("\n[3/3] 店铺自定义 SKU 前缀字母示例")
+        print("\n[4/4] 店铺自定义 SKU 前缀字母示例")
         prefix = prompt_str(
             "前缀纯字母（2-12位，如 SHOP / MYSTORE）",
             cur_prefix,
@@ -308,7 +451,7 @@ def main() -> int:
         )
 
     try:
-        updated = apply_updates(cfg, brand, mfr, origin, e_resp, e_mfr, ratio, mult, tail, freight, prefix)
+        updated = apply_updates(cfg, brand, mfr, origin, e_resp, e_mfr, ratio, mult, tail, freight, prefix, site=site_code)
         save_cfg_atomic(updated)
     except Exception as exc:
         print(f"[错误] 保存配置失败: {exc}", file=sys.stderr)

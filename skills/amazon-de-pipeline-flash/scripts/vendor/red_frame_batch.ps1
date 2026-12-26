@@ -1,7 +1,7 @@
 ﻿param(
     [Parameter(Mandatory = $true)][string]$Path,
     [Parameter(Mandatory = $true)][string]$RulesJson,
-    [string]$Sheet = 'Vorlage',
+    [string]$Sheet = '',
     [int]$FromRow = 7,
     [int]$ToRow = 0,
     [int]$AuxCol = 400,
@@ -54,7 +54,36 @@ try {
     try {
         $wb = $xl.Workbooks.Open($p.FullName, 0, $false)
         try { $xl.Calculation = -4105 } catch { }
-        $ws = $wb.Worksheets.Item($Sheet)
+        $sheetName = $Sheet
+        $sheetCands = @('Vorlage', 'Template', 'Modèle', 'Modele', 'Modello', 'Plantilla', 'テンプレート')
+        $ws = $null
+        if ($sheetName) {
+            try { $ws = $wb.Worksheets.Item($sheetName) } catch { $ws = $null }
+        }
+        if (-not $ws) {
+            foreach ($cand in $sheetCands) {
+                try {
+                    $ws = $wb.Worksheets.Item($cand)
+                    if ($ws) { $sheetName = $ws.Name; break }
+                } catch { }
+            }
+        }
+        if (-not $ws) {
+            foreach ($w in $wb.Worksheets) {
+                $wn = [string]$w.Name
+                $wl = $wn.Trim().ToLower()
+                foreach ($cand in $sheetCands) {
+                    if ($wl -eq $cand.ToLower() -or $wl.Contains($cand.ToLower())) {
+                        $ws = $w
+                        $sheetName = $wn
+                        break
+                    }
+                }
+                if ($ws) { break }
+            }
+        }
+        if (-not $ws) { throw "Cannot find localized template sheet in $($p.Name)" }
+        Write-Output ("SHEET={0}" -f $sheetName)
         $lastRow = $ws.Cells($ws.Rows.Count, 1).End(-4162).Row
         $lastCol = $ws.Cells(4, $ws.Columns.Count).End(-4159).Column
         $startRow = if ($FromRow -ge 7) { $FromRow } else { 7 }

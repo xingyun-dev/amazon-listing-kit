@@ -19,6 +19,7 @@ import openpyxl
 from lib.copy_rules import (
     COPY_COLS, KW_COLS, TITLE_LO, TITLE_MAX, HL_LO, HL_MAX, BULLET_LO,
     B250_MAX, B250_LO, img_sig, read_table, header_map, is_clean_model_kw, clean_st_tokens,
+    get_site_copy_spec, resolve_copy_columns,
 )
 
 
@@ -75,6 +76,7 @@ def load_extra_st(pool_dir, extra_json=""):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
     ap.add_argument("--dir", required=True, help="产品表目录")
     ap.add_argument("--copy-json", required=True, help="标题/亮点 JSON（list of {sku,title,highlight}）")
     ap.add_argument("--bullets-json", required=True, help="五点 JSON（list of {sku,bullets,b1..b5}）")
@@ -91,6 +93,15 @@ def main():
     ap.add_argument("--jobs", type=int, default=0, help="按表并行进程数（0=自动 min(4, CPU)，1=串行）")
     a = ap.parse_args()
 
+    spec = get_site_copy_spec(a.site)
+    site_code = spec["code"]
+    title_lo, title_max = spec["title_lo"], spec["title_hi"]
+    hl_enabled = spec["highlight_enabled"]
+    hl_lo, hl_max = spec["hl_lo"], spec["hl_hi"]
+    bullet_lo, bullet_hi = spec["bullet_lo"], spec["bullet_hi"]
+    b250_max, b250_lo = spec["b250_max"], spec["b250_lo"]
+    color_cands = spec["color_cands"]
+
     with open(a.copy_json, encoding="utf-8-sig") as fh:
         copy_out = {x["sku"]: x for x in json.load(fh)}
     with open(a.bullets_json, encoding="utf-8-sig") as fh:
@@ -99,7 +110,8 @@ def main():
         raise SystemExit("copy-json 与 bullets-json 的 SKU 集合不一致")
     pools = load_pool(a.pool_dir) if a.pool_dir else {}
     extra_st = load_extra_st(a.pool_dir, a.extra_st_json) if pools else {}
-    target_cols = COPY_COLS + (KW_COLS if pools else [])
+    default_copy_cols = spec["copy_cols"]
+    target_cols = default_copy_cols + (KW_COLS if pools else [])
     excl = [x.strip() for x in a.exclude.split(",") if x.strip()]
     files = [p for p in sorted(glob.glob(os.path.join(a.dir, a.pattern)))
              if not any(x in os.path.basename(p) for x in excl)]
@@ -118,6 +130,7 @@ def main():
         def _run_one(src_path):
             cmd = [
                 sys.executable, os.path.abspath(__file__),
+                "--site", site_code,
                 "--dir", a.dir, "--copy-json", a.copy_json, "--bullets-json", a.bullets_json,
                 "--class-col", a.class_col, "--pattern", os.path.basename(src_path),
                 "--exclude", a.exclude, "--backup-dir", backup_dir, "--jobs", "1",
@@ -181,14 +194,16 @@ def main():
         ws = wb.active
         hdr = {str(ws.cell(1, c).value).strip(): c for c in range(1, ws.max_column + 1)
                if ws.cell(1, c).value is not None}
+        copy_cols = resolve_copy_columns(hdr, site=site_code)
+        table_target_cols = copy_cols + (KW_COLS if pools else [])
         nextc = ws.max_column + 1
-        for n in target_cols:
+        for n in table_target_cols:
             if n in hdr:
                 continue
             ws.cell(1, nextc, n)
             hdr[n] = nextc
             nextc += 1
-        for n in target_cols:
+        for n in table_target_cols:
             assert n in hdr, (name, n)
         assert len(rows0) == ws.max_row, (name, "row count changed")
 
@@ -209,16 +224,18 @@ def main():
         exp = {}
         for link, rows in link_rows.items():
             cp, bl = copy_out[link], bul_out[link]
-            vals = [cp["title"], cp["highlight"], bl["bullets"]] + [bl[f"b{i}"] for i in range(1, 6)]
+            hl_val = cp.get("highlight") or ""
+            vals = [cp["title"], hl_val, bl["bullets"]] + [bl[f"b{i}"] for i in range(1, 6)]
             # 识别该大链接是否为多色父体（防止 Modellname 写入具体颜色词）
             is_multi_color = False
-            if "亚马逊德国站颜色" in hdr:
+            color_col = next((c for c in color_cands if c in hdr), None)
+            if color_col:
                 for rr in rows:
                     if not str(ws.cell(rr, psku_col).value or "").strip():
-                        cv = str(ws.cell(rr, hdr["亚马逊德国站颜色"]).value or "").strip()
+                        cv = str(ws.cell(rr, hdr[color_col]).value or "").strip()
                         is_multi_color = ("," in cv or "，" in cv)
                         break
-            # 按父体 SKU 动态生成洁净后台 250词（仅排除本款自己标题+亮点已覆盖词根）
+            # 按父体 SKU 动态生成洁净后台搜索词（仅排除本款自己标题+亮点已覆盖词根）
             sku_st = None
             clean_words_by_cls = {}
             if pools and not a.legacy_pool_st:
@@ -232,11 +249,11 @@ def main():
                 # 后台 Search Terms 无论单色/多色均剔除具体颜色词与裸尺码，防误匹配
                 sku_st = clean_st_tokens(
                     p_words,
-                    exclude_text=cp["title"] + " " + cp["highlight"],
-                    max_bytes=B250_MAX,
+                    exclude_text=cp["title"] + (" " + hl_val if hl_val else ""),
+                    max_bytes=b250_max,
                     strip_colors_sizes=True,
                     extra_words=extra_words,
-                    target_min_bytes=a.min_st_bytes or B250_LO,
+                    target_min_bytes=a.min_st_bytes or b250_lo,
                 )
             for r in rows:
                 kw = c250 = None
@@ -259,7 +276,7 @@ def main():
                     else:
                         c250 = cells[i % len(cells)] if cells else None
                 exp[r] = (vals, kw, c250)
-                for n, v in zip(COPY_COLS, vals):
+                for n, v in zip(copy_cols, vals):
                     ws.cell(r, hdr[n], v)
                 if pools:
                     ws.cell(r, hdr["关键词"], kw)
@@ -269,13 +286,14 @@ def main():
             pre_t = [len(exp[r][0][0]) for r in exp]
             pre_h = [len(exp[r][0][1]) for r in exp]
             pre_b = [len(x) for r in exp for x in exp[r][0][3:8]]
-            assert min(pre_t) >= TITLE_LO and max(pre_t) <= TITLE_MAX, (name, "标题越界")
-            assert min(pre_h) >= HL_LO and max(pre_h) <= HL_MAX, (name, "亮点越界")
-            assert min(pre_b) >= BULLET_LO and max(pre_b) <= 254, (name, "五点越界")
+            assert min(pre_t) >= title_lo and max(pre_t) <= title_max, (name, f"标题越界 ({title_lo}..{title_max})")
+            if hl_enabled:
+                assert min(pre_h) >= hl_lo and max(pre_h) <= hl_max, (name, f"亮点越界 ({hl_lo}..{hl_max})")
+            assert min(pre_b) >= bullet_lo and max(pre_b) <= bullet_hi, (name, f"五点越界 ({bullet_lo}..{bullet_hi})")
             if pools:
                 pre_st = [len(str(exp[r][2] or "").encode("utf-8")) for r in exp]
-                assert max(pre_st) <= B250_MAX, (name, f"250词超字节: {max(pre_st)}")
-                eff_min_st = B250_LO if a.min_st_bytes is None else a.min_st_bytes
+                assert max(pre_st) <= b250_max, (name, f"250词超字节: {max(pre_st)} > {b250_max}")
+                eff_min_st = b250_lo if a.min_st_bytes is None else a.min_st_bytes
                 if eff_min_st > 0:
                     assert min(pre_st) >= eff_min_st, (name, f"250词低于下限: {min(pre_st)}B < {eff_min_st}B")
         wb.save(dst)
@@ -292,10 +310,10 @@ def main():
         for i in range(1, len(rows2)):
             r0, r2 = rows0[i], rows2[i]
             for n in i0:
-                if n not in target_cols and r0[i0[n]] != r2[idx2[n]]:
+                if n not in table_target_cols and r0[i0[n]] != r2[idx2[n]]:
                     diff_old += 1
             vals, kw, c250 = exp[i + 1]
-            got = [r2[idx2[n]] for n in COPY_COLS]
+            got = [r2[idx2[n]] if r2[idx2[n]] is not None else "" for n in copy_cols]
             if got != vals:
                 diff_copy += 1
             if pools and (r2[idx2["关键词"]] != kw or r2[idx2["250词"]] != c250):
@@ -307,13 +325,14 @@ def main():
         assert diff_old == 0 and diff_copy == 0 and diff_kw == 0, (name, diff_old, diff_copy, diff_kw)
         assert a0 == a1, (name, "浮动图片锚点变化", a0[1], a1[1])
         if a.strict:
-            assert min(lens_t) >= TITLE_LO and max(lens_t) <= TITLE_MAX, (name, "标题越界")
-            assert min(lens_h) >= HL_LO and max(lens_h) <= HL_MAX, (name, "亮点越界")
-            assert min(lens_b) >= BULLET_LO and max(lens_b) <= 254, (name, "五点越界")
+            assert min(lens_t) >= title_lo and max(lens_t) <= title_max, (name, f"标题越界 ({title_lo}..{title_max})")
+            if hl_enabled:
+                assert min(lens_h) >= hl_lo and max(lens_h) <= hl_max, (name, f"亮点越界 ({hl_lo}..{hl_max})")
+            assert min(lens_b) >= bullet_lo and max(lens_b) <= bullet_hi, (name, f"五点越界 ({bullet_lo}..{bullet_hi})")
             if pools:
-                assert max(b250) <= B250_MAX, (name, f"250词超字节: {max(b250)}")
+                assert max(b250) <= b250_max, (name, f"250词超字节: {max(b250)} > {b250_max}")
                 if a.min_st_bytes is None:
-                    eff_min_st = B250_LO if a.strict else 0
+                    eff_min_st = b250_lo if a.strict else 0
                 else:
                     eff_min_st = a.min_st_bytes
                 if eff_min_st > 0:

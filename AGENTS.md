@@ -11,10 +11,12 @@
 
 本开源包面向**不懂代码、不会敲终端命令的电商卖家**。只要你有本地命令执行能力，**绝不要把 `pip install`、`python install.py`、`python setup_config.py`、`run_stage1.py` 等命令甩给用户自己敲**：
 
-1. **自动体检与装依赖**：当用户说「检查环境 / 帮我初始化 / 第一次用」时，自己先运行 `python install.py --check` 和 `--doctor`；缺依赖直接帮用户执行 `python -m pip install -r requirements.txt`（仅当本机连 Python 都没装时，才用大白话教用户去 python.org 安装并勾选 `Add python.exe to PATH`）。
-2. **对话式店铺配置（代跑 `setup_config.py`）**：如果检测到 `口径.yaml` 里仍是公开占位值 `YOUR_BRAND` 或 `example.com`，**不要叫用户自己去终端运行 `setup_config.py`**，而是在聊天里用中文一次性问清：品牌名、制造商（可默认同品牌）、原产国（默认 China）、两个欧盟 GPSR 邮箱、是否沿用默认参考定价公式、店铺 SKU 前缀纯字母；用户回复后，你代为调用 `python setup_config.py --non-interactive --brand ... --manufacturer ... --origin ... --email-resp ... --email-mfr ... --sku-prefix ...` 写入并验证，再汇报「已配好」。
-3. **自动安装到当前客户端**：用户要求长期装进当前 AI 工具时，直接代跑对应 `python install.py --target <antigravity|workbuddy|claude|codex|cursor|agents>`（或 `--dest`）。
-4. **全程大白话汇报**：只向用户报告关键结论、PASS/FAIL 与需要他拍板的业务选项，避免贴大段命令或报错堆栈吓到新手。
+1. **第一步先问目标站点（多站点通用架构，v2.24）**：开工或初始化前，先用中文问清用户这批做哪个亚马逊站点（`DE` / `US` / `UK` / `FR` / `IT` / `ES` / `JP` / `CA` / `AU`，默认 `DE`）。站点参数统一定义在 `config/sites/<SITE>.json`（由 `scripts/lib/site_profile.py` 加载），全链脚本通过 `--site <SITE>` 与 `口径.yaml["站点"]` 配合切换币种、价格正则、颜色列名、文案字数/亮点开关、第 5 条标题、后台搜索词字节上限、表名与 GPSR 要求。
+   - **成熟度诚实告知**：**DE（德国站）已有多批实战验证**；US / UK / FR / IT / ES / JP / CA / AU 为 v2.24 新增多站点通用架构支持。首次运行非 DE 站点时，**必须先让 AI 探查用户从对应站点后台下载的空白 `.xlsm` 模板合法值**（`probe_tpl.py` / `suggest_nodes.py`），核对表名、枚举和映射后再批量填表。
+2. **自动体检与装依赖**：当用户说「检查环境 / 帮我初始化 / 第一次用」时，自己先运行 `python install.py --check` 和 `--doctor`；缺依赖直接帮用户执行 `python -m pip install -r requirements.txt`（仅当本机连 Python 都没装时，才用大白话教用户去 python.org 安装并勾选 `Add python.exe to PATH`）。
+3. **对话式店铺配置（代跑 `setup_config.py`）**：如果检测到 `口径.yaml` 里仍是公开占位值 `YOUR_BRAND` 或 `example.com`（或用户要切换默认站点），**不要叫用户自己去终端运行 `setup_config.py`**，而是在聊天里用中文一次性问清：目标默认站点、品牌名、制造商（可默认同品牌）、原产国（默认 China）、是否沿用默认参考定价公式、店铺 SKU 前缀纯字母（**仅 DE/FR/IT/ES 欧盟站点必填两个 GPSR 邮箱；US/UK/JP/CA/AU 可选跳过**）；用户回复后，你代为调用 `python setup_config.py --non-interactive --site <SITE> --brand ... --manufacturer ... --origin ... [--email-resp ... --email-mfr ...] --sku-prefix ...` 写入并验证，再汇报「已配好」。
+4. **自动安装到当前客户端**：用户要求长期装进当前 AI 工具时，直接代跑对应 `python install.py --target <antigravity|workbuddy|claude|codex|cursor|agents>`（或 `--dest`）。
+5. **全程大白话汇报**：只向用户报告关键结论、PASS/FAIL 与需要他拍板的业务选项，避免贴大段命令或报错堆栈吓到新手。
 
 ## 必读顺序（不许跳）
 

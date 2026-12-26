@@ -1,0 +1,58 @@
+{
+  "code": "ES",
+  "name_zh": "西班牙站",
+  "domain": "amazon.es",
+  "marketplace_id": "A1RKKUPIHCS9HS",
+  "locale": "es_ES",
+  "language": "es",
+  "currency": "EUR",
+  "currency_symbol": "€",
+  "currency_symbols": ["EUR", "€"],
+  "gpsr_required": true,
+  "price_regex": "(?:ES:20%利润价格|亚马逊-ES|亚马逊西班牙站?建议价?)[：:][ \\t]*(?:EUR|€)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:EUR|€)?(?![ \\t]*(?:USD|GBP|JPY|CAD|AUD|\\$|£|¥|￥|円|C\\$|A\\$))",
+  "color_column_cands": ["亚马逊西班牙站颜色", "西班牙站颜色", "颜色", "Color", "color", "Farbe"],
+  "copy_columns": {
+    "title": ["西班牙语标题", "西语标题", "西班牙站标题", "标题", "Título", "Titulo", "Title", "德语标题"],
+    "highlight": ["西班牙语亮点", "西语亮点", "西班牙站亮点", "亮点", "Item Highlights", "Highlight", "德语亮点"],
+    "bullets_full": ["五点描述(完整)", "五点描述完整", "五点描述", "Bullet Points"],
+    "bullets_1": ["五点1", "Bullet 1", "bullet_point1"],
+    "bullets_2": ["五点2", "Bullet 2", "bullet_point2"],
+    "bullets_3": ["五点3", "Bullet 3", "bullet_point3"],
+    "bullets_4": ["五点4", "Bullet 4", "bullet_point4"],
+    "bullets_5": ["五点5", "Bullet 5", "bullet_point5"]
+  },
+  "title_range": [68, 75],
+  "title_max_official": 75,
+  "highlight_enabled": true,
+  "highlight_range": [110, 125],
+  "bullet_range": [200, 254],
+  "bullet5_header": "Contenido:",
+  "search_term_max_bytes": 249,
+  "crowd_words": ["Mujer", "Mujeres", "Hombre", "Hombres", "Niña", "Niñas", "Niño", "Niños", "Infantil", "Bebé", "Unisex"],
+  "stopwords": [
+    "el", "la", "los", "las", "de", "del", "un", "una", "unos", "unas", "y", "o", "en", "a",
+    "con", "sin", "para", "por", "sobre", "entre", "al", "the", "and", "for", "with"
+  ],
+  "template_sheets": {
+    "template": ["Plantilla", "Template", "Vorlage"],
+    "valid_values": ["Valores válidos", "Valores validos", "Valid Values", "Gültige Werte"],
+    "browse_data": ["Datos de navegación", "Datos de navegacion", "Browse Data", "Daten durchsuchen"]
+  },
+  "parentage": {
+    "parent": ["Principal", "principal", "Parent", "Eltern"],
+    "child": ["Secundario", "secundario", "Child", "Kind"]
+  },
+  "units": {
+    "weight": ["Gramos", "Gramo", "Grams", "g"],
+    "dim": ["Centímetros", "Centimetros", "Centimeters", "cm"]
+  },
+  "default_action": "Crear o reemplazar (actualización completa)",
+  "default_condition": "Nuevo",
+  "default_fulfillment": "DEFAULT",
+  "default_dg_hz": "No aplicable",
+  "variation_theme_tokens": {
+    "size": ["TALLA", "SIZE", "GRÖSSE", "GROESSE", "TAILLE", "TAGLIA", "サイズ"],
+    "color": ["COLOR", "COLOUR", "FARBE", "COULEUR", "COLORE", "カラー"]
+  },
+  "size_system_default": "FR/ES"
+}

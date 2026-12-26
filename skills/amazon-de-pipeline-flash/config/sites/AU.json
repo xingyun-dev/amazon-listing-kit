@@ -1,0 +1,58 @@
+{
+  "code": "AU",
+  "name_zh": "澳大利亚站",
+  "domain": "amazon.com.au",
+  "marketplace_id": "A39IBJ37TRP1C6",
+  "locale": "en_AU",
+  "language": "en",
+  "currency": "AUD",
+  "currency_symbol": "A$",
+  "currency_symbols": ["AUD", "AU$", "A$", "$"],
+  "gpsr_required": false,
+  "price_regex": "(?:AU:20%利润价格|亚马逊-AU|亚马逊澳大利亚站?建议价?|亚马逊澳洲站?建议价?)[：:][ \\t]*(?:AUD|AU\\$|A\\$|\\$)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:AUD|AU\\$|A\\$|\\$)?(?![ \\t]*(?:EUR|USD|GBP|JPY|CAD|€|£|¥|￥|円|C\\$))",
+  "color_column_cands": ["亚马逊澳大利亚站颜色", "亚马逊澳洲站颜色", "澳大利亚站颜色", "澳洲站颜色", "颜色", "Colour", "Color", "color", "Farbe"],
+  "copy_columns": {
+    "title": ["英语标题", "澳大利亚站标题", "澳洲站标题", "标题", "Title", "德语标题"],
+    "highlight": ["英语亮点", "澳大利亚站亮点", "澳洲站亮点", "亮点", "Item Highlights", "Highlight", "德语亮点"],
+    "bullets_full": ["五点描述(完整)", "五点描述完整", "五点描述", "Bullet Points"],
+    "bullets_1": ["五点1", "Bullet 1", "bullet_point1"],
+    "bullets_2": ["五点2", "Bullet 2", "bullet_point2"],
+    "bullets_3": ["五点3", "Bullet 3", "bullet_point3"],
+    "bullets_4": ["五点4", "Bullet 4", "bullet_point4"],
+    "bullets_5": ["五点5", "Bullet 5", "bullet_point5"]
+  },
+  "title_range": [140, 200],
+  "title_max_official": 200,
+  "highlight_enabled": false,
+  "highlight_range": null,
+  "bullet_range": [150, 499],
+  "bullet5_header": "Package Includes:",
+  "search_term_max_bytes": 249,
+  "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"],
+  "stopwords": [
+    "the", "and", "for", "with", "of", "by", "to", "a", "an", "in", "on", "at", "from",
+    "or", "as", "is", "are", "be", "into", "over", "under", "your", "our", "all"
+  ],
+  "template_sheets": {
+    "template": ["Template", "Vorlage"],
+    "valid_values": ["Valid Values", "Gültige Werte"],
+    "browse_data": ["Browse Data", "Daten durchsuchen"]
+  },
+  "parentage": {
+    "parent": ["Parent", "parent", "Eltern"],
+    "child": ["Child", "child", "Kind"]
+  },
+  "units": {
+    "weight": ["Grams", "Gram", "g"],
+    "dim": ["Centimeters", "Centimetres", "cm"]
+  },
+  "default_action": "Create or Replace (Full Update)",
+  "default_condition": "New",
+  "default_fulfillment": "DEFAULT",
+  "default_dg_hz": "Not Applicable",
+  "variation_theme_tokens": {
+    "size": ["SIZE", "GRÖSSE", "GROESSE", "TAILLE", "TAGLIA", "TALLA", "サイズ"],
+    "color": ["COLOUR", "COLOR", "FARBE", "COULEUR", "COLORE", "カラー"]
+  },
+  "size_system_default": "AU"
+}

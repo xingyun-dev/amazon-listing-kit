@@ -1,0 +1,70 @@
+{
+  "_说明": "美国站非服装通用类目（家居/厨房/户外/宠物/配件等）填表配置示例模板，配合 scripts/fill_template_generic.py --site US 使用。\n全部为 100% 虚构占位数据（不含真实品牌/邮箱）；首次使用请先跑 probe_tpl.py --site US 核对官方空白 .xlsm 的 Valid Values，再替换 nodes / sources / out_name 即可。",
+  "series": "US_GENERIC_EXAMPLE",
+  "common": {
+    "action": "Create or Replace (Full Update)",
+    "id_type": "GTIN Exemption",
+    "start_pos": 1,
+    "use_color": true,
+    "fulfillment_channel": "DEFAULT",
+    "shipping_group": "0",
+    "condition_type": "New",
+    "dg_hz_regulation": "Not Applicable",
+    "column_map": {},
+    "numeric_columns": [],
+    "fields": {},
+    "parent_fields": {},
+    "child_fields": {},
+    "fam_map": {
+      "Black": "Black",
+      "White": "White",
+      "Gray": "Grey",
+      "Grey": "Grey",
+      "Blue": "Blue",
+      "Navy": "Blue",
+      "Green": "Green",
+      "Red": "Red",
+      "Pink": "Pink",
+      "Beige": "Beige",
+      "Brown": "Brown",
+      "Yellow": "Yellow",
+      "Orange": "Orange",
+      "Silver": "Silver",
+      "Gold": "Gold",
+      "Purple": "Purple",
+      "Clear": "Clear",
+      "Transparent": "Clear",
+      "Schwarz": "Black",
+      "Weiß": "White",
+      "Grau": "Grey"
+    }
+  },
+  "types": {
+    "HOME_ORGANIZER": {
+      "template": "STORAGE_BAG.xlsm",
+      "out_name": "US_Listing_StorageBag_Example_{parents}Parents.xlsm",
+      "sources": ["product_us_example_organizer_03_cols.xlsx"],
+      "theme": "COLOR",
+      "use_color": true,
+      "nodes": "<请替换为 probe_tpl.py --site US 查出的真实 Browse Node>",
+      "fields": {
+        "material#1": "Plastic"
+      },
+      "column_map": {
+        "item_length_width_height#1.length.value": "长"
+      },
+      "numeric_columns": ["长"],
+      "child_fields": {}
+    },
+    "KITCHEN_TOOL": {
+      "template": "KITCHEN_TOOLS.xlsm",
+      "out_name": "US_Listing_KitchenTool_Example_{parents}Items.xlsm",
+      "sources": ["product_us_example_kitchen_03_cols.xlsx"],
+      "theme": "",
+      "use_color": false,
+      "nodes": "<请替换为 probe_tpl.py --site US 查出的真实 Browse Node>",
+      "fields": {},
+      "child_fields": {}
+    }
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "code": "DE",
+  "name_zh": "德国站",
+  "domain": "amazon.de",
+  "marketplace_id": "A1PA6795UKMFR9",
+  "locale": "de_DE",
+  "language": "de",
+  "currency": "EUR",
+  "currency_symbol": "€",
+  "currency_symbols": ["EUR", "€"],
+  "gpsr_required": true,
+  "price_regex": "(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \\t]*(?:EUR|€)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:EUR|€)?(?![ \\t]*(?:USD|GBP|JPY|CAD|AUD|\\$|£|¥|￥|円|C\\$|A\\$))",
+  "color_column_cands": ["亚马逊德国站颜色", "德国站颜色", "颜色", "color", "Color", "Farbe"],
+  "copy_columns": {
+    "title": ["德语标题", "标题", "Title", "Produktname"],
+    "highlight": ["德语亮点", "亮点", "Item Highlights", "Highlight"],
+    "bullets_full": ["五点描述(完整)", "五点描述完整", "五点描述", "Bullet Points"],
+    "bullets_1": ["五点1", "Bullet 1", "bullet_point1"],
+    "bullets_2": ["五点2", "Bullet 2", "bullet_point2"],
+    "bullets_3": ["五点3", "Bullet 3", "bullet_point3"],
+    "bullets_4": ["五点4", "Bullet 4", "bullet_point4"],
+    "bullets_5": ["五点5", "Bullet 5", "bullet_point5"]
+  },
+  "title_range": [68, 75],
+  "title_max_official": 75,
+  "highlight_enabled": true,
+  "highlight_range": [110, 125],
+  "bullet_range": [200, 254],
+  "bullet5_header": "Lieferumfang:",
+  "search_term_max_bytes": 249,
+  "crowd_words": ["Damen", "Herren", "Mädchen", "Jungen", "Kinder", "Baby", "Unisex"],
+  "stopwords": [
+    "für", "fur", "und", "mit", "der", "die", "das", "von", "vom", "im", "in", "am", "an",
+    "auf", "aus", "zu", "zum", "zur", "bei", "oder", "ein", "eine", "einen", "einem", "einer",
+    "dem", "den", "des", "the", "and", "for", "with", "of", "by", "to", "a"
+  ],
+  "template_sheets": {
+    "template": ["Vorlage", "Template"],
+    "valid_values": ["Gültige Werte", "Gueltige Werte", "Valid Values"],
+    "browse_data": ["Daten durchsuchen", "Browse Data"]
+  },
+  "parentage": {
+    "parent": ["Eltern", "Parent", "parent"],
+    "child": ["Kind", "Child", "child"]
+  },
+  "units": {
+    "weight": ["Gramm", "Grams", "g"],
+    "dim": ["Zentimeter", "Centimeters", "cm"]
+  },
+  "default_action": "Erstellen oder Ersetzen (Vollständige Aktualisierung)",
+  "default_condition": "Neu",
+  "default_fulfillment": "DEFAULT",
+  "default_dg_hz": "Nicht zutreffend",
+  "variation_theme_tokens": {
+    "size": ["GRÖSSE", "GROESSE", "GRÖßE", "SIZE", "TAILLE", "TAGLIA", "TALLA", "サイズ"],
+    "color": ["FARBE", "COLOR", "COLOUR", "COULEUR", "COLORE", "カラー"]
+  },
+  "size_system_default": "DE/NL/SE/PL"
+}

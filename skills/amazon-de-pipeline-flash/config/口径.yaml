@@ -1,5 +1,23 @@
 {
-  "_版本": "flash-v2.23-实战提速并行与五项缺陷封板 2026-12-26",
+  "_版本": "flash-v2.24-多站点通用架构升级 2026-12-26",
+  "站点": "DE",
+  "多站点配置": {
+    "默认站点": "DE",
+    "支持站点": [
+      "DE",
+      "US",
+      "UK",
+      "FR",
+      "IT",
+      "ES",
+      "JP",
+      "CA",
+      "AU"
+    ],
+    "配置目录": "config/sites",
+    "加载模块": "scripts/lib/site_profile.py",
+    "说明": "DE 为经多批实战验证的默认站点；US/UK/FR/IT/ES/JP/CA/AU 为 v2.24 新增多站点通用架构支持（首次跑非 DE 站点需先探查官方空白 .xlsm 合法值与表名）。GPSR 仅对 EU 站点（DE/FR/IT/ES）强制要求。"
+  },
   "规则维护": {
     "_用户口径2026-12-26": "说「记一下」＝只写长期记忆、不动包；说「写进流程包」＝直接改包并 bump 小版本；说「攒着一起出」＝攒 3–5 条再出一个小版本。详见包根 AGENTS.md「记忆与流程包怎么分工」",
     "归属判定": "换个人、换台电脑用这个包，这条规则还成立吗？成立→写本文件（数值进参数块并写来源日期）；只对本批成立→只进记忆，绝不写成本文件默认值",
@@ -437,6 +455,10 @@
   },
   "_变更记录": {
     "_外置说明": "v2.17–v2.22.1 完整历史记录已外置到包根 CHANGELOG.md，避免每次会话加载冗余日志 Token。",
+    "flash-v2.24-多站点通用架构升级 2026-12-26": [
+      "新增 config/sites/{DE,US,UK,FR,IT,ES,JP,CA,AU}.json 九站统一配置与纯标准库加载层 scripts/lib/site_profile.py（默认 DE 100% 向下兼容），覆盖 marketplace_id/locale/币种/建议价正则/文案长度/亮点开关/Search Terms 字节上限/本地化工作表名/父子值/单位与条件 GPSR。",
+      "setup_config.py 新增 --site 与交互式中文站点选择，按所选站点动态显示币种试算并将非 EU 站点 GPSR 邮箱设为可选；install.py --doctor 新增 config/sites/*.json 校验并按当前站点 gpsr_required 判定邮箱检查。"
+    ],
     "flash-v2.23-实战提速并行与五项缺陷封板 2026-12-26": [
       "修复 5 项跨品类全链路实战缺陷：① gate.py index_sources 跳过逗号空壳汇总行 + resolve_sources 改最小贪心集合覆盖，防跨表自定义SKU 撞车误拉无关大表；② PANTS.json 的 Stil 枚举 Cargo/Jogginghose 修正为实核合法值 Sportlich 并补充 5 个童装语义分类键；③ fill_template.py 新增 --mapping 向后兼容参数；④ lib/copy_rules.py UNINCLUDED 正则兼容德语连字符复合裤名（不再误杀 Jungen-Workwear-Hose）；⑤ merge_variation_links.py 新增 --no-auto 开关并在 run_stage1.py 透传 --no-auto-merge。",
       "落地 3 项高收益提速机制：① 新增 scripts/prep_copy_stage.py 一站式完成写分类列（含锚点断言）、路线 B 并发采集联想词合规过滤、并行 250 词打包与均衡切分片；② run_stage1.py 与 fill_copy.py 支持 --jobs 按表并行调度；③ AGENTS.md 与主 SKILL 更新 6–8 款小分片及联系表粗筛+步 1 顺手建档执行规范。"

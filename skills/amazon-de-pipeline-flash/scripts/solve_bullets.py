@@ -23,10 +23,45 @@ Output JSON: list of {sku, bullets, b1..b5} (bullets joined with "<br><br>").
 """
 import argparse
 import collections
+import importlib.util
 import json
 import os
 import re
 from itertools import combinations
+from pathlib import Path
+
+_FALLBACK_SITE_SPECS = {
+    "DE": {"code": "DE", "language": "de", "bullet_range": [200, 254], "bullet5_header": "Lieferumfang:"},
+    "US": {"code": "US", "language": "en", "bullet_range": [150, 499], "bullet5_header": "Package Includes:"},
+    "UK": {"code": "UK", "language": "en", "bullet_range": [200, 254], "bullet5_header": "Package Includes:"},
+    "FR": {"code": "FR", "language": "fr", "bullet_range": [200, 254], "bullet5_header": "Contenu:"},
+    "IT": {"code": "IT", "language": "it", "bullet_range": [200, 254], "bullet5_header": "Contenuto:"},
+    "ES": {"code": "ES", "language": "es", "bullet_range": [200, 254], "bullet5_header": "Contenido:"},
+    "JP": {"code": "JP", "language": "ja", "bullet_range": [100, 250], "bullet5_header": "セット内容:"},
+    "CA": {"code": "CA", "language": "en", "bullet_range": [150, 499], "bullet5_header": "Package Includes:"},
+    "AU": {"code": "AU", "language": "en", "bullet_range": [150, 499], "bullet5_header": "Package Includes:"},
+}
+
+
+def _load_site_profile(site=None):
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "site_profile.py", here.parent.parent / "lib" / "site_profile.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "site_profile.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_flash_site_profile", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.load_site_profile(site=site)
+    code = (str(site).strip().upper() if site else "DE")
+    code = "UK" if code == "GB" else code
+    if code not in _FALLBACK_SITE_SPECS:
+        raise ValueError(f"不支持的站点代码: {site!r}（可选: {', '.join(_FALLBACK_SITE_SPECS)}）")
+    return dict(_FALLBACK_SITE_SPECS[code])
+
+
+_LANG = "de"
 
 # 跨品类通用禁词（品牌 + 礼品/节日）；错季/错品类词请按批次通过 --banned-extra 传入（避免误伤秋冬/加绒款）
 BANNED_STEMS = ("geschenk", "geburtstag", "weihnacht", "einschulung", "überraschung", "gutschein")
@@ -124,6 +159,9 @@ _FUNC_W = {"mit", "und", "für", "fur", "oder", "der", "die", "das", "den", "dem
 
 
 def _body_toks(s):
+    if _LANG == "ja":
+        txt = re.sub(r"[\s;:,、。()（）]+", "", str(s or ""))
+        return {txt[i:i + 2] for i in range(max(0, len(txt) - 1))} if len(txt) >= 2 else ({txt} if txt else set())
     return {w for w in re.findall(r"[a-zäöüß]+", str(s or "").lower()) if len(w) >= 3 and w not in _FUNC_W}
 
 
@@ -165,7 +203,7 @@ def check_text(text, banned):
         errs.append("trailing-punct")
     if "." in text:
         errs.append("full-stop-inside")
-    if not text[0].isupper():
+    if _LANG != "ja" and not text[0].isupper():
         errs.append("not-uppercase-start")
     hits = hit_banned(text, banned)
     if hits:
@@ -187,20 +225,31 @@ def check_text(text, banned):
     head, sep, body = text.partition(": ")
     if not sep or not head or len(head) > 80 or ":" in head:
         errs.append("header-format")
-    elif not body or not body[0].isupper():
+    elif not body or (_LANG != "ja" and not (body[0].isupper() or body[0].isdigit())):
         errs.append("body-not-uppercase-start")
     return errs
 
 
 def main():
-    ap = argparse.ArgumentParser(description="生成亚马逊德国站五点描述（v2.8+）")
+    global _LANG
+    ap = argparse.ArgumentParser(description="生成亚马逊多站点五点描述（默认 DE）")
     ap.add_argument("params")
     ap.add_argument("out")
-    ap.add_argument("--min", dest="item_min", type=int, default=200)
-    ap.add_argument("--max", dest="item_max", type=int, default=254)
-    ap.add_argument("--target", type=int, default=228, help="单条五点目标紧凑长度（默认 228，防止硬塞凑字废话）")
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
+    ap.add_argument("--min", dest="item_min", type=int, default=None)
+    ap.add_argument("--max", dest="item_max", type=int, default=None)
+    ap.add_argument("--target", type=int, default=None, help="单条五点目标紧凑长度（默认 DE=228，其余取范围中值）")
     ap.add_argument("--banned-extra", default="", help="comma-separated extra banned words")
     a = ap.parse_args()
+
+    prof = _load_site_profile(a.site)
+    site_code = prof["code"]
+    _LANG = prof.get("language", "de")
+    b_rng = prof.get("bullet_range") or [200, 254]
+    item_min = a.item_min if a.item_min is not None else int(b_rng[0])
+    item_max = a.item_max if a.item_max is not None else int(b_rng[1])
+    target = a.target if a.target is not None else (228 if site_code == "DE" else (item_min + item_max) // 2)
+    b5_hdr_low = str(prof.get("bullet5_header") or "Lieferumfang:").rstrip(":").strip().lower()
 
     banned = BANNED + [w.strip().lower() for w in a.banned_extra.split(",") if w.strip()]
     with open(a.params, encoding="utf-8-sig") as fh:
@@ -216,7 +265,7 @@ def main():
             continue
         parts, ok = [], True
         for i, it in enumerate(items, 1):
-            text, lens = one_bullet(it, a.item_min, a.item_max, target=a.target)
+            text, lens = one_bullet(it, item_min, item_max, target=target)
             if text is None:
                 fails.append((sku, f"bullet {i} length-fit", f"attainable={lens}"))
                 ok = False
@@ -242,7 +291,7 @@ def main():
                     intra_warns.append((sku, i + 1, j + 1, round(jac, 2)))
         for pt in parts:
             hd = pt.split(": ", 1)[0].strip()
-            if hd.lower() != "lieferumfang":
+            if hd.lower() != b5_hdr_low:
                 hdr_counter[hd] += 1
         joined = "<br><br>".join(parts)
         out.append({"sku": sku, "bullets": joined,

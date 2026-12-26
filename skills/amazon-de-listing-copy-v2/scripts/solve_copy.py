@@ -23,11 +23,45 @@ Input JSON: list of objects with keys:
 Output JSON: list of {sku, title, highlight, title_len, highlight_len, crowd, brand}
 """
 import argparse
+import importlib.util
 import json
 import os
 import re
 from itertools import combinations
+from pathlib import Path
 
+_FALLBACK_SITE_SPECS = {
+    "DE": {"code": "DE", "language": "de", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Damen", "Herren", "Mädchen", "Jungen", "Kinder", "Baby", "Unisex"]},
+    "US": {"code": "US", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
+    "UK": {"code": "UK", "language": "en", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Baby", "Unisex"]},
+    "FR": {"code": "FR", "language": "fr", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Femme", "Homme", "Fille", "Garçon", "Enfant", "Bébé", "Unisexe"]},
+    "IT": {"code": "IT", "language": "it", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Donna", "Uomo", "Bambina", "Bambino", "Bambini", "Neonato", "Unisex"]},
+    "ES": {"code": "ES", "language": "es", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Mujer", "Hombre", "Niña", "Niño", "Niños", "Bebé", "Unisex"]},
+    "JP": {"code": "JP", "language": "ja", "title_range": [60, 120], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["レディース", "メンズ", "ガールズ", "ボーイズ", "キッズ", "ベビー", "男女兼用", "ユニセックス"]},
+    "CA": {"code": "CA", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Baby", "Unisex"]},
+    "AU": {"code": "AU", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Baby", "Unisex"]},
+}
+
+
+def _load_site_profile(site=None):
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "site_profile.py", here.parent.parent / "lib" / "site_profile.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "site_profile.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_flash_site_profile", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.load_site_profile(site=site)
+    code = (str(site).strip().upper() if site else "DE")
+    code = "UK" if code == "GB" else code
+    if code not in _FALLBACK_SITE_SPECS:
+        raise ValueError(f"不支持的站点代码: {site!r}（可选: {', '.join(_FALLBACK_SITE_SPECS)}）")
+    return dict(_FALLBACK_SITE_SPECS[code])
+
+
+_LANG = "de"
 CROWDS = ("Herren", "Damen", "Mädchen", "Jungen", "Kinder", "Baby")
 
 # 跨品类通用禁词（品牌 + 礼品/节日）；错季/错品类词请按批次通过 --banned-extra 传入（避免误伤秋冬/加绒款）
@@ -299,7 +333,7 @@ def _jaccard(a, b):
 def title_valid(s, banned, max_repeat, parent=False, crowd_front_if_present=True, brand=""):
     if s.endswith(" mit"):
         return False
-    if not s or not s[0].isupper():
+    if not s or (_LANG != "ja" and not s[0].isupper()):
         return False
     if crowd_front_if_present:
         toks = word_tokens(s)
@@ -510,13 +544,15 @@ def fit_highlight(p, lo=110, hi=125, min_parts=4, max_parts=7, banned=(), title=
 
 
 def main():
-    ap = argparse.ArgumentParser(description="求解亚马逊德国站标题与亮点（v2.8+）")
+    global CROWDS, CROWDS_LOW, _LANG
+    ap = argparse.ArgumentParser(description="求解亚马逊多站点标题与亮点（默认 DE）")
     ap.add_argument("params")
     ap.add_argument("out")
-    ap.add_argument("--title-lo", type=int, default=68)
-    ap.add_argument("--title-hi", type=int, default=75)
-    ap.add_argument("--hl-lo", type=int, default=110)
-    ap.add_argument("--hl-hi", type=int, default=125)
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
+    ap.add_argument("--title-lo", type=int, default=None)
+    ap.add_argument("--title-hi", type=int, default=None)
+    ap.add_argument("--hl-lo", type=int, default=None)
+    ap.add_argument("--hl-hi", type=int, default=None)
     ap.add_argument("--hl-min-parts", type=int, default=4)
     ap.add_argument("--hl-max-parts", type=int, default=7)
     ap.add_argument("--title-max-repeat", type=int, default=2)
@@ -525,6 +561,21 @@ def main():
     ap.add_argument("--allow-dup-titles", action="store_true", help="允许跨 SKU 重复标题（默认自动避让防内耗）")
     ap.add_argument("--banned-extra", default="", help="comma-separated extra banned words")
     a = ap.parse_args()
+
+    prof = _load_site_profile(a.site)
+    site_code = prof["code"]
+    _LANG = prof.get("language", "de")
+    t_rng = prof.get("title_range") or [68, 75]
+    title_lo = a.title_lo if a.title_lo is not None else int(t_rng[0])
+    title_hi = a.title_hi if a.title_hi is not None else int(t_rng[1])
+    title_target = 72 if site_code == "DE" else (title_lo + title_hi) // 2
+    hl_enabled = bool(prof.get("highlight_enabled", True))
+    hl_rng = prof.get("highlight_range")
+    hl_lo = a.hl_lo if a.hl_lo is not None else (int(hl_rng[0]) if hl_rng else 110)
+    hl_hi = a.hl_hi if a.hl_hi is not None else (int(hl_rng[1]) if hl_rng else 125)
+    if site_code != "DE" and prof.get("crowd_words"):
+        CROWDS = tuple(prof["crowd_words"])
+        CROWDS_LOW = {c.lower() for c in CROWDS}
 
     banned = BANNED + [w.strip().lower() for w in a.banned_extra.split(",") if w.strip()]
     with open(a.params, encoding="utf-8-sig") as fh:
@@ -539,21 +590,28 @@ def main():
             print(f"  [params] {sku} main_sell={_sell!r} 属尺码体系词，标题禁写，已忽略；请移入 hl_phrases（亮点）与关键词列")
             p["main_sell"] = ""
         t, nt = fit_title(
-            p, a.title_lo, a.title_hi, 72, banned, a.title_max_repeat,
+            p, title_lo, title_hi, title_target, banned, a.title_max_repeat,
             a.parent, not a.no_crowd_first,
             existing_titles=existing_titles, existing_toksets=existing_toksets,
             allow_dup=a.allow_dup_titles,
         )
-        h, nh = (fit_highlight(p, a.hl_lo, a.hl_hi, a.hl_min_parts, a.hl_max_parts, banned, t or "",
-                               parent=a.parent, multi_color=is_multi_color)
-                 if t else (None, 0))
-        if not t or not h:
-            if not t:
-                print("  [title fail]", sku, "main_kw=", p.get("main_kw"), "extra_kw=", p.get("extra_kw"))
-            else:
-                print("  [highlight fail]", sku, "hl_phrases=", p.get("hl_phrases"))
-            fails.append((sku, "char-fit-or-rule", nt, nh))
+        if not t:
+            print("  [title fail]", sku, "main_kw=", p.get("main_kw"), "extra_kw=", p.get("extra_kw"))
+            fails.append((sku, "char-fit-or-rule", nt, 0))
             continue
+        has_hl_input = bool(p.get("hl_phrases"))
+        if not hl_enabled and not has_hl_input:
+            h, nh = "", 0
+        elif not hl_enabled and has_hl_input and a.hl_lo is None and a.hl_hi is None:
+            # 非亮点站点若传入 hl_phrases 但未启用亮点，允许直接跳过而不误判失败
+            h, nh = "", 0
+        else:
+            h, nh = fit_highlight(p, hl_lo, hl_hi, a.hl_min_parts, a.hl_max_parts, banned, t or "",
+                                  parent=a.parent, multi_color=is_multi_color)
+            if not h:
+                print("  [highlight fail]", sku, "hl_phrases=", p.get("hl_phrases"))
+                fails.append((sku, "char-fit-or-rule", nt, nh))
+                continue
         existing_titles.add(t.strip().lower())
         existing_toksets.append(_content_toks(t))
         out.append({"sku": sku, "name": p.get("name", ""),

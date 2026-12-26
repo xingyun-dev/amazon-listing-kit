@@ -32,13 +32,25 @@ jobs:
           python install.py --doctor
           python setup_config.py --show
 
-      - name: Smoke test examples (read-only Stage 1 suggest)
+      - name: Smoke test DE example (read-only Stage 1 suggest)
         shell: bash
         run: |
-          mkdir -p /tmp/demo_in /tmp/demo_out
-          cp "examples/01_原始ERP产品表_入门演示.xlsx" /tmp/demo_in/
+          mkdir -p /tmp/demo_in_de /tmp/demo_out_de
+          cp "examples/01_原始ERP产品表_入门演示.xlsx" /tmp/demo_in_de/
           python skills/amazon-de-pipeline-flash/scripts/run_stage1.py \
-            --in-dir /tmp/demo_in \
-            --out-dir /tmp/demo_out \
+            --in-dir /tmp/demo_in_de \
+            --out-dir /tmp/demo_out_de \
             --batch 260101DE \
+            --mode suggest --dry-run
+
+      - name: Smoke test US example (read-only Stage 1 suggest)
+        shell: bash
+        run: |
+          mkdir -p /tmp/demo_in_us /tmp/demo_out_us
+          cp "examples/04_美国站US_原始ERP入门演示.xlsx" /tmp/demo_in_us/
+          python skills/amazon-de-pipeline-flash/scripts/run_stage1.py \
+            --site US \
+            --in-dir /tmp/demo_in_us \
+            --out-dir /tmp/demo_out_us \
+            --batch 260101US \
             --mode suggest --dry-run

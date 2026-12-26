@@ -45,15 +45,46 @@ def is_red_rgb(rgb):
     return r >= 150 and g <= 100 and b <= 100
 
 
-def sheet_path_from_wb(z, sheet_name):
+TEMPLATE_SHEET_CANDS = (
+    'Vorlage', 'Template', 'Modèle', 'Modele', 'Modello', 'Plantilla', 'テンプレート',
+)
+
+
+def list_wb_sheets(z):
+    wb = ET.fromstring(z.read('xl/workbook.xml'))
+    return [s.get('name') for s in wb.iter('{%s}sheet' % NS_MAIN) if s.get('name')]
+
+
+def resolve_template_sheet(z, sheet_name=''):
+    """若未指定或指定表不存在，按本地化模板表名自动定位。"""
+    names = list_wb_sheets(z)
+    if sheet_name and sheet_name in names:
+        return sheet_name
+    for cand in TEMPLATE_SHEET_CANDS:
+        if cand in names:
+            return cand
+    low = {n.strip().lower(): n for n in names}
+    for cand in TEMPLATE_SHEET_CANDS:
+        hit = low.get(cand.strip().lower())
+        if hit:
+            return hit
+    for n in names:
+        nl = n.strip().lower()
+        if any(c.lower() in nl for c in TEMPLATE_SHEET_CANDS):
+            return n
+    raise SystemExit('找不到模板主工作表（已尝试 %s），实际表名: %s' % (', '.join(TEMPLATE_SHEET_CANDS), names))
+
+
+def sheet_path_from_wb(z, sheet_name=''):
+    target_name = resolve_template_sheet(z, sheet_name)
     wb = ET.fromstring(z.read('xl/workbook.xml'))
     rid = None
     for s in wb.iter('{%s}sheet' % NS_MAIN):
-        if s.get('name') == sheet_name:
+        if s.get('name') == target_name:
             rid = s.get('{%s}id' % NS_REL)
             break
     if rid is None:
-        raise SystemExit('找不到工作表: %s' % sheet_name)
+        raise SystemExit('找不到工作表: %s' % target_name)
     rels = ET.fromstring(z.read('xl/_rels/workbook.xml.rels'))
     for rel in rels.iter('{%s}Relationship' % NS_PKG_REL):
         if rel.get('Id') == rid:
@@ -110,27 +141,31 @@ def red_columns(z, sheet_xml, red_ids):
             continue
         sq = (cf.get('sqref') or '').strip()
         for part in sq.split():
-            m = re.match(r'([A-Z]+)\d+', part)
+            m = re.match(r'\$?([A-Z]+)\$?\d+(?::\$?([A-Z]+)\$?\d+)?', part)
             if m:
-                cols.add(col_letters_to_index(m.group(1)))
+                c1 = col_letters_to_index(m.group(1))
+                c2 = col_letters_to_index(m.group(2)) if m.group(2) else c1
+                for c in range(min(c1, c2), max(c1, c2) + 1):
+                    cols.add(c)
     return sorted(cols)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('xlsm')
-    ap.add_argument('--sheet', default='Vorlage')
+    ap.add_argument('--sheet', default='')
     ap.add_argument('--out', default='')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args()
 
     with zipfile.ZipFile(a.xlsm) as z:
-        sheet_xml = sheet_path_from_wb(z, a.sheet)
+        sheet_name = resolve_template_sheet(z, a.sheet)
+        sheet_xml = sheet_path_from_wb(z, sheet_name)
         red_ids, all4 = red_dxf_ids(z)
         cols = red_columns(z, sheet_xml, red_ids)
 
     if a.json:
-        print(json.dumps({'sheet_xml': sheet_xml, 'red_dxf': sorted(red_ids), 'all4_edges': all4,
+        print(json.dumps({'sheet': sheet_name, 'sheet_xml': sheet_xml, 'red_dxf': sorted(red_ids), 'all4_edges': all4,
                           'n_cols': len(cols), 'cols': cols}, ensure_ascii=False))
     else:
         print('RED_DXF=%s  ALL4=%s' % (sorted(red_ids), all4))

@@ -33,6 +33,7 @@ openpyxl 不会自动完成的保真动作，本脚本统一处理：
         --ratio 0.25 --multiplier 0.19 --tail 0.98 --freight-table 运费.xlsx
 """
 import argparse
+import importlib.util
 import io
 import math
 import os
@@ -43,6 +44,7 @@ import warnings
 import xml.etree.ElementTree as ET
 import zipfile
 from copy import copy
+from pathlib import Path
 
 import openpyxl
 from openpyxl.utils import column_index_from_string, get_column_letter
@@ -61,6 +63,36 @@ SKU_HEADS = ("自定义SKU前缀", "自定义SKU", "自定义父SKU")
 PRICE_HEADS = ("DE:20%利润价格", "售价(含运费)", "运费", "最终展示售价")
 # 兼容旧版「DE:20%利润价格：16.98 EUR」与新版「亚马逊-DE：16.98 EUR」两种 ERP 建议价格式
 DEFAULT_RE = r"(?:DE:20%利润价格|亚马逊-DE)[：:]\s*([\d.]+)\s*EUR"
+
+_FALLBACK_SITE_SPECS = {
+    "DE": {"code": "DE", "currency": "EUR", "price_regex": r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))"},
+    "US": {"code": "US", "currency": "USD", "price_regex": r"(?:US:20%利润价格|亚马逊-US|亚马逊美国站?建议价?)[：:][ \t]*(?:USD|US\$|\$)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:USD|US\$|\$)?(?![ \t]*(?:EUR|GBP|JPY|CAD|AUD|€|£|¥|￥|円|C\$|A\$))"},
+    "UK": {"code": "UK", "currency": "GBP", "price_regex": r"(?:UK:20%利润价格|亚马逊-UK|亚马逊英国站?建议价?)[：:][ \t]*(?:GBP|£)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:GBP|£)?(?![ \t]*(?:EUR|USD|JPY|CAD|AUD|€|\$|¥|￥|円|C\$|A\$))"},
+    "FR": {"code": "FR", "currency": "EUR", "price_regex": r"(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))"},
+    "IT": {"code": "IT", "currency": "EUR", "price_regex": r"(?:IT:20%利润价格|亚马逊-IT|亚马逊意大利站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))"},
+    "ES": {"code": "ES", "currency": "EUR", "price_regex": r"(?:ES:20%利润价格|亚马逊-ES|亚马逊西班牙站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))"},
+    "JP": {"code": "JP", "currency": "JPY", "price_regex": r"(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \t]*(?:JPY|¥|￥)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:JPY|¥|￥|円)?(?![ \t]*(?:EUR|USD|GBP|CAD|AUD|€|\$|£|C\$|A\$))"},
+    "CA": {"code": "CA", "currency": "CAD", "price_regex": r"(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \t]*(?:CAD|C\$|\$)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:CAD|C\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|AUD|€|£|¥|￥|円|A\$))"},
+    "AU": {"code": "AU", "currency": "AUD", "price_regex": r"(?:AU:20%利润价格|亚马逊-AU|亚马逊澳洲站?建议价?|亚马逊澳大利亚站?建议价?)[：:][ \t]*(?:AUD|A\$|\$)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:AUD|A\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|CAD|€|£|¥|￥|円|C\$))"},
+}
+
+
+def _load_site_profile(site=None):
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "site_profile.py", here.parent.parent / "lib" / "site_profile.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "site_profile.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_flash_site_profile", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.load_site_profile(site=site)
+    code = (str(site).strip().upper() if site else "DE")
+    code = "UK" if code == "GB" else code
+    if code not in _FALLBACK_SITE_SPECS:
+        raise ValueError(f"不支持的站点代码: {site!r}（可选: {', '.join(_FALLBACK_SITE_SPECS)}）")
+    return dict(_FALLBACK_SITE_SPECS[code])
 
 
 # 自定义SKU 口径（config/口径.yaml 第 21 行）：
@@ -212,13 +244,20 @@ def main():
     ap.add_argument("--freight-table", default=None, help="按 SKU 的运费表（xlsx，表头 SKU/运费）")
     ap.add_argument("--sheet", default=None)
     ap.add_argument("--price-col", default="亚马逊建议价")
-    ap.add_argument("--regex", default=DEFAULT_RE)
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
+    ap.add_argument("--regex", default=None, help="自定义建议价正则（不传则按 --site 自动匹配站点价格正则）")
     ap.add_argument("--sku-col", default=None, help="默认按表头匹配 SKU")
     ap.add_argument("--parent-col", default=None, help="默认按表头匹配 父SKU")
     ap.add_argument("--widths", default="15,30,30", help="自定义SKU 三列列宽")
     ap.add_argument("--drop-empty-sku-col", action="store_true",
                     help="若 父SKU 右侧紧邻全空的『自定义SKU』占位列，则同轮删除后再插入")
     a = ap.parse_args()
+
+    prof = _load_site_profile(a.site)
+    site_code = prof["code"]
+    currency = prof.get("currency", "EUR")
+    price_regex = a.regex if a.regex is not None else prof["price_regex"]
+    price_heads = (f"{site_code}:20%利润价格", "售价(含运费)", "运费", "最终展示售价")
 
     do_sku = bool(a.prefix and a.prefix.strip())
     pfx = a.prefix.strip() if do_sku else ""
@@ -300,7 +339,7 @@ def main():
 
     dup = [
         h for i, h in enumerate(names, start=1)
-        if (h in SKU_HEADS or h in PRICE_HEADS) and i != dropped_col
+        if (h in SKU_HEADS or h in PRICE_HEADS or h in price_heads) and i != dropped_col
     ]
     if dup:
         sys.exit(f"表里已存在这些列，避免重复插入（请从原始表重跑）：{dup}")
@@ -401,11 +440,11 @@ def main():
     if do_sku:
         put_header(blocks[par_i_work + 1][0], SKU_HEADS, par_i_work)
     if do_price:
-        put_header(blocks[pi_work + 1][0], PRICE_HEADS, pi_work)
+        put_header(blocks[pi_work + 1][0], price_heads, pi_work)
 
     # 填值（插列后全部原列坐标统一经 mapping_ins 映射，避免非标准列序读错列）
     rows, marked, missing, unmatched = [], 0, [], []
-    pat = re.compile(a.regex)
+    pat = re.compile(price_regex, re.I)
     sku_i_final = mapping_ins(sku_i_work)
     par_i_final = mapping_ins(par_i_work) if par_i_work is not None else None
     price_col_final = mapping_ins(pi_work) if do_price else None
@@ -521,7 +560,7 @@ def main():
         print(f"  已删空列: 自定义SKU @{dropped_col}")
     print(f"  插入: {'自定义SKU 3 列 @' + str(blocks[par_i_work + 1][0]) if do_sku else ''}"
           f"{' | ' if do_sku and do_price else ''}"
-          f"{'DE 定价 4 列 @' + str(blocks[pi_work + 1][0]) if do_price else ''}")
+          f"{site_code + ' 定价 4 列 @' + str(blocks[pi_work + 1][0]) if do_price else ''}")
     print(f"  列数 {n_col} → {ws.max_column}")
     print(f"  内容差异(应0) {val_diff}；样式差异(应0) {style_diff}；列宽异常 {len(width_bad)}")
     print(f"  图片 {len(new_imgs)} 张，锚点校验({'zip' if zip_imgs is not None else 'mem'}): {'通过' if anchor_ok else '异常'}"
@@ -529,13 +568,13 @@ def main():
     if do_sku:
         print(f"  复制底色行数: {marked}")
     if do_price:
-        print(f"  计算行数 {len(rows)}；缺 DE 价 {len(missing)}；运费未匹配 {len(unmatched)}")
+        print(f"  计算行数 {len(rows)}；缺 {site_code} 价 {len(missing)}；运费未匹配 {len(unmatched)}")
         if missing:
-            print(f"  缺 DE 价 SKU: {missing}")
+            print(f"  缺 {site_code} 价 SKU: {missing}")
         if unmatched:
             print(f"  运费未匹配 SKU: {unmatched}")
         for x in rows[:3]:
-            print(f"  {x[0]} | DE {x[1]} → {x[2]} → 取整 {x[3]} | 售价 {x[4]} | 最终 {x[5]}")
+            print(f"  {x[0]} | {site_code}({currency}) {x[1]} → {x[2]} → 取整 {x[3]} | 售价 {x[4]} | 最终 {x[5]}")
 
     bad = val_diff or style_diff or width_bad or not anchor_ok or not height_ok or missing or unmatched
     if bad:

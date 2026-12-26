@@ -1,6 +1,14 @@
 # 变更日志（CHANGELOG）
 > 自 `flash-v2.22` 起，`skills/amazon-de-pipeline-flash/config/口径.yaml` 中的历史 `_变更记录` 外置到本文件，避免每次会话加载近 40% 无运行价值的日志 Token。当前有效规则一律以 `口径.yaml` 为唯一权威。
 
+## flash-v2.24-多站点通用架构升级 2026-12-26
+- **升级为亚马逊 9 站点通用架构（DE/US/UK/FR/IT/ES/JP/CA/AU）**：
+  - **核心站点层**：新增 `skills/amazon-de-pipeline-flash/config/sites/{DE,US,UK,FR,IT,ES,JP,CA,AU}.json`（30 项统一字段：域名、Marketplace ID、语种、币种、GPSR 开关、价格正则、颜色列名、文案字数/亮点开关、第 5 条标题、Search Terms 字节上限、模板表名/父子值/单位/变体词等）与纯标准库加载器 `scripts/lib/site_profile.py`。
+  - **配置与体检**：`口径.yaml` 新增顶层 `站点` 与 `多站点配置`（默认仍为 `DE`，100% 向下兼容）；`setup_config.py` 新增 `--site` 与交互式站点选择，非 EU 站点 GPSR 邮箱改为可选，试算售价按站点币种展示；`install.py --doctor` 校验 `config/sites/*.json` 合法性与按站点条件校验 GPSR。
+  - **上游与文案多站点适配**：`audit_table.py`、`build_erp_columns.py`、`run_stage1.py`、`prep_copy_stage.py`、`supplement_words_fast.py`、`pack_250_cells.py`（双镜像）、`solve_title_hl.py`/`solve_copy.py`（双镜像）、`solve_bullets.py`（双镜像）、`validate.py`（双镜像）、`fill_copy.py`、`lib/copy_rules.py` 新增 `--site` 支持与站点语种/字数/停用词适配（日本站 Search Terms 适配 500 字节上限）。
+  - **下游模板与门禁多站点适配**：`probe_tpl.py`、`suggest_nodes.py`、`fill_template*.py`、`lib/assert_filled.py`、`assert_parents_match.py`、`precheck_flatfile.py`（双镜像）、`red_frame_*.py/.ps1`、`red_cols.py`、`gate.py` 支持多站本地化表名、父子字面值、单位、多币种及按站点条件校验 GPSR；新增美站占位映射示例。
+  - **小白文档与美站演练示例**：升级 `README.md`、`使用指南_小白版.md`、`examples/README.md`（保持零命令风格）与 `AGENTS.md`，如实标注 DE 已有多批实战验证、其余 8 站为新增通用架构（首次运行需探查官方空白 `.xlsm` 合法值）；新增 `examples/04_美国站US_原始ERP入门演示.xlsx` 并在 CI 工作流追加 US 示例烟测。
+
 ## flash-v2.23-实战提速并行与五项缺陷封板 2026-12-26
 - **来自 `261226DE_ceshi`（8 表 / 2,560 行 / 75 链接，跨成人女装亮片 + 童装工装/华夫格/月龄码 + 宠物野鸭玩具单品）全链实战验收**：
   - **修复 1 — `gate.py` 跨表撞车误拉源表**：`index_sources()` 跳过被合并的逗号空壳子父行；`resolve_sources()` 改为最小贪心集合覆盖，彻底消除因单 SKU 偶然撞车（如 `TTZ261128001` 与 `AQI261128001` 去掉前缀后均为 `SHOP261226shop261128001`）把无关大表拉入父子断言的假 FAIL。

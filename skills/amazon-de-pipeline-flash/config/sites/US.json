@@ -1,0 +1,58 @@
+{
+  "code": "US",
+  "name_zh": "美国站",
+  "domain": "amazon.com",
+  "marketplace_id": "ATVPDKIKX0DER",
+  "locale": "en_US",
+  "language": "en",
+  "currency": "USD",
+  "currency_symbol": "$",
+  "currency_symbols": ["USD", "US$", "$"],
+  "gpsr_required": false,
+  "price_regex": "(?:US:20%利润价格|亚马逊-US|亚马逊美国站?建议价?)[：:][ \\t]*(?:USD|US\\$|\\$)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:USD|US\\$|\\$)?(?![ \\t]*(?:EUR|GBP|JPY|CAD|AUD|€|£|¥|￥|円|C\\$|A\\$))",
+  "color_column_cands": ["亚马逊美国站颜色", "美国站颜色", "颜色", "Color", "color", "Farbe"],
+  "copy_columns": {
+    "title": ["英语标题", "美国站标题", "标题", "Title", "德语标题"],
+    "highlight": ["英语亮点", "美国站亮点", "亮点", "Item Highlights", "Highlight", "德语亮点"],
+    "bullets_full": ["五点描述(完整)", "五点描述完整", "五点描述", "Bullet Points"],
+    "bullets_1": ["五点1", "Bullet 1", "bullet_point1"],
+    "bullets_2": ["五点2", "Bullet 2", "bullet_point2"],
+    "bullets_3": ["五点3", "Bullet 3", "bullet_point3"],
+    "bullets_4": ["五点4", "Bullet 4", "bullet_point4"],
+    "bullets_5": ["五点5", "Bullet 5", "bullet_point5"]
+  },
+  "title_range": [140, 200],
+  "title_max_official": 200,
+  "highlight_enabled": false,
+  "highlight_range": null,
+  "bullet_range": [150, 499],
+  "bullet5_header": "Package Includes:",
+  "search_term_max_bytes": 249,
+  "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"],
+  "stopwords": [
+    "the", "and", "for", "with", "of", "by", "to", "a", "an", "in", "on", "at", "from",
+    "or", "as", "is", "are", "be", "into", "over", "under", "your", "our", "all"
+  ],
+  "template_sheets": {
+    "template": ["Template", "Vorlage"],
+    "valid_values": ["Valid Values", "Gültige Werte"],
+    "browse_data": ["Browse Data", "Daten durchsuchen"]
+  },
+  "parentage": {
+    "parent": ["Parent", "parent", "Eltern"],
+    "child": ["Child", "child", "Kind"]
+  },
+  "units": {
+    "weight": ["Grams", "Gram", "g", "Ounces", "oz"],
+    "dim": ["Centimeters", "Centimeter", "cm", "Inches", "in"]
+  },
+  "default_action": "Create or Replace (Full Update)",
+  "default_condition": "New",
+  "default_fulfillment": "DEFAULT",
+  "default_dg_hz": "Not Applicable",
+  "variation_theme_tokens": {
+    "size": ["SIZE", "GRÖSSE", "GROESSE", "TAILLE", "TAGLIA", "TALLA", "サイズ"],
+    "color": ["COLOR", "COLOUR", "FARBE", "COULEUR", "COLORE", "カラー"]
+  },
+  "size_system_default": "US"
+}

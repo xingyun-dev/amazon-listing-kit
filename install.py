@@ -103,11 +103,18 @@ def check_env():
             b = cfg.get("品牌与主体", {})
             brand = str(b.get("品牌", ""))
             emails = b.get("GPSR_邮箱", []) or []
-            if brand in ("", "YOUR_BRAND") or any("example.com" in str(e).lower() for e in emails):
-                print("配置   : [提示] 口径.yaml 仍使用公开占位值（YOUR_BRAND / example.com）")
-                print("         正式上架前请运行: python setup_config.py（1 分钟完成品牌/GPSR邮箱/定价配置）")
+            site_code = str(cfg.get("站点", "DE")).strip().upper() or "DE"
+            gpsr_req = True
+            site_file = FLASH_ROOT / "config" / "sites" / f"{site_code}.json"
+            if site_file.is_file():
+                sdata = json.loads(site_file.read_text(encoding="utf-8"))
+                gpsr_req = bool(sdata.get("gpsr_required", True))
+            need_email_warn = gpsr_req and any("example.com" in str(e).lower() for e in emails)
+            if brand in ("", "YOUR_BRAND") or need_email_warn:
+                print(f"配置   : [提示] 当前站点={site_code}，口径.yaml 仍使用公开占位值（YOUR_BRAND{' / example.com' if gpsr_req else ''}）")
+                print("         正式上架前请运行: python setup_config.py（1 分钟完成站点/品牌/定价配置）")
             else:
-                print(f"配置   : 已自定义店铺配置（品牌={brand}，GPSR邮箱={len(emails)} 个）")
+                print(f"配置   : 已自定义店铺配置（站点={site_code}，品牌={brand}，GPSR必需={gpsr_req}，邮箱={len(emails)} 个）")
         except Exception:
             pass
     return 0 if ok and not missing else 1
@@ -167,12 +174,63 @@ def _check_json_and_config():
             except Exception:
                 pass  # 已在上一步报 JSON 错误
 
+    # 校对 config/sites/*.json 合法性与必需字段
+    sites_dir = FLASH_ROOT / "config" / "sites"
+    site_profiles = {}
+    site_count = 0
+    required_site_fields = (
+        "code", "name_zh", "domain", "marketplace_id", "locale", "language",
+        "currency", "currency_symbols", "gpsr_required", "price_regex",
+        "color_column_cands", "copy_columns", "title_range", "highlight_enabled",
+        "highlight_range", "bullet_range", "bullet5_header", "search_term_max_bytes",
+        "crowd_words", "stopwords", "template_sheets", "parentage", "units",
+        "default_action", "default_condition", "default_fulfillment", "default_dg_hz",
+        "variation_theme_tokens", "size_system_default",
+    )
+    if sites_dir.is_dir():
+        for sf in sorted(sites_dir.glob("*.json")):
+            site_count += 1
+            try:
+                sdata = json.loads(sf.read_text(encoding="utf-8"))
+                if not isinstance(sdata, dict) or not sdata:
+                    errors.append({"file": sf.relative_to(KIT).as_posix(), "error": "site JSON 必须为非空对象"})
+                    continue
+                missing_sf = [fk for fk in required_site_fields if fk not in sdata]
+                if missing_sf:
+                    errors.append({
+                        "file": sf.relative_to(KIT).as_posix(),
+                        "error": f"缺少必需字段: {', '.join(missing_sf)}",
+                    })
+                scode = str(sdata.get("code", "")).upper()
+                if scode != sf.stem.upper():
+                    errors.append({
+                        "file": sf.relative_to(KIT).as_posix(),
+                        "error": f"code={scode!r} 与文件名 {sf.stem!r} 不一致",
+                    })
+                prx = sdata.get("price_regex")
+                if isinstance(prx, str) and prx:
+                    try:
+                        re.compile(prx)
+                    except re.error as re_err:
+                        errors.append({
+                            "file": sf.relative_to(KIT).as_posix(),
+                            "error": f"price_regex 正则非法: {re_err}",
+                        })
+                site_profiles[scode] = sdata
+            except Exception:
+                pass  # JSON 解析失败已在上一步记录
+        for exp_code in ("DE", "US", "UK", "FR", "IT", "ES", "JP", "CA", "AU"):
+            if exp_code not in site_profiles:
+                errors.append({"file": f"config/sites/{exp_code}.json", "error": f"缺少核心站点配置 {exp_code}.json"})
+    else:
+        errors.append({"file": "skills/amazon-de-pipeline-flash/config/sites", "error": "站点配置目录缺失"})
+
     # 校验 口径.yaml
     cfg_path = FLASH_ROOT / "config" / "口径.yaml"
     cfg_version = ""
     if not cfg_path.is_file():
         errors.append({"file": "skills/amazon-de-pipeline-flash/config/口径.yaml", "error": "文件缺失"})
-        return {"json_total": len(json_files), "mapping_count": mapping_count,
+        return {"json_total": len(json_files), "mapping_count": mapping_count, "site_count": site_count,
                 "cfg_version": "", "errors": errors, "warnings": warnings}
 
     cfg = None
@@ -185,7 +243,7 @@ def _check_json_and_config():
             warnings.append("口径.yaml 含 # 注释行（建议保持纯 JSON 兼容写法）")
     except Exception as e:
         errors.append({"file": cfg_path.relative_to(KIT).as_posix(), "error": f"解析失败: {e}"})
-        return {"json_total": len(json_files), "mapping_count": mapping_count,
+        return {"json_total": len(json_files), "mapping_count": mapping_count, "site_count": site_count,
                 "cfg_version": "", "errors": errors, "warnings": warnings}
 
     required_keys = (
@@ -198,11 +256,33 @@ def _check_json_and_config():
             errors.append({"file": "口径.yaml", "error": f"缺少必需顶级键: {k}"})
 
     cfg_version = str(cfg.get("_版本", ""))
+    cur_site = str(cfg.get("站点", "DE") or "DE").strip().upper()
+    if cur_site == "GB":
+        cur_site = "UK"
+    if site_profiles and cur_site not in site_profiles:
+        errors.append({"file": "口径.yaml", "error": f"站点={cur_site!r} 无对应 config/sites/{cur_site}.json"})
+    gpsr_required = bool(site_profiles.get(cur_site, {}).get("gpsr_required", True))
+    # 尝试使用 lib/site_profile.py 交叉校验 is_gpsr_required
+    try:
+        scripts_dir = str(FLASH_ROOT / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from lib import site_profile as _sp
+        gpsr_required = _sp.is_gpsr_required(site=cur_site)
+    except Exception:
+        pass
+
     # 关键字段一致性校验
     brand = cfg.get("品牌与主体", {})
     emails = brand.get("GPSR_邮箱", [])
-    if not isinstance(emails, list) or len(emails) < 2 or not all(isinstance(x, str) and "@" in x for x in emails):
-        errors.append({"file": "口径.yaml", "error": f"品牌与主体.GPSR_邮箱 必须为>=2个有效邮箱的列表，当前: {emails!r}"})
+    if gpsr_required:
+        if not isinstance(emails, list) or len(emails) < 2 or not all(isinstance(x, str) and "@" in x for x in emails):
+            errors.append({"file": "口径.yaml", "error": f"当前站点 {cur_site} 需 GPSR，品牌与主体.GPSR_邮箱 必须为>=2个有效邮箱的列表，当前: {emails!r}"})
+    else:
+        if emails is not None and not isinstance(emails, list):
+            errors.append({"file": "口径.yaml", "error": f"品牌与主体.GPSR_邮箱 必须为列表（非 EU 站点可为空），当前: {emails!r}"})
+        elif isinstance(emails, list) and any(str(x).strip() and "@" not in str(x) for x in emails):
+            errors.append({"file": "口径.yaml", "error": f"品牌与主体.GPSR_邮箱 含无效邮箱格式: {emails!r}"})
 
     pricing = cfg.get("定价", {})
     for pk in ("比例", "倍率", "尾数", "运费"):
@@ -275,7 +355,7 @@ def _check_json_and_config():
     else:
         warnings.append("缺少 BUILD_INFO.json")
 
-    return {"json_total": len(json_files), "mapping_count": mapping_count,
+    return {"json_total": len(json_files), "mapping_count": mapping_count, "site_count": site_count,
             "cfg_version": cfg_version, "errors": errors, "warnings": warnings}
 
 
@@ -570,7 +650,7 @@ def run_doctor(as_json=False):
         print(f"      FAIL {e['file']}: {e['error']}")
 
     print(f"[3/6] JSON 与 口径.yaml  : {'PASS' if not cfg_res['errors'] else 'FAIL'} "
-          f"(JSON={cfg_res['json_total']}, mappings={cfg_res['mapping_count']}, 版本={cfg_res['cfg_version']})")
+          f"(JSON={cfg_res['json_total']}, sites={cfg_res.get('site_count', 0)}, mappings={cfg_res['mapping_count']}, 版本={cfg_res['cfg_version']})")
     for e in cfg_res["errors"]:
         print(f"      FAIL {e['file']}: {e['error']}")
     for w in cfg_res["warnings"]:

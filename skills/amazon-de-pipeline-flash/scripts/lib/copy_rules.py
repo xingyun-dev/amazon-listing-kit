@@ -12,6 +12,13 @@ try:
     from lib.common import load_cfg
 except ImportError:  # 作为顶层模块导入时
     from common import load_cfg
+try:
+    from lib.site_profile import load_site_profile as _load_site_profile
+except ImportError:
+    try:
+        from site_profile import load_site_profile as _load_site_profile
+    except ImportError:
+        _load_site_profile = None
 
 CFG = load_cfg()
 COPY_CFG = CFG["文案约束"]
@@ -299,6 +306,77 @@ GUARANTEE = re.compile(r"\b(ASIN|Rückgabe|Garantie|garantiert|Ersatz|Umtausch)\
 COPY_COLS = ["德语标题", "德语亮点", "五点描述(完整)", "五点1", "五点2", "五点3", "五点4", "五点5"]
 KW_COLS = ["关键词", "250词"]
 REQUIRED_HEADER = ["SKU", "父SKU"] + COPY_COLS
+_COPY_LOGICAL_KEYS = (
+    "title", "highlight", "bullets_full",
+    "bullets_1", "bullets_2", "bullets_3", "bullets_4", "bullets_5",
+)
+
+
+def get_site_copy_spec(site=None):
+    """返回指定站点的文案规则与多语种列头映射（默认 DE，完全向下兼容）。"""
+    if _load_site_profile is None:
+        return {
+            "code": "DE",
+            "name_zh": "德国站",
+            "language": "de",
+            "title_lo": TITLE_LO,
+            "title_hi": TITLE_MAX,
+            "highlight_enabled": True,
+            "hl_lo": HL_LO,
+            "hl_hi": HL_MAX,
+            "bullet_lo": BULLET_LO,
+            "bullet_hi": BULLET_HI,
+            "bullet5_header": "Lieferumfang:",
+            "b250_max": B250_MAX,
+            "b250_lo": B250_LO,
+            "crowd_words": TITLE_CROWDS,
+            "stopwords": set(_ST_STOPWORDS),
+            "color_cands": ("亚马逊德国站颜色", "颜色", "color", "Color", "Farbe"),
+            "copy_cols": list(COPY_COLS),
+            "copy_col_cands": {k: [col] for k, col in zip(_COPY_LOGICAL_KEYS, COPY_COLS)},
+        }
+    prof = _load_site_profile(site=site)
+    code = prof["code"]
+    t_lo, t_hi = prof["title_range"]
+    hl_en = bool(prof.get("highlight_enabled", True))
+    hl_rng = prof.get("highlight_range") or [HL_LO, HL_MAX]
+    b_lo, b_hi = prof["bullet_range"]
+    col_cfg = prof.get("copy_columns") or {}
+    cands = {
+        k: list(col_cfg.get(k) or [default_col])
+        for k, default_col in zip(_COPY_LOGICAL_KEYS, COPY_COLS)
+    }
+    cols = (list(COPY_COLS) if code == "DE" else [cands[k][0] for k in _COPY_LOGICAL_KEYS])
+    return {
+        "code": code,
+        "name_zh": prof.get("name_zh", code),
+        "language": prof.get("language", "de"),
+        "title_lo": int(t_lo),
+        "title_hi": int(t_hi),
+        "highlight_enabled": hl_en,
+        "hl_lo": int(hl_rng[0]) if hl_en else 0,
+        "hl_hi": int(hl_rng[1]) if hl_en else 0,
+        "bullet_lo": int(b_lo),
+        "bullet_hi": int(b_hi),
+        "bullet5_header": str(prof.get("bullet5_header") or "Lieferumfang:"),
+        "b250_max": int(prof.get("search_term_max_bytes") or B250_MAX),
+        "b250_lo": B250_LO if code == "DE" else min(B250_LO, int(prof.get("search_term_max_bytes") or B250_MAX)),
+        "crowd_words": tuple(prof.get("crowd_words") or TITLE_CROWDS),
+        "stopwords": {str(x).lower() for x in (prof.get("stopwords") or _ST_STOPWORDS)},
+        "color_cands": tuple(prof.get("color_column_cands") or ("亚马逊德国站颜色", "颜色", "color", "Color", "Farbe")),
+        "copy_cols": cols,
+        "copy_col_cands": cands,
+    }
+
+
+def resolve_copy_columns(hdr, site=None):
+    """按站点候选顺序在已有表头字典中定位 8 个文案列名；未命中则返回站点默认列名。"""
+    spec = get_site_copy_spec(site=site)
+    resolved = []
+    for k, fallback in zip(_COPY_LOGICAL_KEYS, spec["copy_cols"]):
+        hit = next((c for c in spec["copy_col_cands"].get(k, []) if c in hdr), None)
+        resolved.append(hit or fallback)
+    return resolved
 
 
 def toks(t):

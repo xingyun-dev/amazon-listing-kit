@@ -33,31 +33,66 @@ PY = sys.executable
 
 RE_CHECK = re.compile(r'CHECKED_ROWS=(\d+)\s+REDCOUNT=(\d+)\s+ELAPSED=([\d,.]+)s')
 
+TEMPLATE_SHEET_CANDS = (
+    'Vorlage', 'Template', 'Modèle', 'Modele', 'Modello', 'Plantilla', 'テンプレート',
+)
 
-def extract_rules(xlsm, out_json):
-    p = subprocess.run([PY, RULES_PY, xlsm, '--out', out_json],
-                       capture_output=True, text=True, encoding='utf-8', errors='replace')
+
+def detect_template_sheet(xlsm, site=None):
+    import openpyxl
+    sys.path.insert(0, HERE)
+    try:
+        from lib.site_profile import resolve_sheet_name
+    except Exception:
+        resolve_sheet_name = None
+    wb = openpyxl.load_workbook(xlsm, read_only=True)
+    try:
+        names = wb.sheetnames
+    finally:
+        wb.close()
+    if resolve_sheet_name is not None:
+        hit = resolve_sheet_name(names, 'template', site=site)
+        if hit:
+            return hit
+    for cand in TEMPLATE_SHEET_CANDS:
+        if cand in names:
+            return cand
+    low = {n.strip().lower(): n for n in names}
+    for cand in TEMPLATE_SHEET_CANDS:
+        if cand.strip().lower() in low:
+            return low[cand.strip().lower()]
+    raise SystemExit(f'找不到模板主工作表（{xlsm}），实际表名: {names}')
+
+
+def extract_rules(xlsm, out_json, sheet=''):
+    cmd = [PY, RULES_PY, xlsm, '--out', out_json]
+    if sheet:
+        cmd += ['--sheet', sheet]
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if p.returncode != 0:
         raise SystemExit(f'red_frame_rules.py 失败：{xlsm}: {p.stderr.strip()}')
     return json.loads(open(out_json, encoding='utf-8').read())
 
 
-def make_positive_control(src, tmpdir):
+def make_positive_control(src, tmpdir, sheet=''):
     """复制最大模板，清空 2 个已知必填格（非 A 列），期望恰好报出 2 格。"""
     import openpyxl
     dst = os.path.join(tmpdir, 'POSITIVE_CONTROL_' + os.path.basename(src))
     shutil.copy2(src, dst)
     wb = openpyxl.load_workbook(dst)
-    ws = wb['Vorlage']
+    sname = sheet if (sheet and sheet in wb.sheetnames) else detect_template_sheet(dst)
+    ws = wb[sname]
     target_col = None
     for c in range(1, ws.max_column + 1):
         v = ws.cell(4, c).value
-        if v and 'Innenmaterial' in str(v):
+        if v and any(k in str(v) for k in ('Innenmaterial', 'Lining Material')):
             target_col = c
             break
     if target_col is None:
-        cols = json.loads(subprocess.run([PY, RED_COLS_PY, src, '--json'],
-                                         capture_output=True, text=True, encoding='utf-8').stdout.strip().splitlines()[-1])['cols']
+        cmd = [PY, RED_COLS_PY, src, '--json']
+        if sname:
+            cmd += ['--sheet', sname]
+        cols = json.loads(subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8').stdout.strip().splitlines()[-1])['cols']
         target_col = next((c for c in cols if c > 2), cols[0])
     rows = [r for r in range(7, min(ws.max_row, 60) + 1) if ws.cell(r, 1).value]
     picked = rows[1:3] if len(rows) >= 3 else rows[:2]
@@ -70,15 +105,17 @@ def make_positive_control(src, tmpdir):
     return dst, target_col, picked
 
 
-def run_one(src, tmpdir, tag, is_pc=False, diag=False):
+def run_one(src, tmpdir, tag, is_pc=False, diag=False, site=None):
     """对单份模板跑批量检测（含 unsafe 列的逐格回退）。"""
     work = os.path.join(tmpdir, tag + '.xlsm')
     shutil.copy2(src, work)
+    sheet = detect_template_sheet(work, site=site)
     rules_json = os.path.join(tmpdir, tag + '_rules.json')
-    rules = extract_rules(work, rules_json)
+    rules = extract_rules(work, rules_json, sheet=sheet)
+    sheet = rules.get('sheet') or sheet
     t0 = time.perf_counter()
     cmd = ['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', BATCH_PS1,
-           '-Path', work, '-RulesJson', rules_json]
+           '-Path', work, '-RulesJson', rules_json, '-Sheet', sheet]
     if diag:
         cmd.append('-Diag')
     p = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
@@ -98,7 +135,7 @@ def run_one(src, tmpdir, tag, is_pc=False, diag=False):
         with open(cols_file, 'w', encoding='utf-8') as f:
             f.write(','.join(str(c) for c in rules['unsafe_cols']))
         p2 = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ORIG_PS1,
-                             '-Path', work, '-ColsFile', cols_file, '-Fast'],
+                             '-Path', work, '-Sheet', sheet, '-ColsFile', cols_file, '-Fast'],
                             capture_output=True, text=True, encoding='utf-8', errors='replace')
         if p2.returncode != 0:
             raise SystemExit(f'unsafe 列回退失败：{p2.stderr[-1000:]}')
@@ -147,7 +184,9 @@ def main():
     ap.add_argument('--out', default='')
     ap.add_argument('--keep-tmp', action='store_true')
     ap.add_argument('--diag', action='store_true')
+    ap.add_argument('--site', default='', help='站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认自动探测）')
     a = ap.parse_args()
+    site_code = (a.site or '').strip().upper() or None
     if os.name != 'nt':
         raise SystemExit('红框终检依赖 Windows + WPS/Excel COM（PowerShell），当前系统 %s 不支持；'
                          '请在 Windows 机器上跑 full 档，或在非 Windows 上先跑 gate.py --tier standard（会跳过红框并标注 SKIP）。'
@@ -170,20 +209,21 @@ def main():
         if a.positive_control:
             import openpyxl
             def _max_row(path):
+                sname = detect_template_sheet(path, site=site_code)
                 _wb = openpyxl.load_workbook(path, read_only=True)
                 try:
-                    return _wb['Vorlage'].max_row
+                    return _wb[sname].max_row
                 finally:
                     _wb.close()
             # 取行数最多的一份作阳性对照
             biggest = max(paths, key=_max_row)
-            pc, col, rows = make_positive_control(biggest, tmp)
+            pc, col, rows = make_positive_control(biggest, tmp, sheet=detect_template_sheet(biggest, site=site_code))
             pc_info = (col, rows)
             tasks.append((pc, '99_POSITIVE_CONTROL', True))
 
         results = {}
         with ThreadPoolExecutor(max_workers=max(1, a.workers)) as ex:
-            futs = {ex.submit(run_one, p, tmp, tag, is_pc, a.diag): (p, tag, is_pc) for p, tag, is_pc in tasks}
+            futs = {ex.submit(run_one, p, tmp, tag, is_pc, a.diag, site_code): (p, tag, is_pc) for p, tag, is_pc in tasks}
             for fut in as_completed(futs):
                 p, tag, is_pc = futs[fut]
                 r = fut.result()

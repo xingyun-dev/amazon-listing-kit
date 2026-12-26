@@ -49,6 +49,13 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 FLASH_DIR = SCRIPT_DIR.parent
 SKILLS_ROOT = FLASH_DIR.parent
 CFG_PATH = FLASH_DIR / "config" / "口径.yaml"
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+try:
+    from lib.site_profile import get_site_code, load_site_profile
+except Exception:
+    get_site_code = None
+    load_site_profile = None
 
 AUDIT_SCRIPT = SKILLS_ROOT / "erp-product-table-patch-log" / "scripts" / "audit_table.py"
 MERGE_SCRIPT = SKILLS_ROOT / "amazon-variation-link-merging" / "scripts" / "merge_variation_links.py"
@@ -105,11 +112,11 @@ def run_py(cmd_args):
     return proc.returncode, proc.stdout, proc.stderr, round(time.time() - t0, 2)
 
 
-def infer_batch(in_dir: Path) -> str:
+def infer_batch(in_dir: Path, site_code: str = "DE") -> str:
     name = in_dir.name
     if name in ("待上架", "_in") and in_dir.parent.name:
         return in_dir.parent.name
-    return name or dt.date.today().strftime("%y%m%dDE")
+    return name or dt.date.today().strftime(f"%y%m%d{site_code}")
 
 
 def infer_out_dir(in_dir: Path) -> Path:
@@ -160,7 +167,7 @@ def parse_build_summary(stdout: str):
     anc_m = re.search(r"图片\s*(\d+)\s*张，锚点校验\([^)]+\):\s*([^\s；]+)", stdout)
     diff_m = re.search(r"内容差异\(应0\)\s*(\d+)；样式差异\(应0\)\s*(\d+)；列宽异常\s*(\d+)", stdout)
     drop_m = re.search(r"已删空列:\s*(.+)", stdout)
-    calc_m = re.search(r"计算行数\s*(\d+)；缺 DE 价\s*(\d+)；运费未匹配\s*(\d+)", stdout)
+    calc_m = re.search(r"计算行数\s*(\d+)；缺\s*[A-Z]{2}\s*价\s*(\d+)；运费未匹配\s*(\d+)", stdout)
     return {
         "cols": col_m.group(1) if col_m else "",
         "images": int(anc_m.group(1)) if anc_m else None,
@@ -175,12 +182,13 @@ def parse_build_summary(stdout: str):
     }
 
 
-def build_markdown_report(args, batch, out_dir, results, total_sec):
+def build_markdown_report(args, batch, out_dir, results, total_sec, site_code="DE"):
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     lines = [
         f"# {batch} 阶段 1（0→3 步）汇总报告",
         "",
         f"- **生成时间**: {now}",
+        f"- **目标站点**: `{site_code}`",
         f"- **运行模式**: `{args.mode}`" + ("（`--dry-run` 预演，未写表）" if args.dry_run else ""),
         f"- **输入目录**: `{args.in_dir}`（只读）",
         f"- **输出目录**: `{out_dir}`",
@@ -189,9 +197,9 @@ def build_markdown_report(args, batch, out_dir, results, total_sec):
         f"- **SKU 前缀**: `{args.prefix or '（未指定）'}`",
         f"- **总耗时**: {total_sec:.1f}s",
         "",
-        "## 一、分表总览与 DE 运营前置风控",
+        f"## 一、分表总览与 {site_code} 运营前置风控",
         "",
-        "| 表名 | 格式 | 行数 | 父/子 | 浮动图 | 缺重 | 缺尺寸 | 缺DE价 | 缺图链 | 重SKU | 缺色 | 缺码 | VAR_DUP | 状态 |",
+        f"| 表名 | 格式 | 行数 | 父/子 | 浮动图 | 缺重 | 缺尺寸 | 缺{site_code}价 | 缺图链 | 重SKU | 缺色 | 缺码 | VAR_DUP | 状态 |",
         "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for r in results:
@@ -248,7 +256,7 @@ def build_markdown_report(args, batch, out_dir, results, total_sec):
         lines.append("")
 
     lines += ["## 三、Step 2 颜色编号与 Step 3 建列结果", ""]
-    lines.append("| 表名 | Step 2 颜色列定位 | 大链接/块/改写 | Step 2 图校验 | Step 3 列变化 | 锚点校验 | 差异(值/样式/宽) | DE 缺价 | 状态 |")
+    lines.append(f"| 表名 | Step 2 颜色列定位 | 大链接/块/改写 | Step 2 图校验 | Step 3 列变化 | 锚点校验 | 差异(值/样式/宽) | {site_code} 缺价 | 状态 |")
     lines.append("|---|---|---|---|---|---|---|---:|---|")
     for r in results:
         s2 = r.get("step2") or {}
@@ -275,9 +283,9 @@ def build_markdown_report(args, batch, out_dir, results, total_sec):
     ]
     if args.mode == "suggest":
         lines += [
-            "1. 复核上方 DE 前置风控与 Step 1 `*_suggest.json` 候选对，按看图结果整理确认后的 `extra_map.json`。",
+            f"1. 复核上方 {site_code} 前置风控与 Step 1 `*_suggest.json` 候选对，按看图结果整理确认后的 `extra_map.json`。",
             "2. 确认无误后执行 `--mode apply --prefix <批次前缀>` 产出 `01_合并`、`02_编号`、`03_加列`。",
-            "3. 若表中存在缺重量/缺尺寸/缺 DE 价/重 SKU/VAR_DUP，请先用 `patch_and_mark.py` + `build_change_log.py` 补齐并留痕。",
+            f"3. 若表中存在缺重量/缺尺寸/缺 {site_code} 价/重 SKU/VAR_DUP，请先用 `patch_and_mark.py` + `build_change_log.py` 补齐并留痕。",
         ]
     else:
         lines += [
@@ -289,7 +297,8 @@ def build_markdown_report(args, batch, out_dir, results, total_sec):
 
 def main():
     p_def = load_pricing_defaults()
-    ap = argparse.ArgumentParser(description="亚马逊 DE 上游 0→3 步一站式编排入口")
+    ap = argparse.ArgumentParser(description="亚马逊多站点上游 0→3 步一站式编排入口（默认 DE）")
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml[\"站点\"]）")
     ap.add_argument("--in-dir", required=True, help="输入产品表目录（如 <批次>/待上架 或 <批次>/工作/_in）")
     ap.add_argument("--out-dir", default=None, help="工作输出目录（默认：<批次>/工作 或 <in-dir>/_stage1_out）")
     ap.add_argument("--batch", default=None, help="批次名（默认自动推断）")
@@ -326,7 +335,9 @@ def main():
         print("[错误] apply 模式执行 Step 3 必须提供 --prefix（如 SHOP261224），或加 --skip-step3", file=sys.stderr)
         return 2
 
-    batch = args.batch or infer_batch(in_dir)
+    site_code = (get_site_code(args.site, cfg_path=str(CFG_PATH)) if get_site_code else (str(args.site or "DE").strip().upper()))
+    site_prof = load_site_profile(site_code, cfg_path=str(CFG_PATH)) if load_site_profile else {"code": site_code, "name_zh": site_code}
+    batch = args.batch or infer_batch(in_dir, site_code)
     out_dir = Path(args.out_dir).resolve() if args.out_dir else infer_out_dir(in_dir).resolve()
     report_path = Path(args.report).resolve() if args.report else (out_dir / f"{batch}_阶段1汇总报告.md")
 
@@ -343,7 +354,7 @@ def main():
     extra_map = load_extra_map(args.extra_map) if args.extra_map else {}
 
     t_start = time.time()
-    print(f"=== run_stage1 | batch={batch} | mode={args.mode} | dry_run={args.dry_run} | 表数={len(files)} ===")
+    print(f"=== run_stage1 | site={site_code}({site_prof.get('name_zh', site_code)}) | batch={batch} | mode={args.mode} | dry_run={args.dry_run} | 表数={len(files)} ===")
     print(f"输入: {in_dir}")
     print(f"输出: {out_dir}")
     print(f"定价: ratio={args.ratio} multiplier={args.multiplier} tail={args.tail} freight={args.freight} | prefix={args.prefix or '(未指定)'}")
@@ -358,7 +369,7 @@ def main():
                 bad += 1
             print(f"\n[PLAN] {f.name}{tag}")
             print(f"  0. Prep  : copy -> {out_dir / '_in' / (f.stem + '.xlsx')}")
-            print(f"  1. Step 0: audit_table.py -> {out_dir / '00_体检' / (f.stem + '_audit.{json,md}')}")
+            print(f"  1. Step 0: audit_table.py --site {site_code} -> {out_dir / '00_体检' / (f.stem + '_audit.{json,md}')}")
             if args.mode == "suggest":
                 print(f"  2. Step 1: merge_variation_links.py --suggest -> {out_dir / '01_合并' / (f.stem + '_suggest.json')}")
                 print(f"  3. Step 2: color_variation_number.py --dry-run (自动识别颜色列)")
@@ -370,7 +381,7 @@ def main():
                 print(f"  3. Step 2: color_variation_number.py -> {out_dir / '02_编号' / (f.stem + '_02_编号.xlsx')}")
                 if not args.skip_step3:
                     drop_flag = "" if args.no_drop_empty_sku_col else " --drop-empty-sku-col"
-                    print(f"  4. Step 3: build_erp_columns.py{drop_flag} --prefix {args.prefix or '<REQUIRED>'} -> {out_dir / '03_加列' / (f.stem + '_03_列.xlsx')}")
+                    print(f"  4. Step 3: build_erp_columns.py --site {site_code}{drop_flag} --prefix {args.prefix or '<REQUIRED>'} -> {out_dir / '03_加列' / (f.stem + '_03_列.xlsx')}")
         print(f"\n[PLAN] 汇总报告 -> {report_path}")
         print(f"[dry-run] 预演完成（未写入任何文件），异常格式表: {bad}")
         return 1 if bad else 0
@@ -422,7 +433,7 @@ def main():
         # Step 0: 体检
         audit_json = dir_s0 / f"{stem}_audit.json"
         audit_md = dir_s0 / f"{stem}_audit.md"
-        rc, out, err, sec = run_py([AUDIT_SCRIPT, work_in, "--json", audit_json, "--out-md", audit_md])
+        rc, out, err, sec = run_py([AUDIT_SCRIPT, work_in, "--site", site_code, "--json", audit_json, "--out-md", audit_md])
         if rc != 0 or not audit_json.is_file():
             rec["errors"].append(f"Step 0 体检失败 (exit={rc}): {(err or out).strip()[:200]}")
             rec["status"] = "FAIL"
@@ -502,6 +513,7 @@ def main():
             BUILD_COL_SCRIPT,
             "--input", s2_out,
             "--output", s3_out,
+            "--site", site_code,
             "--prefix", args.prefix.strip(),
             "--ratio", str(args.ratio),
             "--multiplier", str(args.multiplier),
@@ -543,7 +555,7 @@ def main():
 
     total_sec = round(time.time() - t_start, 2)
     report_path.parent.mkdir(parents=True, exist_ok=True)
-    md = build_markdown_report(args, batch, out_dir, results, total_sec)
+    md = build_markdown_report(args, batch, out_dir, results, total_sec, site_code=site_code)
     with open(report_path, "w", encoding="utf-8") as fh:
         fh.write(md)
 

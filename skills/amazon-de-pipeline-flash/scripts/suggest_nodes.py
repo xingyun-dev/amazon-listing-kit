@@ -28,106 +28,163 @@ try:
 except ImportError:
     sys.exit("需要 openpyxl")
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lib.site_profile import (  # noqa: E402
+    get_site_code, load_site_profile, resolve_sheet_name, get_color_cands,
+)
+
 
 SKIP_TABLE_TOKENS = ("_备份_", "ImportSkuMap", "预检报告", "错误汇总", "交付门禁")
 
-# 双语品类语义词典：(识别关键词列表, 节点正向词列表, 推荐 product_type 偏好列表, 节点负向词列表)
+BROWSE_NODE_LABEL_TOKENS = (
+    "stöbern-kategorie", "stoebern-kategorie",
+    "recommended browse node", "browse node",
+    "catégorie recommandée", "categorie recommandee", "nœud de navigation", "noeud de navigation",
+    "nodo di navigazione", "nodi di navigazione",
+    "nodo de búsqueda", "nodo de busqueda", "nodos de búsqueda", "categoría recomendada",
+    "推奨ブラウズノード", "ブラウズノード",
+)
+
+BROWSE_HEADER_TOKENS = (
+    "browse", "pfad", "node", "path", "chemin", "percorso", "ruta", "ノード", "パス",
+)
+
+# 多语种品类语义词典（覆盖 DE/EN/FR/IT/ES/JP 常见节点关键词）
 CATEGORY_RULES = [
     {
         "name": "长裤/阔腿裤/休闲裤",
         "src_kw": ("阔腿裤", "直筒裤", "长裤", "哈伦裤", "西装裤", "休闲裤", "灯芯绒裤",
                    "运动裤", "卫裤", "工装裤", "喇叭裤", "palazzo", "hose", "hosen", "pants",
-                   "bootcut", "jogginghose", "cargo", "chino"),
-        "node_pos": ("hosen", "hose", "cargo", "jogging", "jeans", "stoffhosen"),
+                   "trousers", "bootcut", "jogginghose", "cargo", "chino", "pantalon",
+                   "pantaloni", "pantalones", "パンツ", "ズボン", "ワイドパンツ"),
+        "node_pos": ("hosen", "hose", "cargo", "jogging", "jeans", "stoffhosen",
+                     "pants", "trousers", "slacks", "chinos", "joggers",
+                     "pantalons", "pantaloni", "pantalones", "パンツ", "ズボン"),
         "node_neg": ("radfahren", "kricket", "baseball", "softball", "hockey", "reiten",
                      "fußball", "golf", "tennis", "ski", "snowboard", "wandern", "schwimmen",
                      "bademode", "umstandsmode", "trachten", "unterwäsche", "schlafanzüge",
-                     "strumpfhosen", "leggings", "shorts", "lätze", "regen", "arbeit"),
+                     "strumpfhosen", "leggings", "shorts", "lätze", "regen", "arbeit",
+                     "cycling", "swim", "maternity", "underwear", "sleepwear", "pajama",
+                     "maillot", "maternité", "costumi", "premaman", "maternidad", "マタニティ", "水着"),
         "pt_pref": ("PANTS",),
     },
     {
         "name": "短裤",
-        "src_kw": ("短裤", "五分裤", "热裤", "shorts", "bermuda"),
-        "node_pos": ("shorts", "bermuda", "capris"),
-        "node_neg": ("radfahren", "bademode", "unterwäsche", "fußball", "golf", "schwimmen"),
+        "src_kw": ("短裤", "五分裤", "热裤", "shorts", "bermuda", "short", "pantaloncini", "ショートパンツ"),
+        "node_pos": ("shorts", "bermuda", "capris", "pantaloncini", "ショートパンツ"),
+        "node_neg": ("radfahren", "bademode", "unterwäsche", "fußball", "golf", "schwimmen",
+                     "cycling", "swim", "underwear"),
         "pt_pref": ("SHORTS", "PANTS"),
     },
     {
         "name": "打底裤/紧身裤",
-        "src_kw": ("打底裤", "瑜伽裤", "紧身裤", "leggings", "tights"),
-        "node_pos": ("leggings", "hosen"),
-        "node_neg": ("radfahren", "schwimmen", "umstandsmode"),
+        "src_kw": ("打底裤", "瑜伽裤", "紧身裤", "leggings", "tights", "collant", "mallas", "レギンス"),
+        "node_pos": ("leggings", "hosen", "tights", "mallas", "レギンス"),
+        "node_neg": ("radfahren", "schwimmen", "umstandsmode", "maternity", "swim"),
         "pt_pref": ("PANTS",),
     },
     {
         "name": "半身裙",
         "src_kw": ("半身裙", "包臀裙", "百褶裙", "短裙", "长裙", "裙子", "minirock", "maxirock",
-                   "midirock", "abendrock", "rock", "röcke", "skirt"),
-        "node_pos": ("röcke", "rock", "minirock"),
+                   "midirock", "abendrock", "rock", "röcke", "skirt", "skirts", "jupe", "jupes",
+                   "gonna", "gonne", "falda", "faldas", "スカート"),
+        "node_pos": ("röcke", "rock", "minirock", "skirts", "skirt", "jupes", "jupe",
+                     "gonne", "gonna", "faldas", "falda", "スカート"),
         "node_neg": ("tennis", "golf", "hockey", "kricket", "bademode", "kostüm", "dirndl",
-                     "umstandsmode", "kleid", "strumpfhose", "petti"),
+                     "umstandsmode", "kleid", "strumpfhose", "petti", "maternity", "swim"),
         "pt_pref": ("SKIRT",),
     },
     {
         "name": "连衣裙",
-        "src_kw": ("连衣裙", "晚礼服", "礼服裙", "长款裙", "kleid", "abendkleid", "dress"),
-        "node_pos": ("kleider", "abendkleider", "cocktailkleider", "freizeitkleider"),
-        "node_neg": ("tennis", "eiskunstlauf", "bademode", "kostüm", "umstandsmode", "dirndl"),
+        "src_kw": ("连衣裙", "晚礼服", "礼服裙", "长款裙", "kleid", "abendkleid", "dress", "dresses",
+                   "robe", "robes", "vestito", "abito", "vestido", "ワンピース", "ドレス"),
+        "node_pos": ("kleider", "abendkleider", "cocktailkleider", "freizeitkleider",
+                     "dresses", "dress", "robes", "abiti", "vestiti", "vestidos", "ワンピース", "ドレス"),
+        "node_neg": ("tennis", "eiskunstlauf", "bademode", "kostüm", "umstandsmode", "dirndl",
+                     "maternity", "costume", "swim"),
         "pt_pref": ("DRESS",),
     },
     {
         "name": "背心/吊带/无袖上衣",
         "src_kw": ("背心", "吊带", "无袖", "挂脖", "抹胸", "tanktop", "tank", "trägertop",
-                   "trägershirt", "cami", "ärmellos", "neckholder", "top"),
-        "node_pos": ("tanktops", "träger-tops", "trägertops", "tops"),
+                   "trägershirt", "cami", "camisole", "ärmellos", "neckholder", "top",
+                   "débardeur", "canotta", "tirantes", "タンクトップ", "キャミソール"),
+        "node_pos": ("tanktops", "träger-tops", "trägertops", "tops", "tanks", "camisoles",
+                     "débardeurs", "canotte", "camisetas sin mangas", "タンクトップ", "キャミソール"),
         "node_neg": ("radfahren", "fußball", "basketball", "unterwäsche", "unterhemden",
-                     "bademode", "schlafanzug", "umstandsmode", "sport-bh", "bh"),
+                     "bademode", "schlafanzug", "umstandsmode", "sport-bh", "bh",
+                     "underwear", "swim", "maternity", "sleepwear"),
         "pt_pref": ("SHIRT", "TOP"),
     },
     {
         "name": "开衫/针织衫/毛衣",
         "src_kw": ("开衫", "针织开衫", "毛衣", "针织衫", "套头衫", "cardigan", "strickjacke",
-                   "pullover", "sweater", "strick"),
-        "node_pos": ("strickjacken", "pullover & strickjacken", "pullover", "cardigan"),
+                   "pullover", "sweater", "strick", "pull", "maglione", "suéter", "jersey",
+                   "カーディガン", "セーター", "ニット"),
+        "node_pos": ("strickjacken", "pullover & strickjacken", "pullover", "cardigan",
+                     "sweaters", "cardigans", "pulls", "maglioni", "jerséis", "カーディガン", "セーター"),
         "node_neg": ("golf", "tennis", "kricket", "umstandsmode", "trachten", "weihnacht",
-                     "kostüm", "hund"),
+                     "kostüm", "hund", "dog", "pet", "maternity"),
         "pt_pref": ("SWEATER",),
     },
     {
         "name": "卫衣/帽衫",
-        "src_kw": ("卫衣", "连帽衫", "帽衫", "hoodie", "sweatshirt"),
-        "node_pos": ("sweatshirts", "hoodies", "kapuzenpullover", "pullover"),
-        "node_neg": ("fußball", "basketball", "rugby", "golf", "tennis", "umstandsmode"),
+        "src_kw": ("卫衣", "连帽衫", "帽衫", "hoodie", "sweatshirt", "sweat", "felpa", "sudadera",
+                   "パーカー", "スウェット"),
+        "node_pos": ("sweatshirts", "hoodies", "kapuzenpullover", "pullover", "sweats",
+                     "felpe", "sudaderas", "パーカー", "トレーナー"),
+        "node_neg": ("fußball", "basketball", "rugby", "golf", "tennis", "umstandsmode", "maternity"),
         "pt_pref": ("SWEATER", "SWEATSHIRT"),
     },
     {
         "name": "衬衫/长袖上衣/T恤",
         "src_kw": ("上衣", "衬衫", "长袖", "短袖", "衬衣", "罩衫", "雪纺衫", "T恤", "t恤",
-                   "bluse", "blusen", "tunika", "tuniken", "t-shirt", "shirt", "oberteil",
-                   "langarm", "polo", "hemd"),
-        "node_pos": ("blusen", "tuniken", "t-shirts", "tops, t-shirts & blusen", "hemden", "poloshirts"),
+                   "bluse", "blusen", "tunika", "tuniken", "t-shirt", "shirt", "tee", "blouse",
+                   "oberteil", "langarm", "polo", "hemd", "chemise", "tunic", "camicia",
+                   "maglietta", "camisa", "camiseta", "シャツ", "ブラウス", "Tシャツ"),
+        "node_pos": ("blusen", "tuniken", "t-shirts", "tops, t-shirts & blusen", "hemden", "poloshirts",
+                     "shirts", "blouses", "tees", "tops", "chemises", "camicie", "t-shirt",
+                     "camisas", "camisetas", "シャツ", "ブラウス", "トップス"),
         "node_neg": ("radfahren", "fußball", "rugby", "basketball", "baseball", "kricket",
                      "hockey", "tennis", "golf", "reiten", "ski", "bademode", "unterwäsche",
-                     "unterhemden", "schlafanzug", "umstandsmode", "trachten", "arbeit", "kostüm"),
+                     "unterhemden", "schlafanzug", "umstandsmode", "trachten", "arbeit", "kostüm",
+                     "cycling", "football", "swim", "underwear", "sleepwear", "maternity", "costume"),
         "pt_pref": ("SHIRT",),
     },
     {
         "name": "外套/夹克/西装外套",
         "src_kw": ("外套", "夹克", "大衣", "风衣", "西装", "皮衣", "羽绒", "棉服", "马甲",
-                   "jacke", "mantel", "blazer", "weste", "jacket", "coat"),
-        "node_pos": ("jacken", "mäntel", "blazer", "westen", "oberbekleidung"),
-        "node_neg": ("ski", "snowboard", "radfahren", "fußball", "regen", "arbeit", "schwimm"),
+                   "jacke", "mantel", "blazer", "weste", "jacket", "coat", "outerwear",
+                   "veste", "manteau", "giacca", "cappotto", "chaqueta", "abrigo",
+                   "ジャケット", "コート", "アウター"),
+        "node_pos": ("jacken", "mäntel", "blazer", "westen", "oberbekleidung",
+                     "jackets", "coats", "blazers", "vests", "outerwear",
+                     "vestes", "manteaux", "giacche", "cappotti", "chaquetas", "abrigos",
+                     "ジャケット", "コート", "アウター"),
+        "node_neg": ("ski", "snowboard", "radfahren", "fußball", "regen", "arbeit", "schwimm",
+                     "cycling", "swim", "safety", "work"),
         "pt_pref": ("COAT", "JACKET", "BLAZER", "OUTERWEAR"),
     },
 ]
 
 AUDIENCE_RULES = [
-    ("baby", ("baby", "婴儿", "宝宝", "新生儿", "monate"), ("baby",), ("herren", "damen")),
-    ("mädchen", ("mädchen", "女童", "女孩", "girl", "girls"), ("mädchen",), ("herren", "jungen", "damen")),
-    ("jungen", ("jungen", "男童", "男孩", "boy", "boys"), ("jungen",), ("herren", "mädchen", "damen")),
-    ("kinder", ("kinder", "儿童", "童装", "kids"), ("mädchen", "jungen", "kinder", "unisex kinder"), ("herren", "damen")),
-    ("damen", ("damen", "女士", "女装", "女款", "women", "woman", "frau", "frauen"), ("damen",), ("herren", "jungen", "baby")),
-    ("herren", ("herren", "男士", "男装", "男款", "men", "man", "mann"), ("herren",), ("damen", "mädchen", "baby")),
+    ("baby", ("baby", "婴儿", "宝宝", "新生儿", "monate", "bébé", "neonato", "bebé", "ベビー"),
+     ("baby", "bébé", "neonato", "bebé", "ベビー"), ("herren", "damen", "men", "women", "メンズ", "レディース")),
+    ("mädchen", ("mädchen", "女童", "女孩", "girl", "girls", "fille", "filles", "bambina", "ragazza", "niña", "ガールズ"),
+     ("mädchen", "girls", "girl", "filles", "fille", "bambina", "ragazza", "niña", "ガールズ"),
+     ("herren", "jungen", "damen", "men", "boys", "women")),
+    ("jungen", ("jungen", "男童", "男孩", "boy", "boys", "garçon", "garçons", "bambino", "ragazzo", "niño", "ボーイズ"),
+     ("jungen", "boys", "boy", "garçons", "garçon", "bambino", "ragazzo", "niño", "ボーイズ"),
+     ("herren", "mädchen", "damen", "men", "girls", "women")),
+    ("kinder", ("kinder", "儿童", "童装", "kids", "children", "enfant", "enfants", "bambini", "infantil", "キッズ"),
+     ("mädchen", "jungen", "kinder", "unisex kinder", "kids", "children", "enfant", "bambini", "infantil", "キッズ"),
+     ("herren", "damen", "men", "women")),
+    ("damen", ("damen", "女士", "女装", "女款", "women", "woman", "frau", "frauen", "femme", "femmes", "donna", "mujer", "レディース"),
+     ("damen", "women", "woman", "femme", "femmes", "donna", "mujer", "レディース"),
+     ("herren", "jungen", "baby", "men", "boys")),
+    ("herren", ("herren", "男士", "男装", "男款", "men", "man", "mann", "homme", "hommes", "uomo", "hombre", "メンズ"),
+     ("herren", "men", "man", "homme", "hommes", "uomo", "hombre", "メンズ"),
+     ("damen", "mädchen", "baby", "women", "girls")),
 ]
 
 GLOBAL_NODE_NEG = (
@@ -135,6 +192,8 @@ GLOBAL_NODE_NEG = (
     "reitsport", "trachten", "dirndl", "kostüme", "fasching", "karneval",
     "umstandsmode", "bademode", "strandmode", "unterwäsche", "schlafanzüge",
     "arbeitskleidung", "sicherheitskleidung",
+    "erotic", "fetish", "sex toys", "costume", "maternity", "swimwear", "underwear", "lingerie",
+    "maternité", "costumi", "premaman", "maternidad", "マタニティ", "コスプレ", "下着", "水着",
 )
 
 
@@ -156,11 +215,11 @@ def parse_node_full(text):
 
 
 def tokenize(text):
-    return [w for w in re.findall(r"[a-zA-ZäöüÄÖÜß0-9]+", (text or "").lower()) if len(w) >= 2]
+    return [w for w in re.findall(r"[a-zA-ZäöüÄÖÜßàâéèêîïôùûçÀÂÉÈÊÎÏÔÙÛÇñáíóúÑÁÍÓÚ0-9\u3040-\u30ff\u4e00-\u9fff]+", (text or "").lower()) if len(w) >= 2]
 
 
-def parse_template(path):
-    """解析空白 .xlsm 模板：product_type、节点池、枚举表、尺码组前缀。"""
+def parse_template(path, site=None):
+    """解析空白 .xlsm 模板：product_type、节点池、枚举表、尺码组前缀（支持 9 站本地化表名）。"""
     p = Path(path)
     wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
     info = {
@@ -175,8 +234,9 @@ def parse_template(path):
         "size_prefixes": [],
     }
 
-    if "Vorlage" in wb.sheetnames:
-        rows = list(wb["Vorlage"].iter_rows(min_row=1, max_row=6, values_only=True))
+    tpl_sheet = resolve_sheet_name(wb.sheetnames, "template", site=site)
+    if tpl_sheet:
+        rows = list(wb[tpl_sheet].iter_rows(min_row=1, max_row=6, values_only=True))
         if len(rows) >= 5:
             max_c = max(len(rows[3]), len(rows[4]))
             sp = set()
@@ -194,8 +254,8 @@ def parse_template(path):
             info["size_prefixes"] = sorted(sp)
 
     node_map = {}  # id_or_path -> dict
-    if "Gültige Werte" in wb.sheetnames or "Gueltige Werte" in wb.sheetnames:
-        gn = "Gültige Werte" if "Gültige Werte" in wb.sheetnames else "Gueltige Werte"
+    gn = resolve_sheet_name(wb.sheetnames, "valid_values", site=site)
+    if gn:
         for row in wb[gn].iter_rows(values_only=True):
             if len(row) < 2 or not row[1]:
                 continue
@@ -203,13 +263,15 @@ def parse_template(path):
             vals = [norm(x) for x in row[2:] if x not in (None, "")]
             if not vals:
                 continue
+            rk_low = raw_key.lower()
+            is_browse = any(tok in rk_low for tok in BROWSE_NODE_LABEL_TOKENS)
             m_pt = re.search(r"\[\s*([A-Z0-9_]+)\s*\]", raw_key)
-            if m_pt and ("Stöbern-Kategorie" in raw_key or "Stoebern-Kategorie" in raw_key):
+            if m_pt and is_browse:
                 info["product_type"] = m_pt.group(1)
             label_key = raw_key.split(" - [")[0].strip()
             info["valid"].setdefault(label_key, set()).update(vals)
             info["valid_by_key"].setdefault(raw_key, set()).update(vals)
-            if "Stöbern-Kategorie" in label_key or "Stoebern-Kategorie" in label_key:
+            if is_browse:
                 for v in vals:
                     nid, npath, full = parse_node_full(v)
                     k = nid or full
@@ -222,12 +284,13 @@ def parse_template(path):
                         "in_valid": True,
                     }
 
-    if "Daten durchsuchen" in wb.sheetnames:
-        for i, row in enumerate(wb["Daten durchsuchen"].iter_rows(values_only=True)):
+    bn = resolve_sheet_name(wb.sheetnames, "browse_data", site=site)
+    if bn:
+        for i, row in enumerate(wb[bn].iter_rows(values_only=True)):
             if not row or len(row) < 2:
                 continue
             c0, c1 = norm(row[0]), norm(row[1])
-            if i == 0 and ("browse" in c0.lower() or "pfad" in c1.lower()):
+            if i == 0 and any(tok in c0.lower() or tok in c1.lower() for tok in BROWSE_HEADER_TOKENS):
                 continue
             if not c0 or not c1:
                 continue
@@ -253,9 +316,12 @@ def parse_template(path):
     return info
 
 
-def parse_product_table(path):
+def parse_product_table(path, site=None):
     """按 (表名, 分类) 聚合产品信息。"""
     p = Path(path)
+    site_prof = load_site_profile(site=site)
+    title_cands = list(site_prof.get("copy_columns", {}).get("title", [])) + ["德语标题", "标题", "Title"]
+    color_cands = list(get_color_cands(site=site)) + ["亚马逊德国站颜色", "颜色"]
     wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
     ws = wb.worksheets[0]
     it = ws.iter_rows(values_only=True)
@@ -271,6 +337,13 @@ def parse_product_table(path):
         if i is None or i >= len(r):
             return ""
         return norm(r[i])
+
+    def g_first(r, keys):
+        for k in keys:
+            v = g(r, k)
+            if v:
+                return v
+        return ""
 
     groups = collections.defaultdict(lambda: {
         "file": p.name,
@@ -296,7 +369,7 @@ def parse_product_table(path):
         if not par:
             rec["parents"] += 1
             nm = g(r, "产品名称")
-            tt = g(r, "德语标题")
+            tt = g_first(r, title_cands)
             kw = g(r, "关键词")
             if nm and nm not in rec["names"] and len(rec["names"]) < 10:
                 rec["names"].append(nm)
@@ -305,7 +378,7 @@ def parse_product_table(path):
             if kw and kw not in rec["keywords"] and len(rec["keywords"]) < 10:
                 rec["keywords"].append(kw)
         else:
-            if "," in g(r, "亚马逊德国站颜色") or "," in g(r, "尺寸"):
+            if "," in g_first(r, color_cands) or "," in g(r, "尺寸"):
                 rec["skipped_shell"] += 1
             else:
                 rec["children"] += 1
@@ -577,17 +650,22 @@ def check_mapping(mapping_path, tpls, data_dir, groups):
             fam_map = prof.get("fam_map") or common.get("fam_map") or {}
             mat_map = prof.get("mat_map") or common.get("mat_map") or {}
             size_map = prof.get("size_map") or common.get("size_map") or {}
-            fv = tpl["valid"].get("Farbzuordnung")
+            fv = (tpl["valid"].get("Farbzuordnung")
+                  or tpl["valid"].get("Color Map")
+                  or tpl["valid"].get("Colour Map")
+                  or tpl["valid"].get("Standardized Color"))
             if fv:
                 bad_f = sorted({v for v in fam_map.values() if v not in fv})
                 if bad_f:
                     add("WARN", pt, "FAM_MAP_INVALID", f"fam_map 含模板枚举外色系: {bad_f[:8]}")
-            mv = tpl["valid"].get("Material")
+            mv = tpl["valid"].get("Material") or tpl["valid"].get("Material Type")
             if mv:
                 bad_m = sorted({v for v in mat_map.values() if v not in mv})
                 if bad_m:
                     add("BLOCKER", pt, "MAT_MAP_INVALID", f"mat_map 含模板枚举外材质: {bad_m[:8]}")
-            sv = tpl["valid"].get("Bekleidungsgröße")
+            sv = (tpl["valid"].get("Bekleidungsgröße")
+                  or tpl["valid"].get("Apparel Size")
+                  or tpl["valid"].get("Size"))
             if sv:
                 bad_s = sorted({v for v in size_map.values() if v not in sv})
                 if bad_s:
@@ -681,7 +759,7 @@ def render_markdown(batch, tpl_dir, data_dir, tpls, recs, map_path, map_issues, 
         lines.append("")
 
     # 4. 空白模板节点池摘要
-    lines += ["## 4. 空白模板解析摘要", "", "| 模板 | product_type | 合法节点数(Gültige Werte) | 总节点数(含 Daten durchsuchen) | 尺码组前缀 |", "|---|---|---|---|---|"]
+    lines += ["## 4. 空白模板解析摘要", "", "| 模板 | product_type | 合法节点数(Valid Values) | 总节点数(含 Browse Data) | 尺码组前缀 |", "|---|---|---|---|---|"]
     for t in tpls:
         nv = sum(1 for n in t["nodes"] if n["in_valid"])
         lines.append(f"| `{t['file']}` | `{t['product_type']}` | {nv} | {len(t['nodes'])} | `{', '.join(t['size_prefixes']) or '-'}` |")
@@ -710,7 +788,9 @@ def main():
     ap.add_argument("--out", default="", help="输出 Markdown 路径（默认 <data-dir>/<批次>_类目节点清单.md）")
     ap.add_argument("--json", dest="json_out", default="", help="可选：同步输出 JSON 路径")
     ap.add_argument("--top-k", type=int, default=5, help="每分类保留前 K 个候选节点（默认 5）")
+    ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
     a = ap.parse_args()
+    site_code = get_site_code(explicit=a.site or None)
 
     tpl_paths = [os.path.abspath(p) for p in a.tpl]
     if a.tpl_dir:
@@ -736,10 +816,10 @@ def main():
     batch = a.batch or (Path(a.data_dir).resolve().parent.name if a.data_dir else Path(data_paths[0]).parent.name)
     out_md = Path(a.out) if a.out else (Path(a.data_dir or Path(data_paths[0]).parent) / f"{batch}_类目节点清单.md")
 
-    tpls = [parse_template(p) for p in tpl_paths]
+    tpls = [parse_template(p, site=site_code) for p in tpl_paths]
     groups = []
     for dp in data_paths:
-        groups.extend(parse_product_table(dp))
+        groups.extend(parse_product_table(dp, site=site_code))
     if not groups:
         raise SystemExit("产品表里未读取到任何有效分类行")
 

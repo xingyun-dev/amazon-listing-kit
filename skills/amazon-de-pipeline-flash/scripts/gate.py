@@ -48,6 +48,7 @@ IS_WIN = os.name == "nt"
 sys.path.insert(0, str(HERE))
 
 import openpyxl  # noqa: E402
+from lib.site_profile import get_site_code, get_color_cands  # noqa: E402
 
 FIX_HINTS = {
     "写后断言": "检查填表器输出与映射：若为 99022 清空父体 *_size#1.*；若为 R02b 将 Monate 子体年龄组改 Kleinkind/Baby；若为划线价倒挂调高 list_price；若为 GPSR/URL/variation_theme 补齐并重跑 fill_template*.py。",
@@ -63,15 +64,17 @@ _ASSERT_AND_SKUS_CODE = r"""
 import json, sys, pathlib
 sys.path.insert(0, sys.argv[1])
 from lib.assert_filled import (
-    assert_filled, FilledTemplateError, api_col_map, norm_text
+    assert_filled, FilledTemplateError
 )
+from lib.site_profile import resolve_sheet_name
 from openpyxl import load_workbook
 
 p = sys.argv[2]
 out_json = sys.argv[3]
+site_code = sys.argv[4] if len(sys.argv) > 4 and sys.argv[4] else None
 res = {"ok": False, "info": None, "errors": [], "skus": []}
 try:
-    info = assert_filled(p, include_skus=True)
+    info = assert_filled(p, include_skus=True, site=site_code)
     res["skus"] = info.pop("skus", [])
     res["ok"] = True
     res["info"] = info
@@ -79,11 +82,12 @@ except FilledTemplateError as e:
     res["errors"] = [str(x) for x in e.errors]
     try:
         wb = load_workbook(p, read_only=True, data_only=True)
-        ws = wb["Vorlage"]
+        sname = resolve_sheet_name(wb.sheetnames, "template", site=site_code)
+        ws = wb[sname] if sname else wb.worksheets[0]
         col = None
         skus = set()
         for i, row in enumerate(ws.iter_rows(values_only=True), 1):
-            if i == 5:
+            if i <= 10 and col is None:
                 for c, v in enumerate(row, 1):
                     if "contribution_sku" in str(v or ""):
                         col = c
@@ -108,8 +112,9 @@ def short(name):
     return s
 
 
-def index_sources(src_dir):
+def index_sources(src_dir, site=None):
     """交付目录产品表 -> 自定义SKU 集合（剔除被合并的逗号空壳汇总行）。只要 product_*.xlsx，排除备份/锁文件。"""
+    color_cands = list(get_color_cands(site=site)) + ["亚马逊德国站颜色", "颜色"]
     idx = {}
     for p in sorted(glob.glob(os.path.join(src_dir, "product_*.xlsx"))):
         b = os.path.basename(p)
@@ -128,7 +133,7 @@ def index_sources(src_dir):
             continue
         ci = hdr.index("自定义SKU")
         pi = hdr.index("父SKU") if "父SKU" in hdr else -1
-        col_i = hdr.index("亚马逊德国站颜色") if "亚马逊德国站颜色" in hdr else (hdr.index("颜色") if "颜色" in hdr else -1)
+        col_i = next((hdr.index(k) for k in color_cands if k in hdr), -1)
         sz_i = hdr.index("尺寸") if "尺寸" in hdr else -1
         s = set()
         for r in rows:
@@ -209,9 +214,11 @@ def main():
     ap.add_argument("--map", default="", help="显式指定 模板->源表 映射 JSON：{\"模板文件名或前缀\": [\"源表名\", ...]}")
     ap.add_argument("--workers", type=int, default=4, help="红框终检并发（默认 4）")
     ap.add_argument("--jobs", type=int, default=0, help="纯 Python 检查并发数（默认自动 min(8, max(2, CPU))）")
+    ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml[\"站点\"]）")
     ap.add_argument("--skip-red-frame", action="store_true", help="仅调试：full 档下跳过红框")
     a = ap.parse_args()
 
+    site_code = get_site_code(explicit=a.site or None)
     wall_start = time.perf_counter()
     tpl_dir = os.path.abspath(a.tpl_dir)
     src_dir = os.path.abspath(a.src_dir)
@@ -229,7 +236,7 @@ def main():
     sh = {n: short(n) for n in names}
     jobs = a.jobs if a.jobs > 0 else min(4, max(2, os.cpu_count() or 4))
 
-    print(f"[gate] 批次 {batch} | 档位 {a.tier} | 模板 {len(tpls)} 份 | 并行度 {jobs} | 待上架 {waitdir}")
+    print(f"[gate] 批次 {batch} | 站点 {site_code} | 档位 {a.tier} | 模板 {len(tpls)} 份 | 并行度 {jobs} | 待上架 {waitdir}")
     print("[gate] 模板: " + " | ".join(sh[n] for n in names))
 
     override_all = json.loads(Path(a.map).read_text(encoding="utf-8")) if a.map else {}
@@ -249,7 +256,7 @@ def main():
 
     def task_filled(n, p):
         jf = os.path.join(tmpd, f"filled_{_safe_tag(n)}.json")
-        cmd = [PY, "-c", _ASSERT_AND_SKUS_CODE, str(HERE), p, jf]
+        cmd = [PY, "-c", _ASSERT_AND_SKUS_CODE, str(HERE), p, jf, site_code]
         rc, out, secs = run_cmd(cmd)
         if not os.path.exists(jf):
             return n, {"ok": False, "detail": f"写后断言子进程异常 rc={rc}: {out.strip()[-200:]}"}, set(), secs
@@ -270,7 +277,7 @@ def main():
     def task_precheck(n, p):
         rep = os.path.join(out_dir, Path(p).stem + "_预检报告.xlsx")
         cmd = [PY, str(VENDOR / "precheck_flatfile.py"), "--tpl", p,
-               "--report", rep, "--fail-on-blocker"]
+               "--site", site_code, "--report", rep, "--fail-on-blocker"]
         rc, out, secs = run_cmd(cmd)
         m = re.search(r"BLOCKER\s+(\d+)\s*/\s*WARN\s+(\d+)\s*/\s*INFO\s+(\d+)", out)
         if m:
@@ -280,7 +287,7 @@ def main():
 
     def task_parents(n, p, paths):
         jf = os.path.join(tmpd, f"parents_{_safe_tag(n)}.json")
-        cmd = [PY, str(HERE / "assert_parents_match.py"), "--tpl", p, "--json", jf]
+        cmd = [PY, str(HERE / "assert_parents_match.py"), "--tpl", p, "--site", site_code, "--json", jf]
         for s in paths:
             cmd += ["--src", s]
         rc, out, secs = run_cmd(cmd)
@@ -331,7 +338,7 @@ def main():
     try:
         # ---------- 纯 Python 检查全并行调度 ----------
         with ThreadPoolExecutor(max_workers=jobs) as ex:
-            fut_idx = ex.submit(index_sources, src_dir)
+            fut_idx = ex.submit(index_sources, src_dir, site_code)
             t_filled_start = time.perf_counter()
             futs_filled = {ex.submit(task_filled, n, p): n for n, p in zip(names, tpls)}
             futs_pre = {}
@@ -423,7 +430,7 @@ def main():
             cmd = [PY, str(HERE / "red_frame_fast.py")]
             for p in tpls:
                 cmd += ["--path", p]
-            cmd += ["--workers", str(a.workers), "--positive-control", "--out", log]
+            cmd += ["--site", site_code, "--workers", str(a.workers), "--positive-control", "--out", log]
             rc, out, _ = run_cmd(cmd, timeout=1800)
             r_red = {}
             blocks = re.split(r"(?m)^=== ", out)
@@ -513,7 +520,7 @@ def main():
                 jc["detail"] = c.get("detail", "")
             jchecks.append(jc)
         rep = {
-            "batch": batch, "tier": a.tier, "when": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "batch": batch, "site": site_code, "tier": a.tier, "when": time.strftime("%Y-%m-%d %H:%M:%S"),
             "tpl_dir": tpl_dir, "src_dir": src_dir, "waitdir": waitdir, "out_dir": out_dir,
             "templates": {n: {"short": sh[n], "sources": src_used.get(n, "")} for n in names},
             "all_pass": all_ok, "skipped": skipped_names,
@@ -531,7 +538,7 @@ def main():
             verdict = "除跳过项外全部 PASS（不可直接上传，须在 Windows 补跑 full）" if skipped_names else "全部 PASS，可交付上传"
         else:
             verdict = "有 FAIL，不可交付"
-        md = [f"# {batch} 交付门禁报告（档位 {a.tier}）", "",
+        md = [f"# {batch} 交付门禁报告（站点 {site_code} / 档位 {a.tier}）", "",
               f"- 时间：{rep['when']}",
               f"- 模板目录：`{tpl_dir}`",
               f"- 源表目录：`{src_dir}`",

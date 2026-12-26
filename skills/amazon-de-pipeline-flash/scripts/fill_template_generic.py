@@ -26,6 +26,26 @@ sys.path.insert(0, str(HERE))
 from lib.patch_xlsm import fill_sheet  # noqa: E402
 from lib.common import load_cfg, norm_api, color_family_of, ensure_no_lock  # noqa: E402
 from lib.assert_filled import assert_filled  # noqa: E402
+from lib.site_profile import (  # noqa: E402
+    get_site_code, load_site_profile, resolve_sheet_name, get_color_cands, is_gpsr_required,
+)
+
+BROWSE_NODE_LABEL_SUBS = (
+    "stöbern-kategorie", "stoebern-kategorie", "browse node",
+    "nœud de navigation", "noeud de navigation", "nodo di navigazione",
+    "nodo de búsqueda", "推奨ブラウズノード", "ブラウズノード",
+)
+FREE_TEXT_LABEL_SUBS = (
+    "preis", "price", "prix", "prezzo", "precio", "価格",
+    "mengen", "quantity", "quantité", "数量",
+    "suchbegriffe", "keyword", "search", "キーワード",
+)
+MAKER_EMAIL_LABEL_SUBS = (
+    "e-mail-adresse oder elektronische adresse des herstellers",
+    "manufacturer email", "electronic address of the manufacturer",
+    "adresse électronique du fabricant", "indirizzo e-mail o elettronico del produttore",
+    "correo electrónico del fabricante",
+)
 
 
 def num(v):
@@ -39,11 +59,16 @@ def num(v):
 
 
 class Tpl:
-    """一次顺序读取模板：第 4 行 label、第 5 行 API 名、Gültige Werte 合法值枚举。"""
+    """一次顺序读取模板：第 4 行 label、第 5 行 API 名、本地化合法值枚举。"""
 
-    def __init__(self, path):
+    def __init__(self, path, site=None):
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-        ws = wb["Vorlage"]
+        tpl_sheet = resolve_sheet_name(wb.sheetnames, "template", site=site)
+        if not tpl_sheet:
+            wb.close()
+            raise SystemExit(f"模板里找不到主工作表（site={site}，实际表名={wb.sheetnames}）")
+        self.sheet_name = tpl_sheet
+        ws = wb[tpl_sheet]
         rows = []
         for i, row in enumerate(ws.iter_rows(values_only=True), 1):
             rows.append(row)
@@ -52,24 +77,26 @@ class Tpl:
         self.api, self.label = {}, {}
         max_c = max(len(r) for r in rows)
         for c in range(1, max_c + 1):
-            a = rows[4][c - 1] if c - 1 < len(rows[4]) else None
-            lab = rows[3][c - 1] if c - 1 < len(rows[3]) else None
+            a = rows[4][c - 1] if len(rows) >= 5 and c - 1 < len(rows[4]) else None
+            lab = rows[3][c - 1] if len(rows) >= 4 and c - 1 < len(rows[3]) else None
             if a:
                 self.api.setdefault(norm_api(a), c)
             if lab:
                 self.label[c] = str(lab).replace("\xa0", " ").strip()
         self.valid = {}
-        for gname in ("Gültige Werte", "Gueltige Werte"):
-            if gname in wb.sheetnames:
-                v = wb[gname]
-                for row in v.iter_rows(values_only=True):
-                    if len(row) < 2 or not row[1]:
-                        continue
-                    key = str(row[1]).split(" - [")[0].replace("\xa0", " ").strip()
-                    vals = [str(x).strip() for x in row[2:] if x not in (None, "")]
-                    if vals:
-                        self.valid.setdefault(key, set()).update(vals)
-                break
+        self.node_valid = set()
+        gname = resolve_sheet_name(wb.sheetnames, "valid_values", site=site)
+        if gname:
+            v = wb[gname]
+            for row in v.iter_rows(values_only=True):
+                if len(row) < 2 or not row[1]:
+                    continue
+                key = str(row[1]).split(" - [")[0].replace("\xa0", " ").strip()
+                vals = [str(x).strip() for x in row[2:] if x not in (None, "")]
+                if vals:
+                    self.valid.setdefault(key, set()).update(vals)
+                    if any(sub in key.lower() for sub in BROWSE_NODE_LABEL_SUBS):
+                        self.node_valid.update(vals)
         wb.close()
         self.by_label = {}
         for c, lab in self.label.items():
@@ -97,6 +124,24 @@ def merge_dict(base, override):
 def build_one(product_type, prof, common, rowpos, args, cfg):
     brand_cfg = cfg["品牌与主体"]
     tmpl_cfg = cfg["模板填写"]
+    site_code = get_site_code(explicit=getattr(args, "site", None) or None)
+    site_prof = load_site_profile(site=site_code)
+    gpsr_req = is_gpsr_required(site=site_code)
+    PARENT_VAL = site_prof["parentage"]["parent"][0]
+    CHILD_VAL = site_prof["parentage"]["child"][0]
+    WEIGHT_UNIT = site_prof["units"]["weight"][0]
+    DIM_UNIT = site_prof["units"]["dim"][0]
+    DEF_FULFILL = site_prof.get("default_fulfillment", "DEFAULT")
+    if site_code == "DE" and DEF_FULFILL == "DEFAULT":
+        DEF_FULFILL = "Versand durch Händler (Standard)"
+    copy_cols = site_prof.get("copy_columns", {})
+    title_cands = list(copy_cols.get("title", [])) + ["德语标题", "标题", "Title"]
+    hl_cands = list(copy_cols.get("highlight", [])) + ["德语亮点", "亮点", "Item Highlights"]
+    desc_cands = list(copy_cols.get("bullets_full", [])) + ["五点描述(完整)"]
+    color_cands = list(get_color_cands(site=site_code)) + ["亚马逊德国站颜色", "颜色"]
+    gpsr_mails = brand_cfg.get("GPSR_邮箱") or ["", ""]
+    mail0 = gpsr_mails[0] if len(gpsr_mails) >= 1 else ""
+    mail1 = gpsr_mails[1] if len(gpsr_mails) >= 2 else ""
 
     def opt(key, default=None):
         if key in prof:
@@ -105,12 +150,12 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
 
     BRAND = opt("brand", brand_cfg["品牌"])
     ORIGIN = opt("country_of_origin", brand_cfg["Ursprungsland"])
-    MAIL = opt("dsa_email", brand_cfg["GPSR_邮箱"][0])
-    MAKER_MAIL = opt("manufacturer_email", brand_cfg["GPSR_邮箱"][1])
+    MAIL = opt("dsa_email", mail0)
+    MAKER_MAIL = opt("manufacturer_email", mail1)
     QTY = int(opt("quantity", tmpl_cfg["库存"]))
     LEAD = int(opt("lead_time", str(tmpl_cfg["备货时间"]).split("=")[-1].strip()))
-    ACTION = opt("action", "Erstellen oder Ersetzen (Vollständige Aktualisierung)")
-    IDTYPE = opt("id_type", "GTIN-Freistellung")
+    ACTION = opt("action", site_prof["default_action"])
+    IDTYPE = opt("id_type", "GTIN-Freistellung" if site_code == "DE" else "GTIN Exemption")
     THEME = opt("theme", "")
     USE_COLOR = bool(opt("use_color", True))
     START_POS = int(opt("start_pos", 1))
@@ -123,9 +168,9 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
     NODE_DEF = prof.get("nodes")
 
     tpl_path = Path(args.tpl_dir) / prof["template"]
-    tpl = Tpl(tpl_path)
+    tpl = Tpl(tpl_path, site=site_code)
     C, labels, by_label, valid_by_label = tpl.C, tpl.label, tpl.by_label, tpl.valid
-    node_valid = set(valid_by_label.get("Empfohlene Stöbern-Kategorie", set()))
+    node_valid = set(tpl.node_valid or valid_by_label.get("Empfohlene Stöbern-Kategorie", set()))
 
     grid = {}
     warns = []
@@ -135,9 +180,10 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
         if col is None or value in (None, ""):
             return
         lab = labels.get(col, "")
+        lab_low = lab.lower()
         vs = valid_by_label.get(lab)
-        if vs and "Preis" not in lab and not lab.startswith("Mengen") and "Suchbegriffe" not in lab \
-                and "Stöbern-Kategorie" not in lab:
+        if vs and not any(k in lab_low for k in FREE_TEXT_LABEL_SUBS) \
+                and not any(k in lab_low for k in BROWSE_NODE_LABEL_SUBS):
             if str(value) not in vs:
                 warns.append(f"R{row} C{col} {lab} = {value!r} 不在合法值 [{tag}]")
                 return
@@ -149,12 +195,19 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
             col = by_label[key]
         return col
 
+    def g_first(r, names, g):
+        for nm in names:
+            val = g(r, nm)
+            if val:
+                return val
+        return ""
+
     def write_row(row, psku_val, r, *, is_parent, is_single, parent_csku, node, img_r, g):
         cls = g(r, "分类")
-        title = g(r, "德语标题")
-        hl = g(r, "德语亮点")
-        desc = g(r, "五点描述(完整)")
-        bullets = [g(r, f"五点{i}") for i in range(1, 6)]
+        title = g_first(r, title_cands, g)
+        hl = g_first(r, hl_cands, g)
+        desc = g_first(r, desc_cands, g)
+        bullets = [g_first(r, list(copy_cols.get(f"bullets_{i}", [])) + [f"五点{i}"], g) for i in range(1, 6)]
         dims = (num(g(r, "长")), num(g(r, "宽")), num(g(r, "高")))
 
         put(row, C("product_type#1.value"), product_type)
@@ -175,32 +228,38 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
             put(row, C(f"bullet_point#{i}.value"), b)
         put(row, C("generic_keyword#1.value"), g(r, "250词"))
         put(row, C("number_of_items#1.value"), opt("number_of_items", 1))
-        put(row, C("condition_type#1.value"), opt("condition_type", "Neu"))
+        put(row, C("condition_type#1.value"), opt("condition_type", site_prof["default_condition"]))
         put(row, C("item_weight#1.value"), num(g(r, "重量(g)")))
-        put(row, C("item_weight#1.unit"), "Gramm")
+        put(row, C("item_weight#1.unit"), WEIGHT_UNIT)
         put(row, C("item_package_weight#1.value"), num(g(r, "重量(g)")))
-        put(row, C("item_package_weight#1.unit"), "Gramm")
+        put(row, C("item_package_weight#1.unit"), WEIGHT_UNIT)
         put(row, C("item_package_dimensions#1.length.value"), dims[0])
-        put(row, C("item_package_dimensions#1.length.unit"), "Zentimeter")
+        put(row, C("item_package_dimensions#1.length.unit"), DIM_UNIT)
         put(row, C("item_package_dimensions#1.width.value"), dims[1])
-        put(row, C("item_package_dimensions#1.width.unit"), "Zentimeter")
+        put(row, C("item_package_dimensions#1.width.unit"), DIM_UNIT)
         put(row, C("item_package_dimensions#1.height.value"), dims[2])
-        put(row, C("item_package_dimensions#1.height.unit"), "Zentimeter")
-        put(row, C("list_price#1.value_with_tax"), num(g(r, "最终展示售价")))
-        put(row, C("purchasable_offer#1.our_price#1.schedule#1.value_with_tax"), num(g(r, "最终展示售价")))
+        put(row, C("item_package_dimensions#1.height.unit"), DIM_UNIT)
+        put(row, C("list_price#1.value_with_tax") or C("list_price#1.value"), num(g(r, "最终展示售价")))
+        put(row, C("purchasable_offer#1.our_price#1.schedule#1.value_with_tax") or C("purchasable_offer#1.our_price"),
+            num(g(r, "最终展示售价")))
         put(row, C("fulfillment_availability#1.fulfillment_channel_code"),
-            opt("fulfillment_channel", "Versand durch Händler (Standard)"))
+            opt("fulfillment_channel", DEF_FULFILL))
         put(row, C("fulfillment_availability#1.quantity"), QTY)
         put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD)
         put(row, C("merchant_shipping_group#1.value"), opt("shipping_group", "0"))
         put(row, C("country_of_origin#1.value"), ORIGIN)
-        put(row, C("dsa_responsible_party_address#1.value"), MAIL)
-        put(row, C("gpsr_safety_attestation#1.value"), "Ja")
-        maker_col = (resolve_col("gpsr_manufacturer_reference#1.gpsr_manufacturer_email_address")
-                     or resolve_col("gpsr_manufacturer_email_address")
-                     or by_label.get("E-Mail-Adresse oder elektronische Adresse des Herstellers"))
-        put(row, maker_col, MAKER_MAIL)
-        put(row, C("supplier_declared_dg_hz_regulation#1.value"), opt("dg_hz_regulation", "Nicht zutreffend"))
+        if gpsr_req:
+            put(row, C("dsa_responsible_party_address#1.value"), MAIL)
+            put(row, C("gpsr_safety_attestation#1.value"), "Ja" if site_code == "DE" else "Yes")
+            maker_col = (resolve_col("gpsr_manufacturer_reference#1.gpsr_manufacturer_email_address")
+                         or resolve_col("gpsr_manufacturer_email_address"))
+            if maker_col is None:
+                for lb, col_idx in by_label.items():
+                    if any(sub in lb.lower() for sub in MAKER_EMAIL_LABEL_SUBS):
+                        maker_col = col_idx
+                        break
+            put(row, maker_col, MAKER_MAIL)
+        put(row, C("supplier_declared_dg_hz_regulation#1.value"), opt("dg_hz_regulation", site_prof["default_dg_hz"]))
 
         # 通用固定字段
         for api_k, val in FIELDS.items():
@@ -217,13 +276,13 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
 
         # 父子层级与专属字段
         if is_parent:
-            put(row, C("parentage_level#1.value"), "Eltern")
+            put(row, C("parentage_level#1.value"), PARENT_VAL)
             for api_k, val in PARENT_FIELDS.items():
                 if val not in (None, ""):
                     put(row, resolve_col(api_k), val, tag=f"pfield:{api_k}")
         else:
             if not is_single:
-                put(row, C("parentage_level#1.value"), "Kind")
+                put(row, C("parentage_level#1.value"), CHILD_VAL)
                 put(row, C("child_parent_sku_relationship#1.parent_sku"), parent_csku)
             else:
                 sp = opt("single_parentage", "")
@@ -231,7 +290,7 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
                     put(row, C("parentage_level#1.value"), sp)
             put(row, C("model_number#1.value"), g(r, "SKU"))
             if USE_COLOR and C("color#1.value") is not None:
-                col_raw = g(r, "亚马逊德国站颜色")
+                col_raw = g_first(r, color_cands, g)
                 if col_raw:
                     put(row, C("color#1.value"), col_raw)
                     fam = color_family_of(col_raw, FAM_MAP)
@@ -283,7 +342,7 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
             par = g(r, "父SKU")
             if not par:
                 continue
-            if "," in g(r, "尺寸") or "," in g(r, "亚马逊德国站颜色"):
+            if "," in g(r, "尺寸") or "," in g_first(r, color_cands, g):
                 stats["skipped"] += 1
                 continue
             children[par].append(r)
@@ -324,11 +383,11 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
     out_dir.mkdir(parents=True, exist_ok=True)
     out_name = prof["out_name"].format(parents=stats["parents"] + stats["singles"])
     outp = out_dir / out_name
-    info = fill_sheet(str(tpl_path), str(outp), "Vorlage", 7, grid)
-    chk = assert_filled(outp)
+    info = fill_sheet(str(tpl_path), str(outp), tpl.sheet_name, 7, grid)
+    chk = assert_filled(outp, site=site_code)
     wc = collections.Counter(re.sub(r"^R\d+ C\d+ ", "", w).split(" = ")[0] for w in warns)
     total_rows = stats["parents"] + stats["children"] + stats["singles"]
-    print(f"[{product_type}] 父体 {stats['parents']} + 子体 {stats['children']} + 单品 {stats['singles']} = "
+    print(f"[{product_type}] site={site_code} 父体 {stats['parents']} + 子体 {stats['children']} + 单品 {stats['singles']} = "
           f"{total_rows} 行；跳过汇总行 {stats['skipped']}；告警 {len(warns)}")
     print(f"  写后断言通过: {chk['rows']} 行（父 {chk['parents']} / 子 {chk['children']}）")
     if warns:
@@ -345,6 +404,7 @@ def main():
     ap.add_argument("--out-dir", required=True, help="成品模板输出目录")
     ap.add_argument("--rowpos", default="", help="可选：主图位 JSON（不传则按 start_pos 取原表 代理链接）")
     ap.add_argument("--type", default="", help="只跑某几个类型，逗号分隔；默认配置里的全部")
+    ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
     ap.add_argument("--stats-out", default="", help="汇总 JSON 输出路径（可选）")
     a = ap.parse_args()
 

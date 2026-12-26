@@ -1,0 +1,59 @@
+{
+  "code": "IT",
+  "name_zh": "意大利站",
+  "domain": "amazon.it",
+  "marketplace_id": "APJ6JRA9NG5V4",
+  "locale": "it_IT",
+  "language": "it",
+  "currency": "EUR",
+  "currency_symbol": "€",
+  "currency_symbols": ["EUR", "€"],
+  "gpsr_required": true,
+  "price_regex": "(?:IT:20%利润价格|亚马逊-IT|亚马逊意大利站?建议价?)[：:][ \\t]*(?:EUR|€)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:EUR|€)?(?![ \\t]*(?:USD|GBP|JPY|CAD|AUD|\\$|£|¥|￥|円|C\\$|A\\$))",
+  "color_column_cands": ["亚马逊意大利站颜色", "意大利站颜色", "颜色", "Colore", "Color", "color", "Farbe"],
+  "copy_columns": {
+    "title": ["意大利语标题", "意语标题", "意大利站标题", "标题", "Titolo", "Title", "德语标题"],
+    "highlight": ["意大利语亮点", "意语亮点", "意大利站亮点", "亮点", "Item Highlights", "Highlight", "德语亮点"],
+    "bullets_full": ["五点描述(完整)", "五点描述完整", "五点描述", "Bullet Points"],
+    "bullets_1": ["五点1", "Bullet 1", "bullet_point1"],
+    "bullets_2": ["五点2", "Bullet 2", "bullet_point2"],
+    "bullets_3": ["五点3", "Bullet 3", "bullet_point3"],
+    "bullets_4": ["五点4", "Bullet 4", "bullet_point4"],
+    "bullets_5": ["五点5", "Bullet 5", "bullet_point5"]
+  },
+  "title_range": [68, 75],
+  "title_max_official": 75,
+  "highlight_enabled": true,
+  "highlight_range": [110, 125],
+  "bullet_range": [200, 254],
+  "bullet5_header": "Contenuto:",
+  "search_term_max_bytes": 249,
+  "crowd_words": ["Donna", "Uomo", "Bambina", "Bambino", "Bambini", "Ragazza", "Ragazzo", "Neonato", "Unisex"],
+  "stopwords": [
+    "il", "lo", "la", "i", "gli", "le", "di", "del", "dello", "della", "dei", "degli", "delle",
+    "un", "uno", "una", "e", "o", "in", "a", "da", "con", "su", "per", "tra", "fra", "senza",
+    "the", "and", "for", "with"
+  ],
+  "template_sheets": {
+    "template": ["Modello", "Template", "Vorlage"],
+    "valid_values": ["Valori validi", "Valid Values", "Gültige Werte"],
+    "browse_data": ["Dati di ricerca", "Dati di navigazione", "Browse Data", "Daten durchsuchen"]
+  },
+  "parentage": {
+    "parent": ["Genitore", "genitore", "Parent", "Eltern"],
+    "child": ["Figlio", "figlio", "Child", "Kind"]
+  },
+  "units": {
+    "weight": ["Grammi", "Grammo", "Grams", "g"],
+    "dim": ["Centimetri", "Centimetro", "Centimeters", "cm"]
+  },
+  "default_action": "Crea o sostituisci (aggiornamento completo)",
+  "default_condition": "Nuovo",
+  "default_fulfillment": "DEFAULT",
+  "default_dg_hz": "Non applicabile",
+  "variation_theme_tokens": {
+    "size": ["TAGLIA", "SIZE", "GRÖSSE", "GROESSE", "TAILLE", "TALLA", "サイズ"],
+    "color": ["COLORE", "COLOR", "COLOUR", "FARBE", "COULEUR", "カラー"]
+  },
+  "size_system_default": "IT"
+}

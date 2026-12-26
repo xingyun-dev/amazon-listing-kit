@@ -1,0 +1,58 @@
+{
+  "code": "FR",
+  "name_zh": "法国站",
+  "domain": "amazon.fr",
+  "marketplace_id": "A13V1IB3VIYZZH",
+  "locale": "fr_FR",
+  "language": "fr",
+  "currency": "EUR",
+  "currency_symbol": "€",
+  "currency_symbols": ["EUR", "€"],
+  "gpsr_required": true,
+  "price_regex": "(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \\t]*(?:EUR|€)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:EUR|€)?(?![ \\t]*(?:USD|GBP|JPY|CAD|AUD|\\$|£|¥|￥|円|C\\$|A\\$))",
+  "color_column_cands": ["亚马逊法国站颜色", "法国站颜色", "颜色", "Couleur", "Color", "color", "Farbe"],
+  "copy_columns": {
+    "title": ["法语标题", "法国站标题", "标题", "Titre", "Title", "德语标题"],
+    "highlight": ["法语亮点", "法国站亮点", "亮点", "Points forts", "Item Highlights", "德语亮点"],
+    "bullets_full": ["五点描述(完整)", "五点描述完整", "五点描述", "Bullet Points"],
+    "bullets_1": ["五点1", "Bullet 1", "bullet_point1"],
+    "bullets_2": ["五点2", "Bullet 2", "bullet_point2"],
+    "bullets_3": ["五点3", "Bullet 3", "bullet_point3"],
+    "bullets_4": ["五点4", "Bullet 4", "bullet_point4"],
+    "bullets_5": ["五点5", "Bullet 5", "bullet_point5"]
+  },
+  "title_range": [68, 75],
+  "title_max_official": 75,
+  "highlight_enabled": true,
+  "highlight_range": [110, 125],
+  "bullet_range": [200, 254],
+  "bullet5_header": "Contenu:",
+  "search_term_max_bytes": 249,
+  "crowd_words": ["Femme", "Femmes", "Homme", "Hommes", "Fille", "Filles", "Garçon", "Garçons", "Enfant", "Enfants", "Bébé", "Mixte", "Unisexe"],
+  "stopwords": [
+    "le", "la", "les", "de", "du", "des", "un", "une", "et", "ou", "en", "à", "au", "aux",
+    "pour", "avec", "sans", "par", "sur", "dans", "sous", "chez", "the", "and", "for", "with"
+  ],
+  "template_sheets": {
+    "template": ["Modèle", "Modele", "Template", "Vorlage"],
+    "valid_values": ["Valeurs valides", "Valid Values", "Gültige Werte"],
+    "browse_data": ["Données de navigation", "Donnees de navigation", "Browse Data", "Daten durchsuchen"]
+  },
+  "parentage": {
+    "parent": ["Parent", "parent", "Eltern"],
+    "child": ["Enfant", "enfant", "Child", "Kind"]
+  },
+  "units": {
+    "weight": ["Grammes", "Gramme", "Grams", "g"],
+    "dim": ["Centimètres", "Centimetres", "Centimeters", "cm"]
+  },
+  "default_action": "Créer ou remplacer (mise à jour complète)",
+  "default_condition": "Neuf",
+  "default_fulfillment": "DEFAULT",
+  "default_dg_hz": "Non applicable",
+  "variation_theme_tokens": {
+    "size": ["TAILLE", "SIZE", "GRÖSSE", "GROESSE", "TAGLIA", "TALLA", "サイズ"],
+    "color": ["COULEUR", "COLOR", "COLOUR", "FARBE", "COLORE", "カラー"]
+  },
+  "size_system_default": "FR/ES"
+}

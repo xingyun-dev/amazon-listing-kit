@@ -25,6 +25,7 @@ import os
 import re
 import sys
 from collections import Counter, defaultdict
+from pathlib import Path
 from urllib.parse import urlparse
 
 try:
@@ -33,6 +34,100 @@ try:
     from openpyxl.utils import get_column_letter
 except ImportError:
     sys.exit("需要 openpyxl")
+
+# 安全加载多站点配置层（兼容 flash/scripts/vendor 与独立 skill 副本两种位置）
+_SITE_PROFILE_MOD = None
+_HERE_DIR = Path(__file__).resolve().parent
+for _cand_lib in (
+    _HERE_DIR.parent / "lib",
+    _HERE_DIR.parents[1] / "amazon-de-pipeline-flash" / "scripts" / "lib",
+):
+    if (_cand_lib / "site_profile.py").is_file():
+        _cand_parent = str(_cand_lib.parent)
+        if _cand_parent not in sys.path:
+            sys.path.insert(0, _cand_parent)
+        try:
+            from lib import site_profile as _SITE_PROFILE_MOD  # noqa: E402
+            break
+        except Exception:
+            _SITE_PROFILE_MOD = None
+
+_FALLBACK_TPL_SHEETS = (
+    "Vorlage", "Template", "Modèle", "Modele", "Modello", "Plantilla", "テンプレート",
+)
+_FALLBACK_VALID_SHEETS = (
+    "Gültige Werte", "Gueltige Werte", "Valid Values",
+    "Valeurs valides", "Valori validi", "Valores válidos", "Valores validos", "有効な値",
+)
+_FALLBACK_EU_GPSR = {"DE", "FR", "IT", "ES"}
+_FALLBACK_CURRENCY_TOKS = (
+    "US$", "CA$", "AU$", "C$", "A$", "EUR", "USD", "GBP", "JPY", "CAD", "AUD", "€", "$", "£", "¥", "￥", "円",
+)
+
+PARENT_VALUES = {"Eltern", "Parent", "parent", "Genitore", "genitore", "Principal", "principal", "親"}
+CHILD_VALUES = {"Kind", "Child", "child", "Enfant", "enfant", "Figlio", "figlio", "Secundario", "secundario", "子"}
+THEME_SIZE_TOKENS = ("GRÖSSE", "GROESSE", "GRÖßE", "SIZE", "TAILLE", "TAGLIA", "TALLA", "サイズ")
+THEME_COLOR_TOKENS = ("FARBE", "COLOR", "COLOUR", "COULEUR", "COLORE", "カラー", "色")
+MAKER_EMAIL_LABEL_HINTS = (
+    "e-mail-adresse oder elektronische adresse des herstellers",
+    "manufacturer email", "electronic address of the manufacturer",
+    "adresse électronique du fabricant", "indirizzo e-mail o elettronico del produttore",
+    "correo electrónico del fabricante",
+)
+CHECK_ENUM_LABELS = (
+    "Abstammungsgrad", "Größenklassifizierung", "Bekleidungsgröße",
+    "Größentyp", "Größensystem des Artikels", "Farbzuordnung",
+    "Variationsthemabezeichnung", "Artikelzustand", "Art der Produkt-ID",
+    "Parentage Level", "Parentage", "Apparel Size Class", "Apparel Size",
+    "Apparel Size Body Type", "Apparel Size System", "Color Map", "Colour Map",
+    "Variation Theme", "Variation Theme Name", "Condition Type", "Item Condition", "Product ID Type",
+    "Niveau de parenté", "Type de condition", "Livello di parentela", "Tipo di condizione",
+    "Nivel de jerarquía", "Estado del artículo",
+)
+
+
+def _get_site_code(explicit=None):
+    if _SITE_PROFILE_MOD is not None:
+        return _SITE_PROFILE_MOD.get_site_code(explicit=explicit or None)
+    raw = (explicit or "DE").strip().upper()
+    return "UK" if raw == "GB" else raw
+
+
+def _get_site_profile(site_code):
+    if _SITE_PROFILE_MOD is not None:
+        return _SITE_PROFILE_MOD.load_site_profile(site=site_code)
+    return {
+        "code": site_code,
+        "gpsr_required": site_code in _FALLBACK_EU_GPSR,
+        "currency_symbols": list(_FALLBACK_CURRENCY_TOKS),
+        "parentage": {"parent": list(PARENT_VALUES), "child": list(CHILD_VALUES)},
+        "variation_theme_tokens": {"size": list(THEME_SIZE_TOKENS), "color": list(THEME_COLOR_TOKENS)},
+    }
+
+
+def _is_gpsr_req(site_code):
+    if _SITE_PROFILE_MOD is not None:
+        return bool(_SITE_PROFILE_MOD.is_gpsr_required(site=site_code))
+    return site_code in _FALLBACK_EU_GPSR
+
+
+def _resolve_sheet(sheetnames, kind, site_code):
+    if _SITE_PROFILE_MOD is not None:
+        return _SITE_PROFILE_MOD.resolve_sheet_name(sheetnames, kind, site=site_code)
+    cands = _FALLBACK_TPL_SHEETS if kind == "template" else _FALLBACK_VALID_SHEETS
+    for c in cands:
+        if c in sheetnames:
+            return c
+    low = {str(n).strip().lower(): n for n in sheetnames}
+    for c in cands:
+        hit = low.get(c.strip().lower())
+        if hit:
+            return hit
+    for n in sheetnames:
+        nl = str(n).strip().lower()
+        if any(c.lower() in nl for c in cands):
+            return n
+    return None
 
 HDR = PatternFill("solid", fgColor="1F4E79")
 HDRF = Font(bold=True, color="FFFFFF")
@@ -57,13 +152,23 @@ def strip_api(a):
     return re.sub(r"\[[^\]]*\]", "", str(a or "")).strip()
 
 
-def to_float(v):
-    """稳健解析数值（兼容 23.98 / '23,98' / '23.98 EUR' / '€ 23,98'）。"""
+def to_float(v, site_code=None):
+    """稳健解析多币种数值（兼容 23.98 / '23,98' / '23.98 EUR' / '$19.99' / '£15.50' / '¥2980' 等）。"""
     if v is None or v == "":
         return None
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return float(v)
-    s = str(v).replace("\xa0", " ").replace("EUR", "").replace("€", "").strip()
+    s = str(v).replace("\xa0", " ").strip()
+    tokens = list(_FALLBACK_CURRENCY_TOKS)
+    if _SITE_PROFILE_MOD is not None and site_code:
+        try:
+            tokens.extend(_SITE_PROFILE_MOD.get_currency_strip_tokens(site=site_code))
+        except Exception:
+            pass
+    for tok in sorted(set(tokens), key=len, reverse=True):
+        if tok:
+            s = s.replace(tok, "")
+    s = s.strip()
     if not s:
         return None
     if "," in s and "." not in s:
@@ -106,37 +211,49 @@ def is_valid_electronic_address(v):
     return bool(EMAIL_RE.match(s)) or is_valid_http_url(s)
 
 
-def _theme_flags(theme):
+def _theme_flags(theme, site_prof=None):
     tu = (theme or "").upper()
+    vtok = (site_prof or {}).get("variation_theme_tokens") or {}
+    sz_tokens = set(THEME_SIZE_TOKENS) | {str(x).upper() for x in vtok.get("size", ())}
+    co_tokens = set(THEME_COLOR_TOKENS) | {str(x).upper() for x in vtok.get("color", ())}
     return (
-        ("GRÖSSE" in tu) or ("GROESSE" in tu) or ("SIZE" in tu),
-        ("FARBE" in tu) or ("COLOR" in tu),
+        any(tok in tu for tok in sz_tokens),
+        any(tok in tu for tok in co_tokens),
     )
 
 
 class Tpl:
-    def __init__(self, path, sheet="Vorlage"):
+    def __init__(self, path, sheet=None, site_code="DE"):
         wb = load_workbook(path, read_only=True, data_only=True)
-        ws = wb[sheet]
+        tpl_sheet = sheet if (sheet and sheet in wb.sheetnames) else _resolve_sheet(wb.sheetnames, "template", site_code)
+        if not tpl_sheet:
+            wb.close()
+            sys.exit(f"模板里找不到主工作表（site={site_code}，实际表名={wb.sheetnames}）")
+        self.sheet_name = tpl_sheet
+        ws = wb[tpl_sheet]
         self.rows = list(ws.iter_rows(min_row=1, max_row=ws.max_row,
                                       max_col=ws.max_column, values_only=True))
         self._gv_rows = []
-        if "Gültige Werte" in wb.sheetnames:
-            g = wb["Gültige Werte"]
-            self._gv_rows = list(g.iter_rows(min_row=1, max_row=g.max_row,
-                                             max_col=g.max_column, values_only=True))
-        elif "Gueltige Werte" in wb.sheetnames:
-            g = wb["Gueltige Werte"]
+        gname = _resolve_sheet(wb.sheetnames, "valid_values", site_code)
+        if gname:
+            g = wb[gname]
             self._gv_rows = list(g.iter_rows(min_row=1, max_row=g.max_row,
                                              max_col=g.max_column, values_only=True))
         wb.close()
 
         self.label_row = next((i for i, r in enumerate(self.rows[:15])
-                               if r and norm(r[0]) == "SKU"), None)
+                               if r and norm(r[0]) in ("SKU", "Seller SKU", "Contribution SKU", "sku")), None)
         if self.label_row is None:
-            sys.exit("模板里找不到表头行（A 列 = SKU）")
-        self.api_row = self.label_row + 1
-        self.first = self.label_row + 3          # 第 6 行是示例行
+            self.label_row = next((i for i, r in enumerate(self.rows[:15])
+                                   if r and any("contribution_sku" in str(x or "") for x in r)), None)
+            if self.label_row is not None:
+                self.api_row = self.label_row
+                self.label_row = max(0, self.api_row - 1)
+            else:
+                sys.exit("模板里找不到表头行（A 列 = SKU 或含 contribution_sku）")
+        else:
+            self.api_row = self.label_row + 1
+        self.first = self.api_row + 2          # 第 6 行是示例行
         self.n = self.label_row                   # 0-based 用
         self.label = [norm(x) for x in self.rows[self.label_row]]
         self.api = [strip_api(x) for x in self.rows[self.api_row]]
@@ -207,11 +324,18 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tpl", required=True)
     ap.add_argument("--report", default=None)
+    ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
     ap.add_argument("--fail-on-blocker", action="store_true")
     a = ap.parse_args()
     args = a          # 后面有 for ... in enumerate(...) 会遮蔽 a
 
-    t = Tpl(a.tpl)
+    site_code = _get_site_code(explicit=a.site or None)
+    site_prof = _get_site_profile(site_code)
+    gpsr_req = _is_gpsr_req(site_code)
+    parent_vals = set(PARENT_VALUES) | set(site_prof.get("parentage", {}).get("parent", ()))
+    child_vals = set(CHILD_VALUES) | set(site_prof.get("parentage", {}).get("child", ()))
+
+    t = Tpl(a.tpl, site_code=site_code)
     report = args.report or os.path.splitext(a.tpl)[0] + "_预检报告.xlsx"
 
     ISSUES = []          # (级别, 代码, 规则, 行, SKU, 现值, 建议)
@@ -260,7 +384,10 @@ def main():
         {"startswith": "gpsr_manufacturer_reference"},
     )
     if c_maker is None:
-        c_maker = t.col_by_label("e-mail-adresse oder elektronische adresse des herstellers")
+        for hint in MAKER_EMAIL_LABEL_HINTS:
+            c_maker = t.col_by_label(hint)
+            if c_maker is not None:
+                break
 
     # 跳过尾部全空行；保留有任意业务数据的行（避免漏报 SKU_EMPTY）
     data_rows = [
@@ -271,9 +398,9 @@ def main():
 
     sku = {r: v for r, v in t.vals(c_sku).items() if r in data_set}
     lvl = {r: v for r, v in t.vals(c_lvl).items() if r in data_set}
-    parents = [r for r in data_rows if lvl.get(r) == "Eltern"]
+    parents = [r for r in data_rows if lvl.get(r) in parent_vals]
     parent_set = set(parents)
-    kids = [r for r in data_rows if lvl.get(r) == "Kind"]
+    kids = [r for r in data_rows if lvl.get(r) in child_vals]
     pset = {sku[r] for r in parents if sku.get(r)}
 
     # ---------- 规则 ----------
@@ -322,9 +449,9 @@ def main():
     # R05 parentage_level 非法
     for r in data_rows:
         v = lvl.get(r, "")
-        if v not in ("Eltern", "Kind", ""):
-            add("BLOCKER", "LEVEL_BAD", "parentage_level 只能是 Eltern / Kind",
-                r + 1, sku.get(r, ""), v, "改回 Eltern 或 Kind")
+        if v and v not in parent_vals and v not in child_vals:
+            add("BLOCKER", "LEVEL_BAD", "parentage_level 非法（须为当前站点父/子字面值，如 Eltern/Kind 或 Parent/Child）",
+                r + 1, sku.get(r, ""), v, "改回对应站点的父/子值")
 
     # R06 父子断裂
     cpar = t.vals(c_par) if c_par is not None else {}
@@ -365,7 +492,7 @@ def main():
                         r + 1, sku.get(r, ""), f"子={ctheme} / 父={ptheme}", "统一父子 variation_theme")
         eff_theme = ptheme or (vth.get(krows[0], "") if c_theme is not None else "")
         if eff_theme:
-            need_size, need_color = _theme_flags(eff_theme)
+            need_size, need_color = _theme_flags(eff_theme, site_prof=site_prof)
         else:
             need_size, need_color = (c_size is not None), (c_color is not None)
 
@@ -423,12 +550,7 @@ def main():
                     add("BLOCKER", "VAR_DUP", f"同父下变体键重复（{len(rows)} 行）",
                         r + 1, sku.get(r, ""), dim_val, "变体键必须唯一")
 
-    # R09 枚举外值（用模板自带的 Gültige Werte 校验，只查已填值）
-    CHECK_ENUM_LABELS = (
-        "Abstammungsgrad", "Größenklassifizierung", "Bekleidungsgröße",
-        "Größentyp", "Größensystem des Artikels", "Farbzuordnung",
-        "Variationsthemabezeichnung", "Artikelzustand", "Art der Produkt-ID",
-    )
+    # R09 枚举外值（用模板自带的合法值表校验，只查已填值）
     for i, lab in enumerate(t.label):
         ev = t.enum.get(lab)
         if not ev or i in (c_sku, c_name) or lab not in CHECK_ENUM_LABELS:
@@ -444,7 +566,7 @@ def main():
     v_pidtype = t.vals(c_pidtype) if c_pidtype is not None else {}
     MUST = [("商品标题", c_name), ("品牌", c_brand), ("产品ID类型", c_pidtype),
             ("商品状态", c_cond), ("配送渠道", c_channel),
-            ("库存数量", c_qty), ("价格(DE)", c_price), ("主图URL", c_img)]
+            ("库存数量", c_qty), (f"价格({site_code})", c_price), ("主图URL", c_img)]
     for name, c in MUST:
         if c is None:
             add("WARN", "COL_MISS", f"模板里找不到「{name}」列，预检跳过", None, "", "", "确认模板结构")
@@ -459,15 +581,17 @@ def main():
                 add("BLOCKER", "IMG_URL", "主图 URL 非法（需合法 http(s) 链接、有效域名且无空白）",
                     r + 1, sku.get(r, ""), v[:80], "改为可访问的合法图片链接")
 
-    # R10b 产品ID：豁免（GTIN-Freistellung / GTIN exemption）时才允许为空
+    # R10b 产品ID：豁免（GTIN-Freistellung / GTIN Exemption / 免除）时才允许为空
+    EXEMPT_TOKS = ("freistellung", "exempt", "免除", "exento", "esente", "exempté")
     if c_pid is not None:
         v_pid = t.vals(c_pid)
         for r in data_rows:
             v = v_pid.get(r, "")
             pt = v_pidtype.get(r, "")
-            if not v and "Freistellung" not in pt and "exempt" not in pt.lower():
+            pt_low = pt.lower()
+            if not v and not any(tok in pt_low for tok in EXEMPT_TOKS):
                 add("BLOCKER", "PID_EMPTY", f"产品ID为空但ID类型是「{pt}」，未申请豁免就会报错",
-                    r + 1, sku.get(r, ""), pt, "补 EAN，或把 ID 类型改成 GTIN-Freistellung")
+                    r + 1, sku.get(r, ""), pt, "补 EAN/UPC，或把 ID 类型改成豁免类型")
 
     # R11 节点：0 个 / 超过 3 个（本批口径最多 3）
     for r in data_rows:
@@ -499,36 +623,43 @@ def main():
             if len(bv) > 500:
                 add("WARN", "BULLET_LEN", "单条五点超 500 字符上限", r + 1, sku.get(r, ""), f"{len(bv)}", "拆短")
 
-    # R14 GPSR 双邮箱覆盖率与格式校验
+    # R14 GPSR 双邮箱覆盖率与格式校验（仅 EU 站点 DE/FR/IT/ES 强要求）
     n_total = len(data_rows)
     gpsr_stats = {}
     for gname, gc in (("GPSR责任人邮箱", c_dsa), ("GPSR第二邮箱(制造商)", c_maker)):
         if gc is None:
-            add("WARN", "GPSR_COL_MISS", f"模板里找不到「{gname}」列，跳过覆盖率校验", None, "", "", "确认是否为欧盟/DE 合规模板")
-            gpsr_stats[gname] = "缺列"
+            if gpsr_req:
+                add("WARN", "GPSR_COL_MISS", f"模板里找不到「{gname}」列，跳过覆盖率校验", None, "", "", "确认是否为欧盟/DE 合规模板")
+                gpsr_stats[gname] = "缺列"
+            else:
+                gpsr_stats[gname] = "N/A(非EU)"
             continue
         gv = t.vals(gc)
         ok_cnt = 0
         for r in data_rows:
             em = gv.get(r, "")
             if not em:
-                add("BLOCKER", "GPSR_EMPTY", f"必填缺失：{gname}（{t.label[gc]}）",
-                    r + 1, sku.get(r, ""), "", "补填合法邮箱或电子联系地址")
+                if gpsr_req:
+                    add("BLOCKER", "GPSR_EMPTY", f"必填缺失：{gname}（{t.label[gc]}）",
+                        r + 1, sku.get(r, ""), "", "补填合法邮箱或电子联系地址")
             elif not is_valid_electronic_address(em):
                 add("BLOCKER", "GPSR_BAD_FORMAT", f"{gname} 格式非法",
                     r + 1, sku.get(r, ""), em[:80], "填写合法邮箱或 http(s) 电子联系地址")
             else:
                 ok_cnt += 1
-        pct = (100.0 * ok_cnt / n_total) if n_total else 100.0
-        gpsr_stats[gname] = f"{ok_cnt}/{n_total} ({pct:.1f}%)"
+        if gpsr_req or ok_cnt > 0:
+            pct = (100.0 * ok_cnt / n_total) if n_total else 100.0
+            gpsr_stats[gname] = f"{ok_cnt}/{n_total} ({pct:.1f}%)"
+        else:
+            gpsr_stats[gname] = "N/A(非EU)"
 
     # R15 划线价倒挂：list_price < our_price
     if c_list_price is not None and c_price is not None:
         v_lp = t.vals(c_list_price)
         v_op = t.vals(c_price)
         for r in data_rows:
-            lp = to_float(v_lp.get(r, ""))
-            op = to_float(v_op.get(r, ""))
+            lp = to_float(v_lp.get(r, ""), site_code=site_code)
+            op = to_float(v_op.get(r, ""), site_code=site_code)
             if lp is not None and op is not None and lp < op - 1e-6:
                 add("BLOCKER", "LIST_PRICE_LT_OUR", "划线价倒挂：list_price 小于售价 our_price",
                     r + 1, sku.get(r, ""), f"list={lp:.2f} < our={op:.2f}",
@@ -598,7 +729,7 @@ def main():
 
     wb.save(report)
 
-    print(f"模板: {os.path.basename(args.tpl)}  行 {len(data_rows)}（父 {len(parents)} / 子 {len(kids)}）")
+    print(f"模板: {os.path.basename(args.tpl)}  站点 {site_code}  工作表 {t.sheet_name}  行 {len(data_rows)}（父 {len(parents)} / 子 {len(kids)}）")
     print(f"GPSR: {gpsr_summary}")
     print(f"BLOCKER {cnt.get('BLOCKER', 0)} / WARN {cnt.get('WARN', 0)} / INFO {cnt.get('INFO', 0)}")
     for (lv, code, rule), n in byrule.most_common(12):

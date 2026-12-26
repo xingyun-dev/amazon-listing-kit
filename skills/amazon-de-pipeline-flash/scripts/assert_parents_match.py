@@ -28,14 +28,19 @@ except ImportError:
     sys.exit("需要 openpyxl")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from lib.assert_filled import api_col_map, require_col, norm_text  # noqa: E402
+from lib.assert_filled import (  # noqa: E402
+    api_col_map, require_col, norm_text, PARENT_VALUES, CHILD_VALUES,
+)
+from lib.site_profile import (  # noqa: E402
+    get_site_code, load_site_profile, resolve_sheet_name, get_color_cands,
+)
 
 SKU_KEYS = ("SKU", "sku")
 PAR_KEYS = ("父SKU", "父 SKU", "父sku")
 CSKU_KEYS = ("自定义SKU", "自定义 SKU", "自定义sku")
 CPAR_KEYS = ("自定义父SKU", "自定义父 SKU", "自定义父sku")
-COLOR_KEYS = ("亚马逊德国站颜色", "颜色")
-SIZE_KEYS = ("尺寸",)
+COLOR_KEYS = ("亚马逊德国站颜色", "颜色", "Color", "Colour", "Farbe", "Couleur", "Colore", "カラー")
+SIZE_KEYS = ("尺寸", "Size")
 
 
 def _pick(hdr, names):
@@ -49,11 +54,12 @@ def _pick(hdr, names):
     return None
 
 
-def read_source(paths):
+def read_source(paths, site=None):
     """从产品表（可多张）读出期望结构：parents={parent_csku: set(child_csku)}，以及每行来源。"""
     exp = defaultdict(set)
     meta = {}
     problems = []
+    color_cands = tuple(dict.fromkeys(list(get_color_cands(site=site)) + list(COLOR_KEYS)))
     for p in paths:
         p = Path(p)
         wb = load_workbook(p, read_only=True, data_only=True)
@@ -67,7 +73,7 @@ def read_source(paths):
             problems.append("%s 缺列: %s" % (p.name, ",".join(miss)))
             wb.close()
             continue
-        i_col, i_siz = _pick(hdr, COLOR_KEYS), _pick(hdr, SIZE_KEYS)
+        i_col, i_siz = _pick(hdr, color_cands), _pick(hdr, SIZE_KEYS)
         rows = []
         for r in it:
             if r is None or len(r) <= max(i_cs, i_cp):
@@ -104,16 +110,30 @@ def read_source(paths):
     return exp, meta, problems
 
 
-def read_template(path):
-    """读模板 Vorlage：父体集合 + 父→子集合。"""
+def read_template(path, site=None):
+    """读模板主表（自动识别 9 站本地化表名）：父体集合 + 父→子集合。"""
+    site_code = get_site_code(explicit=site)
+    site_prof = load_site_profile(site=site_code)
+    parent_vals = set(PARENT_VALUES) | set(site_prof.get("parentage", {}).get("parent", ()))
+    child_vals = set(CHILD_VALUES) | set(site_prof.get("parentage", {}).get("child", ()))
     wb = load_workbook(Path(path), read_only=True, data_only=True)
-    if "Vorlage" not in wb.sheetnames:
+    tpl_sheet = resolve_sheet_name(wb.sheetnames, "template", site=site_code)
+    if not tpl_sheet:
         wb.close()
-        sys.exit("模板里没有 Vorlage 表: %s" % path)
-    ws = wb["Vorlage"]
+        sys.exit(f"模板里找不到主工作表（site={site_code}，实际表名={wb.sheetnames}）: {path}")
+    ws = wb[tpl_sheet]
     rows = list(ws.iter_rows(values_only=True))
     wb.close()
-    api = api_col_map(rows, 4)
+    api_row = 4
+    api = api_col_map(rows, api_row) if len(rows) > api_row else {}
+    if not any(a.startswith("contribution_sku") for a in api):
+        for ri in range(min(10, len(rows))):
+            cand = api_col_map(rows, ri)
+            if any(a.startswith("contribution_sku") for a in cand):
+                api_row = ri
+                api = cand
+                break
+    first_row = max(6, api_row + 2)
     c_sku = require_col(api, "contribution_sku#1.value", "SKU")
     c_lvl = require_col(api, "parentage_level#1.value", "父子层级")
     c_par = require_col(api, "child_parent_sku_relationship#1.parent_sku", "父SKU")
@@ -121,7 +141,7 @@ def read_template(path):
     parents = set()
     singles = set()
     n_rows = 0
-    for r in range(6, len(rows)):
+    for r in range(first_row, len(rows)):
         row = rows[r]
         sku = norm_text(row[c_sku - 1]) if c_sku - 1 < len(row) else ""
         lvl = norm_text(row[c_lvl - 1]) if c_lvl - 1 < len(row) else ""
@@ -129,19 +149,19 @@ def read_template(path):
         if not sku and not lvl:
             continue
         n_rows += 1
-        if lvl == "Eltern":
+        if lvl in parent_vals:
             parents.add(sku)
             got.setdefault(sku, set())
-        elif lvl == "Kind":
+        elif lvl in child_vals:
             got[par].add(sku)
         elif not lvl and not par:
             singles.add(sku)
     return got, parents, singles, n_rows
 
 
-def compare(tpl, src_paths):
-    tpl_got, tpl_parents, tpl_singles, n_rows = read_template(tpl)
-    exp, meta, problems = read_source(src_paths)
+def compare(tpl, src_paths, site=None):
+    tpl_got, tpl_parents, tpl_singles, n_rows = read_template(tpl, site=site)
+    exp, meta, problems = read_source(src_paths, site=site)
     exp_singles = {p for p, kids in exp.items() if not kids}
     exp_parents = {p for p, kids in exp.items() if kids}
     diffs = []
@@ -189,8 +209,9 @@ def main():
     ap.add_argument("--src", action="append", required=True, help="源产品表 .xlsx，可多次给（同模板覆盖多张表时全给）")
     ap.add_argument("--json", dest="json_out", default="", help="结果另存 JSON")
     ap.add_argument("--max-show", type=int, default=40)
+    ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
     a = ap.parse_args()
-    res = compare(a.tpl, a.src)
+    res = compare(a.tpl, a.src, site=a.site or None)
     print(("[OK]  " if res["ok"] else "[FAIL] ") + Path(a.tpl).name)
     print("  模板: %d 行 / %d 父体 / %d 子体   源表: %d 父体 / %d 子体（另有 %d 条逗号列举汇总空壳行，不算真实变体）"
           % (res["rows"], res["tpl_parents"], res["tpl_children"], res["exp_parents"], res["exp_children"],

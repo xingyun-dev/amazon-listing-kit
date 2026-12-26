@@ -1,8 +1,8 @@
 {
   "kit": "amazon-de-pipeline-flash-kit",
-  "flash_version": "flash-v2.23-实战提速并行与五项缺陷封板 2026-12-26",
-  "short_version": "v2.23",
-  "built_at": "2026-12-26 21:46:19",
+  "flash_version": "flash-v2.24-多站点通用架构升级 2026-12-26",
+  "short_version": "v2.24",
+  "built_at": "2026-12-26 23:18:00",
   "built_from": "open-source-universal-release",
   "skills": {
     "amazon-aplus-studio": 24,
@@ -10,7 +10,7 @@
     "amazon-de-competitor-keywords": 2,
     "amazon-de-listing-copy-v2": 11,
     "amazon-de-new-variant-fill": 4,
-    "amazon-de-pipeline-flash": 39,
+    "amazon-de-pipeline-flash": 51,
     "amazon-de-sku-binding-map": 2,
     "amazon-flatfile-error-fix": 5,
     "amazon-variation-color-numbering": 2,
@@ -23,17 +23,18 @@
     "erp-product-table-patch-log": 5
   },
   "skill_count": 16,
-  "file_count": 144,
+  "file_count": 156,
   "entrypoints": {
     "agents": "AGENTS.md（Codex/Antigravity/Cursor/Claude/豆包 等通用入口）",
     "flash_skill": "skills/amazon-de-pipeline-flash/SKILL.md",
     "config": "skills/amazon-de-pipeline-flash/config/口径.yaml",
-    "setup_config": "setup_config.py（首次使用中文交互式配置向导）",
+    "sites": "skills/amazon-de-pipeline-flash/config/sites/（9 站点配置：DE/US/UK/FR/IT/ES/JP/CA/AU）",
+    "setup_config": "setup_config.py（首次使用中文交互式配置向导，支持 --site）",
     "guide": "使用指南_小白版.md",
-    "examples": "examples/（100% 脱敏离线演练包与 AI 话术卡）",
+    "examples": "examples/（100% 脱敏离线演练包，含 DE 01 与 US 04 示例表）",
     "erp_template": "templates/初始产品表_标准模板.xlsx（初始产品表标准模板与填写说明）",
     "installer": "install.py（支持 antigravity/workbuddy/project/claude/codex/cursor/agents）",
     "gate": "skills/amazon-de-pipeline-flash/scripts/gate.py"
   },
-  "local_patch": "v2.23 开源跨平台通用版：100% 脱敏、升级 install.py 支持 7 大平台目标、新增 setup_config.py 中文配置向导、内置 examples/ 演练包及 MIT/CI/Issue 模板"
+  "local_patch": "v2.24 亚马逊多站点通用版：新增 DE/US/UK/FR/IT/ES/JP/CA/AU 9 站点配置与 lib/site_profile.py 加载层、全链脚本 --site 适配与条件 GPSR 校验、US 映射示例与 04 美国站演练表、零命令小白文档与成熟度诚实说明"
 }

@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
-"""快速补词：amazon.de 搜索联想 -> 合规过滤 -> 与反查词池合并 -> 重打包 250 词（按 UTF-8 字节 <= 249）。"""
+"""快速补词：亚马逊对应站点搜索联想 -> 合规过滤 -> 与反查词池合并 -> 重打包（按站点 search_term_max_bytes，JP=500，其余=249）。"""
 import argparse
 import csv
+import importlib.util
 import json
 import os
 import re
@@ -9,8 +10,39 @@ import sys
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import openpyxl
+
+_FALLBACK_SITE_SPECS = {
+    "DE": {"code": "DE", "domain": "amazon.de", "marketplace_id": "A1PA6795UKMFR9", "locale": "de_DE", "language": "de", "search_term_max_bytes": 249},
+    "US": {"code": "US", "domain": "amazon.com", "marketplace_id": "ATVPDKIKX0DER", "locale": "en_US", "language": "en", "search_term_max_bytes": 249},
+    "UK": {"code": "UK", "domain": "amazon.co.uk", "marketplace_id": "A1F83G8C2ARO7P", "locale": "en_GB", "language": "en", "search_term_max_bytes": 249},
+    "FR": {"code": "FR", "domain": "amazon.fr", "marketplace_id": "A13V1IB3VIYZZH", "locale": "fr_FR", "language": "fr", "search_term_max_bytes": 249},
+    "IT": {"code": "IT", "domain": "amazon.it", "marketplace_id": "APJ6JRA9NG5V4", "locale": "it_IT", "language": "it", "search_term_max_bytes": 249},
+    "ES": {"code": "ES", "domain": "amazon.es", "marketplace_id": "A1RKKUPIHCS9HS", "locale": "es_ES", "language": "es", "search_term_max_bytes": 249},
+    "JP": {"code": "JP", "domain": "amazon.co.jp", "marketplace_id": "A1VC38T7YXB528", "locale": "ja_JP", "language": "ja", "search_term_max_bytes": 500},
+    "CA": {"code": "CA", "domain": "amazon.ca", "marketplace_id": "A2EUQ1WTGCTBG2", "locale": "en_CA", "language": "en", "search_term_max_bytes": 249},
+    "AU": {"code": "AU", "domain": "amazon.com.au", "marketplace_id": "A39IBJ37TRP1C6", "locale": "en_AU", "language": "en", "search_term_max_bytes": 249},
+}
+
+
+def _load_site_profile(site=None):
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "site_profile.py", here.parent.parent / "lib" / "site_profile.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "site_profile.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_flash_site_profile", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.load_site_profile(site=site)
+    code = (str(site).strip().upper() if site else "DE")
+    code = "UK" if code == "GB" else code
+    if code not in _FALLBACK_SITE_SPECS:
+        raise ValueError(f"不支持的站点代码: {site!r}（可选: {', '.join(_FALLBACK_SITE_SPECS)}）")
+    return dict(_FALLBACK_SITE_SPECS[code])
 
 # 默认值（支持 CLI 参数 --base / --src / --out / --plan / --limit 覆盖）
 BASE = os.environ.get("DE_PIPELINE_BASE") or ""
@@ -57,10 +89,14 @@ PLAN = {
 }
 
 
-def suggest(prefix):
-    url = ("https://completion.amazon.de/api/2017/suggestions?session-id=1&customer-id=&request-id="
-           "&page-type=Gateway&lop=de_DE&site-variant=desktop&client-info=amazon-search-ui"
-           "&mid=A1PA6795UKMFR9&alias=aps&b2b=0&fresh=0&ks=71&prefix=" + urllib.parse.quote(prefix) +
+def suggest(prefix, site_prof=None):
+    prof = site_prof or _FALLBACK_SITE_SPECS["DE"]
+    domain = prof.get("domain", "amazon.de")
+    mid = prof.get("marketplace_id", "A1PA6795UKMFR9")
+    locale = prof.get("locale", "de_DE")
+    url = (f"https://completion.{domain}/api/2017/suggestions?session-id=1&customer-id=&request-id="
+           f"&page-type=Gateway&lop={locale}&site-variant=desktop&client-info=amazon-search-ui"
+           f"&mid={mid}&alias=aps&b2b=0&fresh=0&ks=71&prefix=" + urllib.parse.quote(prefix) +
            "&event=onKeyPress&limit=11&fb=1&suggestion-type=KEYWORD")
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": UA}), timeout=8) as r:
@@ -91,13 +127,18 @@ def pack(words, limit=LIMIT):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="amazon.de 联想补词并按 UTF-8 字节重打包 250 词")
+    ap = argparse.ArgumentParser(description="亚马逊多站点联想补词并按 UTF-8 字节重打包（JP=500，其余=249）")
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
     ap.add_argument("--base", default=BASE, help="批次根目录（可选，未传 --src/--out 时拼接子目录）")
     ap.add_argument("--src", default=SRC, help="原词池目录（含 <品类>_gjc.txt）")
     ap.add_argument("--out", default=OUT, help="输出目录")
     ap.add_argument("--plan", default="", help="外部 JSON 计划文件（不传则使用内置 PLAN 示例）")
-    ap.add_argument("--limit", type=int, default=LIMIT, help="单格 UTF-8 字节上限（默认 249）")
+    ap.add_argument("--limit", type=int, default=None, help="单格 UTF-8 字节上限（不传则按站点 search_term_max_bytes，JP=500 其余=249）")
     args = ap.parse_args()
+
+    site_prof = _load_site_profile(args.site)
+    lang = site_prof.get("language", "de")
+    eff_limit = args.limit if args.limit is not None else int(site_prof.get("search_term_max_bytes", LIMIT))
 
     src_dir = args.src or (os.path.join(args.base, "250词_合规版") if args.base else "")
     out_dir = args.out or (os.path.join(args.base, "250词_合规版_补词") if args.base else "")
@@ -124,7 +165,7 @@ def main():
                 return "品类不匹配"
             if any(b in low for b in cfg.get("ban", [])):
                 return "品类不匹配"
-            if any(b in low for b in EN_BAN):
+            if lang == "de" and any(b in low for b in EN_BAN):
                 return "非德语英文词"
             if cfg.get("must_any") and not any(m in low for m in cfg["must_any"]):
                 return "品类不匹配"
@@ -132,7 +173,7 @@ def main():
                 return "超长堆砌"
             if re.search(r"\b\d{2,3}\b", low) or re.search(r"(x|×)\s?\d{2,3}", low):
                 return "单一尺码/尺寸限定"
-            return check(w)
+            return check(w) if lang == "de" else None
 
         base = []
         for b in raw_base:
@@ -142,9 +183,12 @@ def main():
             else:
                 base.append(b)
         seen = {b.lower() for b in base}
-        total_seeds = cfg["seeds"] + [s + " " + m for s in cfg["seeds"][:8] for m in ("kinder", "mädchen", "jungen")]
+        total_seeds = (
+            cfg["seeds"] + [s + " " + m for s in cfg["seeds"][:8] for m in ("kinder", "mädchen", "jungen")]
+            if lang == "de" else list(cfg["seeds"])
+        )
         with ThreadPoolExecutor(max_workers=10) as ex:
-            res = list(ex.map(suggest, total_seeds))
+            res = list(ex.map(lambda s: suggest(s, site_prof=site_prof), total_seeds))
         cand = {re.sub(r"\s+", " ", x).strip() for rs in res for x in rs}
         kept = []
         for w in sorted(cand, key=lambda x: (-len(x.split()), x)):
@@ -158,7 +202,7 @@ def main():
             kept.append(w)
             seen.add(low)
         words = base + kept
-        rows = pack(words, limit=args.limit)
+        rows = pack(words, limit=eff_limit)
         sheets[label] = rows
         with open(os.path.join(out_dir, f"{label}_gjc.txt"), "w", encoding="utf-8") as fh:
             fh.write("\n".join(words) + "\n")
