@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
-![Doctor CI](https://github.com/xingyun-dev/amazon-de-pipeline-flash-kit/actions/workflows/doctor.yml/badge.svg)
+![Doctor CI](https://github.com/xingyun-dev/amazon-multi-marketplace-pipeline-kit/actions/workflows/doctor.yml/badge.svg)
 
 这是一个面向**亚马逊多站点卖家**的 **AI 自动化上架流程包**（`v2.24` 通用版，原名 `amazon-de-pipeline-flash-kit`）。
 你**完全不需要懂代码，也不用敲任何命令行**——只要把文件夹交给你的 AI 工具，复制下面几句话发给它，它就会把你的原始 ERP 商品表一路整理成**可直接上传亚马逊后台的 `.xlsm` 表格**，并替你跑完 6 项上线前防报错检查。
@@ -42,7 +42,7 @@
 ## 小白三步上手（不用敲一行命令）
 
 ### 第 1 步：下载并解压
-点本页面右侧的 **[Releases](https://github.com/xingyun-dev/amazon-de-pipeline-flash-kit/releases/tag/v2.24)**，下载最新的 **`amazon-de-pipeline-flash-kit_v2.24-universal.zip`**，解压到一个你找得到的固定文件夹（例如桌面或 D 盘）。
+点本页面右侧的 **[Releases](https://github.com/xingyun-dev/amazon-multi-marketplace-pipeline-kit/releases/tag/v2.24)**，下载最新的 **`amazon-de-pipeline-flash-kit_v2.24-universal.zip`**，解压到一个你找得到的固定文件夹（例如桌面或 D 盘）。
 
 ### 第 2 步：把文件夹交给你的 AI 工具
 用你平时顺手的任意一款 AI 工具即可，只需要让它**能读到这个文件夹**：
