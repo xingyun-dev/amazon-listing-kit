@@ -6,175 +6,91 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 ![Doctor CI](https://github.com/xingyun-dev/amazon-de-pipeline-flash-kit/actions/workflows/doctor.yml/badge.svg)
 
-亚马逊德国站（Amazon DE）「精铺整链」跨平台 AI Agent 流程包（flash 版，口径 **`v2.23`**）。
-把一批 ERP 原始商品表，从入料体检、合并大链接、德语文案、250 词满载回填一路做到**可直接上传 Amazon 后台的 `.xlsm` 模板**，附带 SKU 绑定表、本地预检报告、红框终检日志、合规体检报告与 6 项交付门禁。
+这是一个专为**亚马逊德国站（Amazon DE）卖家**准备的 **AI 自动化上架流程包**（`v2.23`）。
+你**完全不需要懂代码，也不用敲任何命令行**——只要把文件夹交给你的 AI 工具，复制下面几句话发给它，它就会把你的原始 ERP 商品表一路整理成**可直接上传亚马逊后台的 `.xlsm` 表格**，并替你跑完 6 项上线前防报错检查。
 
-> 零基础新手直接看 → [`使用指南_小白版.md`](使用指南_小白版.md) · 10 分钟离线演练 → [`examples/README.md`](examples/README.md) · Agent 入口 → [`AGENTS.md`](AGENTS.md)
-
-```text
-原始 ERP 产品表 ──▶ 体检 / 合并大链接 / 颜色编号 / 加列
-                       │
-                       ▼
-          看图分类 → 德语文案求解 → 250词满载打包 → 合规体检
-                       │
-                       ▼ (列出类目节点清单 → 你从后台下载空白 .xlsm 模板)
-          自动填官方模板 ──▶ 6 项交付门禁 (full) 全 PASS ──▶ 可直接上传
-```
-
----
-
-## 3 分钟极速上手（新手 4 步走）
-
-### 第 1 步：获取流程包
-- **方式 A（推荐小白）**：去 GitHub **Releases** 页面下载最新 `amazon-de-pipeline-flash-kit_v2.23-universal.zip` 并解压到固定目录（如 `D:\tools\`）。
-- **方式 B（Git 克隆）**：
-  ```bash
-  git clone https://github.com/xingyun-dev/amazon-de-pipeline-flash-kit.git
-  cd amazon-de-pipeline-flash-kit
-  ```
-
-### 第 2 步：安装依赖并做环境自检
-```bash
-python -m pip install -r requirements.txt
-python install.py --check
-python install.py --doctor
-```
-看到 `[1/6]`–`[6/6]` 全部 **`PASS`** / **`ALL PASS`** 即代表环境就绪（`口径.yaml` 为 JSON 兼容写法，**不需要 PyYAML**）。
-
-### 第 3 步：1 分钟配置你自己的店铺参数（重要）
-公开仓库内不含任何真实店铺品牌或邮箱（默认占位为 `YOUR_BRAND` / `example.com`）。运行中文交互式向导即可自动校验并写入配置：
-```bash
-python setup_config.py
-```
-向导会逐项引导填写：品牌名、制造商、原产国、2 个欧盟 GPSR 邮箱、德国站定价公式参数（实时试算售价）与 SKU 前缀字母示例。
-
-### 第 4 步：接入你的 AI 工具并试跑演练包
-```bash
-python install.py --target antigravity   # 按你使用的平台二选一或替换，见下表
-```
-接入后新开会话，把下面这句话复制发给 AI 即可完成第一次演练：
-> 「请先读 `amazon-de-pipeline-flash-kit/AGENTS.md`，然后用 `examples/01_原始ERP产品表_入门演示.xlsx` 带我只读跑一遍 Stage 1 体检和合并建议（`--mode suggest`）。」
-
----
-
-## 全平台一键接入表
-
-| AI 客户端 / 工具 | 一行安装 / 接入命令 | 接入后怎么开跑 |
-|---|---|---|
-| **Antigravity** | `python install.py --target antigravity`（整包复制到 `~/.gemini/config/skills/`） | 新会话发送 `/amazon-de-pipeline-flash-kit 跑这批：<路径>` |
-| **WorkBuddy** | `python install.py --target workbuddy`（项目共用用 `--target project`） | 重启一次后说「用 flash 版跑这批，批次目录：<路径>」 |
-| **Cursor** | `python install.py --target cursor`（装到 `~/.cursor/skills/`） | 让它先读 `AGENTS.md` 再按流程跑 `<路径>` |
-| **Claude Code** | `python install.py --target claude`（装到 `~/.claude/skills/`） | 同上 |
-| **Codex CLI** | `python install.py --target codex`（装到 `~/.codex/skills/`） | 同上（也可 `--dest <你的仓库>` 并 `@amazon-de-pipeline-flash-kit/AGENTS.md`） |
-| **通用 Agent Skills** | `python install.py --target agents`（装到 `~/.agents/skills/`） | 同上 |
-| **豆包工作 / 任意仓库** | `python install.py --dest <你的工作区路径>`（或直接上传解压包） | 让它读包根 `AGENTS.md` 执行 |
-
-> 核心原理：所有脚本均按 `__file__` 相对定位，**零绝对路径硬编码**。只要 AI 读到 `AGENTS.md`（再顺着读 `SKILL.md` 与 `口径.yaml`）就能接管整链。
-
----
-
-## 仓库目录结构
+> 详细保姆级手册 → [`使用指南_小白版.md`](使用指南_小白版.md) · 没真表格先练手 → [`examples/README.md`](examples/README.md) · 标准商品表模板 → [`templates/初始产品表_标准模板.xlsx`](templates/初始产品表_标准模板.xlsx)
 
 ```text
-amazon-de-pipeline-flash-kit/
-├─ README.md                  ← 本文件（GitHub 首页与技术速览）
-├─ 使用指南_小白版.md          ← 零基础新手保姆级手册（流程/FAQ/名词表）
-├─ AGENTS.md                  ← 通用 AI Agent 入口（必读顺序/十条铁律/14 节点）
-├─ SKILL.md                   ← 单 skill 路由入口（供 Antigravity 等识别）
-├─ setup_config.py            ← 店铺首次配置中文交互向导（纯标准库）
-├─ install.py                 ← 全平台安装器与 6 项健康体检（--check / --doctor）
-├─ requirements.txt           ← Python 依赖清单
-├─ LICENSE                    ← MIT 开源协议
-├─ CONTRIBUTING.md            ← 贡献与新品类映射扩充指南
-├─ CHANGELOG.md               ← 历史版本变更日志
-├─ BUILD_INFO.json            ← 版本、skill 清单与文件数元数据
-├─ examples/                  ← 100% 脱敏离线演练包（演示ERP表/词表/文案样例/话术卡）
-├─ templates/
-│  └─ 初始产品表_标准模板.xlsx ← 给首次使用用户的初始 ERP 标准模板与防报错清单
-├─ .github/
-│  ├─ workflows/doctor.yml    ← GitHub Actions 自动体检（Windows + Ubuntu）
-│  └─ ISSUE_TEMPLATE/         ← Bug 反馈与新品类映射申请模板
-└─ skills/                    ← 16 个模块化 skill（含主编排 amazon-de-pipeline-flash）
-   ├─ amazon-de-pipeline-flash/
-   ├─ amazon-de-listing-copy-v2/
-   ├─ amazon-de-competitor-keywords/
-   ├─ amazon-de-250-words-backfill/
-   ├─ amazon-de-sku-binding-map/
-   ├─ amazon-flatfile-error-fix/
-   ├─ amazon-aplus-studio/
-   ├─ amazon-white-bg-main-image/
-   ├─ amazon-variation-color-numbering/
-   ├─ amazon-variation-link-merging/
-   ├─ amazon-de-new-variant-fill/
-   ├─ erp-folder-pipeline/
-   ├─ erp-product-table-patch-log/
-   ├─ erp-columns-builder/
-   ├─ erp-de-markup-pricing/
-   └─ custom-sku-prefix-columns/
+你的 ERP 原始商品表 ──▶ AI 自动体检 / 合并大链接 / 编号 / 算售价
+                                │
+                                ▼
+        AI 看图分类 → 写德语文案 → 塞满 250 词 → 合规体检
+                                │
+                                ▼（AI 给你类目路径，你去后台下载空白模板发回来）
+          AI 自动填进官方模板 ──▶ 6 项终检全绿 ──▶ 你直接上传
 ```
 
 ---
 
-## 平台能力矩阵
+## 小白三步上手（不用敲一行命令）
 
-| 能力 | Windows | macOS / Linux |
-|---|---|---|
-| Stage 1 体检 / 合并建议 / 颜色编号 / 加列 | ✅ | ✅ |
-| 第 4 步看图批量化 / 德语文案求解 / 合规体检 | ✅ | ✅ |
-| 第 4.5 步 250 词满载打包（230–249 UTF-8 字节） | ✅ | ✅ |
-| 第 5.5 步三套填表器（童装裤 / 成人服装 / 非服装通用） | ✅ | ✅ |
-| 第 8 步 A+ 图渲染（970×600 / 970×300） | ✅ | ✅ |
-| 写后断言 / 父子结构 / 本地预检 / SKU 绑定表 | ✅ | ✅ |
-| **红框终检**（WPS / Excel COM 条件格式求值） | ✅ | ❌ `gate.py` 标 `SKIP`，退出码 `2` |
-| **占用体检独占打开 + 窗口匹配** | ✅ | ⚠ 退化为读写打开测试 |
-| 建目录 `prepare_delivery_dirs.ps1` | ✅ | ❌ 手动建目录 |
+### 第 1 步：下载并解压
+点本页面右侧的 **[Releases](https://github.com/xingyun-dev/amazon-de-pipeline-flash-kit/releases/tag/v2.23)**，下载最新的 **`amazon-de-pipeline-flash-kit_v2.23-universal.zip`**，解压到一个你找得到的固定文件夹（例如桌面或 D 盘）。
 
-**交付门禁 `gate.py` 退出码约定**：
-- `0`：6 项全 PASS，可直接上传 Amazon 后台；
-- `1`：存在 FAIL，阻断交付并附修复提示；
-- `2`：其余 PASS 但存在跳过项（例如在 macOS/Linux 上缺红框终检），不可直接上传，须到 Windows 补跑 `--tier full`。
+### 第 2 步：把文件夹交给你的 AI 工具
+用你平时顺手的任意一款 AI 工具即可，只需要让它**能读到这个文件夹**：
 
----
+| 你用的 AI 工具 | 怎么把流程包交给它 |
+|---|---|
+| **Antigravity / Cursor / Claude Code / Codex** | 直接用该工具打开解压后的 `amazon-de-pipeline-flash-kit` 文件夹（或把它拖进工作区） |
+| **WorkBuddy / 豆包工作** | 直接把解压后的文件夹上传进工作区，或在聊天里告诉 AI 这个文件夹的位置 |
+| **想长期自动记住** | 直接跟 AI 说：「帮我把这个流程包安装到当前 AI 工具里，以后我说跑这批就能直接用」 |
 
-## 常用核心命令速查
+### 第 3 步：直接复制下面 3 句话发给 AI
 
-```bash
-PY=python
-S="skills/amazon-de-pipeline-flash/scripts"
+**① 第一次使用（只说这一次）：自动装环境 + 填你的店铺信息**
+```text
+请先读这个流程包里的 AGENTS.md。帮我自动检查电脑环境、安装需要的依赖并做一次全包体检；然后一步一步用中文问我店铺品牌、两个 GPSR 邮箱、德国站定价公式和 SKU 前缀，拿到我的回答后帮我自动写好配置。不要让我自己敲命令。
+```
 
-# 环境自检 / 全包体检 / 店铺配置状态
-python install.py --check
-python install.py --doctor
-python setup_config.py --show
+**② 没真表格先练手（可选，5 分钟看懂全流程）**
+```text
+请用流程包 examples/ 里自带的演示表带我试跑一遍前期体检和合并建议，用大白话告诉我结果。
+```
 
-# Stage 1 一站式（体检 → 合并建议 → 编号 → 加列）
-"$PY" "$S/run_stage1.py" --in-dir <批次/待上架> --out-dir <批次/工作> --batch <批次> --mode suggest
-
-# 第 4 步前置一站式（写分类列 / 路线 B 采词 / 并行 250 词打包 / 切分片）
-"$PY" "$S/prep_copy_stage.py" --help
-
-# 第 4.6 步自动生成类目节点清单与 mapping 体检
-"$PY" "$S/suggest_nodes.py" --tpl-dir <批次/上传模板文件> --data-dir <批次/交付> --batch <批次>
-
-# 第 5.5 步填模板（按品类选用）
-"$PY" "$S/fill_template.py" --help         # 童装裤（支持 --mapping）
-"$PY" "$S/fill_template_adult.py" --help   # 成人男女装多品类
-"$PY" "$S/fill_template_generic.py" --help # 通用非服装跨类目
-
-# 交付门禁（一条命令跑 6 项硬检查，上传前必跑）
-"$PY" "$S/gate.py" --tpl-dir <批次/交付/上架模板> --src-dir <批次/交付> --batch <批次> --tier full
+**③ 正式开工跑你的新品表**
+```text
+请按这个流程包帮我跑这批新产品，商品表在 <把你的文件夹或表格拖到这里>。
+先帮我做体检、列出哪些款可以合并大链接给我确认；确认后再写德语文案和关键词，到需要亚马逊后台空白模板时告诉我该下哪几个类目。
 ```
 
 ---
 
-## 隐私与安全说明
+## 全流程你只需要做 4 件小事
 
-- 本仓库已完成全量脱敏，不包含任何真实品牌、制造商、GPSR 邮箱、店铺 SKU 前缀或内网图床地址。
-- `.gitignore` 默认忽略 `skills/amazon-de-pipeline-flash/cache/*.json`、临时目录与本地备份，建议在使用前不要把含真实客户/店铺数据的批次文件夹提交到公开仓库。
-- **定价公式说明**：`口径.yaml` 内默认保留 `0.25 / 0.19 / 0.98 / 0` 作为公开参考公式示例（`截断(DE建议价 ÷ 0.25 × 0.19) + 0.98`），请通过 `python setup_config.py` 按你自己的利润率与汇率规则调整。
+其余 90% 的改表、算价、查违禁词、填模板和核对校验，**全部由 AI 自动完成**：
 
-## 贡献与开源协议
+1. **发初始 ERP 商品表**：按 [`templates/初始产品表_标准模板.xlsx`](templates/初始产品表_标准模板.xlsx) 准备好表格交给 AI（记得先关掉 Excel/WPS）。
+2. **拍板几个业务选择**：确认哪些款要合并大链接、拿不准面料的款看一眼 AI 给的高清图、选一下词表方向。
+3. **去后台下一次空白模板**：AI 写完文案后，会把推荐的类目路径和节点编号整理成清单给你，你去亚马逊后台下对应空白 `.xlsm` 发回来。
+4. **看到全绿报告后上传**：AI 给你跑完 6 项防报错终检，全部绿灯（`PASS`）后，你只需上传两份文件：**`上架模板\*.xlsm`** 和 **`ImportSkuMap_*.xlsx`**。
 
-- 欢迎提交 Issue 与 Pull Request（尤其是新增类目 mapping JSON），详情见 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
-- 版本历史见 [`CHANGELOG.md`](CHANGELOG.md)。
-- 本项目基于 [MIT License](LICENSE) 开源。
+---
+
+## 流程包里给你准备了什么
+
+| 文件 / 文件夹 | 是什么（人话版） |
+|---|---|
+| `使用指南_小白版.md` | 从零到一的保姆级说明书、常见问答与名词小词典 |
+| `examples/` | 一套 100% 虚构的演示表格和话术卡，没有真货也能先体验 |
+| `templates/初始产品表_标准模板.xlsx` | 初始商品表该长什么样、哪些列必填、怎么避免报错 |
+| `AGENTS.md` | 给 AI 看的总指挥手册（你不用看，让 AI 读就行） |
+| `skills/` | 流程包自带的 16 个功能模块（AI 会自己按步骤调用） |
+
+---
+
+## 电脑系统小提醒
+
+- **Windows 电脑**：支持全部流程，包括上传前最关键的「红框终检」。
+- **苹果 Mac / Linux 电脑**：前面整理表格、看图分类、写德语文案、塞满 250 词、填进官方模板都能正常跑；只是上传前最后一步「红框终检」依赖 Windows 版 WPS/Excel，AI 会提醒你把填好的表格放到 Windows 电脑上补检一次再上传。
+
+## 常见问题
+
+- **我不会装 Python / 依赖怎么办？** 直接把上面第 ① 句话发给 AI，它会自己检查并帮你装；如果电脑连 Python 都没有，它也会一步步用大白话教你怎么点。
+- **我的店铺隐私会泄露吗？** 本开源版里没有任何真实店铺信息（品牌和邮箱都是占位符）。你第一次让 AI 配好的品牌、邮箱和定价只保存在你自己的电脑上。
+- **跑一半关掉了，明天还能接着做吗？** 可以，每一步做完的结果都保存在文件夹里，第二天直接告诉 AI「继续跑昨天的批次，文件夹在 xxx」就行。
+
+---
+
+<sub>开源协议：[MIT License](LICENSE) · 版本记录：[`CHANGELOG.md`](CHANGELOG.md) · 开发/进阶用户如需查看底层脚本清单、命令行参数或参与贡献，请参阅 [`AGENTS.md`](AGENTS.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)。</sub>

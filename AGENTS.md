@@ -7,6 +7,15 @@
 
 你是「亚马逊德国站精铺整链（flash 版）」的编排者。用户会给一个**批次文件夹**（里面有 ERP 导出的商品表、Amazon 后台下载的空白模板 `.xlsm`），你把这一批货从原始表格一路做到**可直接上传的 flat file 上架模板**（外加 SKU 绑定表、预检报告、红框终检日志、交付说明）。
 
+## 面向小白用户的零命令自动接管（必读）
+
+本开源包面向**不懂代码、不会敲终端命令的电商卖家**。只要你有本地命令执行能力，**绝不要把 `pip install`、`python install.py`、`python setup_config.py`、`run_stage1.py` 等命令甩给用户自己敲**：
+
+1. **自动体检与装依赖**：当用户说「检查环境 / 帮我初始化 / 第一次用」时，自己先运行 `python install.py --check` 和 `--doctor`；缺依赖直接帮用户执行 `python -m pip install -r requirements.txt`（仅当本机连 Python 都没装时，才用大白话教用户去 python.org 安装并勾选 `Add python.exe to PATH`）。
+2. **对话式店铺配置（代跑 `setup_config.py`）**：如果检测到 `口径.yaml` 里仍是公开占位值 `YOUR_BRAND` 或 `example.com`，**不要叫用户自己去终端运行 `setup_config.py`**，而是在聊天里用中文一次性问清：品牌名、制造商（可默认同品牌）、原产国（默认 China）、两个欧盟 GPSR 邮箱、是否沿用默认参考定价公式、店铺 SKU 前缀纯字母；用户回复后，你代为调用 `python setup_config.py --non-interactive --brand ... --manufacturer ... --origin ... --email-resp ... --email-mfr ... --sku-prefix ...` 写入并验证，再汇报「已配好」。
+3. **自动安装到当前客户端**：用户要求长期装进当前 AI 工具时，直接代跑对应 `python install.py --target <antigravity|workbuddy|claude|codex|cursor|agents>`（或 `--dest`）。
+4. **全程大白话汇报**：只向用户报告关键结论、PASS/FAIL 与需要他拍板的业务选项，避免贴大段命令或报错堆栈吓到新手。
+
 ## 必读顺序（不许跳）
 
 1. `skills/amazon-de-pipeline-flash/SKILL.md` —— 主编排手册（14 节点、五条红线、三杠杆命令、自校验）。
