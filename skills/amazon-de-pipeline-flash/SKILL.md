@@ -1,6 +1,6 @@
 ---
 name: amazon-de-pipeline-flash
-description: 亚马逊德国站精铺整链的加速版（flash），与稳定版 amazon-de-pipeline 完全隔离、产物等价但更快更省 token。三根支柱：① config/口径.yaml 唯一配置源（数值/边界/映射只在这里改）；② scripts/ 参数化脚本库（一批一调用，不再每批重写脚本）；③ cache/ 探查缓存（模板结构/合法值/节点池一次探查跨批复用，子代理只回结论）。整链 14 节点全覆盖；所有脚本均为 flash 自己的 scripts/ 与 scripts/vendor/ 本地副本，运行时零外部文件依赖——不读取、不调用任何外部 skill 目录的文件。当用户说"用 flash 版跑""快速版流程""flash pipeline"或对已跑过的批次复跑验证时使用。稳定版路径与脚本原封不动，flash 与稳定版互不影响、各自独立演进。
+description: 亚马逊多站点（DE/US/UK/FR/IT/ES/JP/CA/AU）精铺整链加速版（flash），覆盖服装与非服装跨类目。三根支柱：① config/口径.yaml 与 config/sites/*.json 唯一配置源；② scripts/ 参数化脚本库（含第三方 ERP 适配器 adapt_erp.py）；③ cache/ 探查缓存（跨批复用）。全链 14 节点零外部文件依赖。当用户说“用 flash 版跑”“快速版流程”“flash pipeline”或按站点批量上架时使用。
 ---
 
 # 亚马逊 DE 整链加速版（flash）
@@ -15,7 +15,13 @@ description: 亚马逊德国站精铺整链的加速版（flash），与稳定�
 
 ## 开工前（不可省）
 
-问清跑到第几步（0–3 / 4.5 / 5 / 5.5 / 6）。没确认不动文件。给的是文件夹先走 −1 入料、−0.5 建目录（稳定版口径，见下）。**读 `config/口径.yaml`** 是第一步动作。
+问清目标站点（`DE / US / UK / FR / IT / ES / JP / CA / AU`）与跑到第几步（0–3 / 4.5 / 5.5 / 6 / 8）。没确认不动文件。给的是文件夹先走 −1 入料、−0.5 建目录。**读 `config/口径.yaml`** 是第一步动作。
+
+> **独立安装入口速查（多站点 / 第三方 ERP / FBA）**：即使未挂载包根 `AGENTS.md`，也必须按下面分支选参数：
+> - **第三方 ERP / 纯数字价格 / 无父行 / 非标准表头**：先跑 `scripts/adapt_erp.py --input <原表.xlsx> --inspect --site <SITE>`，确认后再转成标准表。
+> - **非 DE 站点**：全链脚本统一显式传 `--site <SITE>`（`run_stage1.py` / `audit_official.py` / `check_copy_quality.py` / `probe_tpl.py` / `fill_template*.py` / `precheck_flatfile.py` / `gate.py`），切勿依赖默认 `DE`。
+> - **业务语义 SKU（如 `USHOP-MAT-GRY`）**：`run_stage1.py` / `build_erp_columns.py` 加 `--sku-mode keep`，保留原 SKU 防撞车。
+> - **FBA 配送 / 划线价策略**：三套填表器均支持 `--fulfillment-channel AMAZON_EU|AMAZON_NA|AMAZON_JP`（选 `AMAZON_*` FBA 渠道时自动跳过 FBM 库存/备货期/运费模板字段）；`fill_template_generic.py` 另支持 `--list-price-mode same|blank`。
 
 ## 整链 14 节点（flash 编排方式）
 

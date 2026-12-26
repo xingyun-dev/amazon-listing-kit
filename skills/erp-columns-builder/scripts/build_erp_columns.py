@@ -340,6 +340,8 @@ def main():
         sys.exit("定价参数不全：--ratio、--multiplier、--tail 必须同时给，风险是猜错口径。")
     if do_price and a.freight is None and not a.freight_table:
         sys.exit("缺少运费：需要统一 --freight，或按 SKU 的 --freight-table。")
+    if do_price and a.freight is not None and a.freight < 0:
+        sys.exit(f"运费不能为负数：--freight={a.freight}（口径 1 公式为 最终展示售价 = 售价 - 运费）。")
     effective_tail = a.tail
     if do_price and currency_decimals == 0 and not float(effective_tail).is_integer():
         print(
@@ -365,7 +367,10 @@ def main():
             for r in range(2, fs.max_row + 1):
                 sku = fs.cell(r, ski + 1).value
                 if sku:
-                    fmap[str(sku).strip()] = float(fs.cell(r, fri + 1).value or 0)
+                    fval = float(fs.cell(r, fri + 1).value or 0)
+                    if fval < 0:
+                        sys.exit(f"运费表第 {r} 行（SKU={sku}）运费不能为负数：{fval}")
+                    fmap[str(sku).strip()] = fval
         finally:
             fw.close()
 
@@ -519,6 +524,7 @@ def main():
 
     # 填值（插列后全部原列坐标统一经 mapping_ins 映射，避免非标准列序读错列）
     rows, marked, missing, unmatched = [], 0, [], []
+    bad_prices = []
     seen_custom_skus = {}
     pat = re.compile(price_regex, re.I)
     sku_i_final = mapping_ins(sku_i_work)
@@ -579,6 +585,9 @@ def main():
             sale = round(base + effective_tail, currency_decimals)
             freight_out = freight
             final = round(sale - freight, currency_decimals)
+        if final <= 0:
+            bad_prices.append((sku, sale, freight, final))
+            continue
         start = blocks[pi_work + 1][0]
         for k, v in enumerate((de_out, sale, freight_out, final)):
             cell = ws.cell(r, start + k, v)
@@ -586,6 +595,16 @@ def main():
             cell.font, cell.border, cell.alignment = copy(ref.font), copy(ref.border), copy(ref.alignment)
             cell.number_format = num_fmt
         rows.append((sku, de_out, round(raw, 4), base, sale, final))
+
+    if bad_prices:
+        lines = ["[错误] 检测到最终展示售价 <= 0（可能运费过大或定价系数异常），已中止写入："]
+        for bsku, bsale, bfr, bfin in bad_prices[:10]:
+            lines.append(f"  - {bsku}: 售价={bsale} - 运费={bfr} = {bfin}")
+        if len(bad_prices) > 10:
+            lines.append(f"  ... 共 {len(bad_prices)} 条异常")
+        print("\n".join(lines), file=sys.stderr)
+        wb.close()
+        sys.exit(1)
 
     if do_sku:
         collisions = {k: v for k, v in seen_custom_skus.items() if len(v) > 1}

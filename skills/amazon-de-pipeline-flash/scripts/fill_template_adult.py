@@ -236,12 +236,13 @@ def build_one(product_type, prof, common, rowpos, fb_map, args, cfg):
                   SIZE_MAP=common["size_map"], FAM_MAP=common["fam_map"],
                   mat_map=prof.get("mat_map") or common["mat_map"],
                   tpl_dir=args.tpl_dir, data_dir=args.data_dir, out_dir=args.out_dir,
-                  fb_map=fb_map, common=common, site=site_code)
+                  fb_map=fb_map, common=common, site=site_code,
+                  fulfillment_channel=getattr(args, "fulfillment_channel", "") or "")
 
 
 def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, LEAD,
            ACTION, IDTYPE, THEME, SIZE_MAP, FAM_MAP, mat_map, tpl_dir, data_dir, out_dir, fb_map,
-           common=None, site=None):
+           common=None, site=None, fulfillment_channel=""):
     common = common or {}
     site_code = get_site_code(explicit=site)
     site_prof = load_site_profile(site=site_code)
@@ -520,11 +521,12 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                 put(row, C("list_price#1.value_with_tax") or C("list_price#1.value"), num(g(r, "最终展示售价")))
                 put(row, C("purchasable_offer#1.our_price#1.schedule#1.value_with_tax") or C("purchasable_offer#1.our_price"),
                     num(g(r, "最终展示售价")))
-                put(row, C("fulfillment_availability#1.fulfillment_channel_code"),
-                    opt("fulfillment_channel", DEF_FULFILL))
-                put(row, C("fulfillment_availability#1.quantity"), QTY)
-                put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD)
-                put(row, C("merchant_shipping_group#1.value"), "0")
+                fc_val = fulfillment_channel or opt("fulfillment_channel", DEF_FULFILL)
+                put(row, C("fulfillment_availability#1.fulfillment_channel_code"), fc_val)
+                if not str(fc_val or "").strip().upper().startswith("AMAZON_"):
+                    put(row, C("fulfillment_availability#1.quantity"), QTY)
+                    put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD)
+                    put(row, C("merchant_shipping_group#1.value"), "0")
                 put(row, C("item_package_dimensions#1.length.value"), dims[0])
                 put(row, C("item_package_dimensions#1.length.unit"), DIM_UNIT)
                 put(row, C("item_package_dimensions#1.width.value"), dims[1])
@@ -673,6 +675,7 @@ def main():
     ap.add_argument("--rowpos", required=True, help="主图位 JSON（white_bg_rows.json：SKU -> main_url）")
     ap.add_argument("--type", default="", help="只跑某几个类型，逗号分隔；默认配置里的全部")
     ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
+    ap.add_argument("--fulfillment-channel", default="", help="配送渠道代码（覆盖默认，如 FBA: AMAZON_EU / AMAZON_NA / AMAZON_JP）")
     ap.add_argument("--stats-out", default="", help="汇总 JSON 输出路径（可选）")
     a = ap.parse_args()
 

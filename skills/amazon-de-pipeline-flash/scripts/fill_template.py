@@ -193,6 +193,7 @@ def main():
     ap.add_argument("--product-type", default="PANTS")
     ap.add_argument("--mapping", default="", help="可选：自定义品类映射 JSON 路径（默认读 config/mappings/<product_type>.json）")
     ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
+    ap.add_argument("--fulfillment-channel", default="", help="配送渠道代码（覆盖默认，如 FBA: AMAZON_EU / AMAZON_NA / AMAZON_JP）")
     ap.add_argument("--stats-out", default="")
     args = ap.parse_args()
 
@@ -225,7 +226,7 @@ def main():
     LEAD_TIME = int(LEAD_TIME) if str(LEAD_TIME).isdigit() else 2
     ACTION = mp.get("action") or site_prof["default_action"]
     COND = mp.get("condition_type") or site_prof["default_condition"]
-    FULFILL = mp.get("fulfillment_channel") or DEF_FULFILL
+    FULFILL = args.fulfillment_channel or mp.get("fulfillment_channel") or DEF_FULFILL
     IDTYPE = mp["id_type"]; THEME = mp["theme"]
     main_pos = json.loads(Path(args.mainpos).read_text(encoding="utf-8"))
 
@@ -423,9 +424,10 @@ def main():
         put(row, C("list_price"), price, "listprice")
         put(row, C("purchasable_offer#1.our_price"), price, "price")
         put(row, C("fulfillment_availability#1.fulfillment_channel_code"), FULFILL, "channel")
-        put(row, C("fulfillment_availability#1.quantity"), QTY, "qty")
-        put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD_TIME, "lead")
-        put(row, C("merchant_shipping_group"), "0", "shipping")
+        if not str(FULFILL or "").strip().upper().startswith("AMAZON_"):
+            put(row, C("fulfillment_availability#1.quantity"), QTY, "qty")
+            put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD_TIME, "lead")
+            put(row, C("merchant_shipping_group"), "0", "shipping")
         put(row, C("part_number"), part_no, "partno")
 
     def fill_images(row, urls_by_pos, main_idx, tag, main_url_override=None):

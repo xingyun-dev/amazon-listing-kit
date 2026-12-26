@@ -78,11 +78,13 @@ _SITE_TO_LANG = {
 CJK = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
 EMOJI = re.compile(r"[\U0001F300-\U0001FAFF\u2700-\u27BF]")
 MATERIAL_OK = re.compile(
-    r"^\s*(?:polyester|baumwolle|cotton|viskose|viscose|elastan|elasthan|elastane|"
+    r"^\s*(?:(?:polyester|baumwolle|cotton|viskose|viscose|elastan|elasthan|elastane|"
     r"nylon|acryl|polyacryl|wolle|wool|kaschmir|cashmere|leinen|linen|modal|spandex|"
     r"polyamid|polyamide|seide|silk|fleece|lyocell|tencel|bambus|polyurethan|"
     r"leder|wildleder|samt|cord|denim|merino|alpaka|hanf|jute|silikon|edelstahl|"
-    r"holz|glas|keramik|aluminium|alu)\b",
+    r"holz|glas|keramik|aluminium|alu)\b|"
+    r"ポリエステル|綿|コットン|ナイロン|レーヨン|ウール|シルク|リネン|麻|"
+    r"ポリウレタン|スパンデックス|アクリル|カシミヤ|モダール|テンセル|シリコン|ステンレス)",
     re.I,
 )
 

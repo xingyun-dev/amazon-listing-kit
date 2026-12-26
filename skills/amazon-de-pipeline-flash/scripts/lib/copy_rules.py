@@ -89,7 +89,9 @@ def find_brand_phrases(text):
 # 欧盟高危宣称（无证医疗 / 抗菌杀菌 / 环保绿洗 / 第三方认证 / 非材质 100% 绝对化）
 MATERIAL_NOUNS = (
     r"(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide|"
-    r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen)"
+    r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen|"
+    r"ポリエステル|綿|コットン|ナイロン|レーヨン|ウール|シルク|リネン|麻|"
+    r"ポリウレタン|スパンデックス|アクリル|カシミヤ|モダール|テンセル|シリコン|ステンレス)"
 )
 EU_MEDICAL_RE = re.compile(
     r"(?<![a-zäöüß])(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"

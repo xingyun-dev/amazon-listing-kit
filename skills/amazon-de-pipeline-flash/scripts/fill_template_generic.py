@@ -272,11 +272,12 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
             put(row, C("list_price#1.value_with_tax") or C("list_price#1.value"), num(g(r, "最终展示售价")))
         put(row, C("purchasable_offer#1.our_price#1.schedule#1.value_with_tax") or C("purchasable_offer#1.our_price"),
             num(g(r, "最终展示售价")))
-        put(row, C("fulfillment_availability#1.fulfillment_channel_code"),
-            cli_fc or opt("fulfillment_channel", DEF_FULFILL))
-        put(row, C("fulfillment_availability#1.quantity"), QTY)
-        put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD)
-        put(row, C("merchant_shipping_group#1.value"), opt("shipping_group", "0"))
+        fc_val = cli_fc or opt("fulfillment_channel", DEF_FULFILL)
+        put(row, C("fulfillment_availability#1.fulfillment_channel_code"), fc_val)
+        if not str(fc_val or "").strip().upper().startswith("AMAZON_"):
+            put(row, C("fulfillment_availability#1.quantity"), QTY)
+            put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD)
+            put(row, C("merchant_shipping_group#1.value"), opt("shipping_group", "0"))
         put(row, C("country_of_origin#1.value"), ORIGIN)
         if gpsr_req:
             put(row, C("dsa_responsible_party_address#1.value"), MAIL)

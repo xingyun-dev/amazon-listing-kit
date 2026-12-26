@@ -158,8 +158,10 @@ _CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 
 
 _MATERIAL_PCT_RE = re.compile(
-    r"100\s*%(?!\s*(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|"
-    r"seide|leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|cotton|silk|wool|linen)\b)",
+    r"100\s*%(?!\s*(?:(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|"
+    r"seide|leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|cotton|silk|wool|linen)\b|"
+    r"ポリエステル|綿|コットン|ナイロン|レーヨン|ウール|シルク|リネン|麻|"
+    r"ポリウレタン|スパンデックス|アクリル|カシミヤ|モダール|テンセル|シリコン|ステンレス))",
     re.I,
 )
 

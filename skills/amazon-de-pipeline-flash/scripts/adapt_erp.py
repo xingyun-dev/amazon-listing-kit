@@ -199,7 +199,12 @@ def _is_empty(v) -> bool:
     return v is None or str(v).strip() == ""
 
 
-def _parse_value_and_unit(v) -> tuple[float | None, str]:
+def _parse_value_and_unit(
+    v,
+    *,
+    currency_decimals: int | None = None,
+    european_thousands: bool = False,
+) -> tuple[float | None, str]:
     """剥离币种符号/代码与空格，解析欧/英式千分位小数，并顺手提取格内单位后缀。"""
     if v is None or isinstance(v, bool):
         return None, ""
@@ -234,14 +239,29 @@ def _parse_value_and_unit(v) -> tuple[float | None, str]:
     elif "." in tok:
         if tok.count(".") > 1:
             tok = tok.replace(".", "")
+        elif (
+            (currency_decimals == 0 or european_thousands)
+            and re.match(r"^-?\d{1,3}(?:\.\d{3})+$", tok)
+        ):
+            tok = tok.replace(".", "")
     try:
         return float(tok), unit
     except ValueError:
         return None, unit
 
 
-def _parse_float(v, return_unit: bool = False):
-    num, unit = _parse_value_and_unit(v)
+def _parse_float(
+    v,
+    return_unit: bool = False,
+    *,
+    currency_decimals: int | None = None,
+    european_thousands: bool = False,
+):
+    num, unit = _parse_value_and_unit(
+        v,
+        currency_decimals=currency_decimals,
+        european_thousands=european_thousands,
+    )
     if return_unit:
         return num, unit
     return num
@@ -561,15 +581,21 @@ def _format_price(raw_val, site_prof: dict, price_rx: re.Pattern, price_mode: st
         return s, False
     if price_mode == "keep":
         return raw_val, False
-    num = _parse_float(raw_val)
-    if num is None or num <= 0:
-        return raw_val, False
     cur = site_prof["currency"]
     code = site_prof["code"]
-    if cur == "JPY":
+    dec = int(site_prof.get("currency_decimals", 0 if cur == "JPY" else 2))
+    eu_thousands = code in ("DE", "FR", "IT", "ES")
+    num = _parse_float(
+        raw_val,
+        currency_decimals=dec,
+        european_thousands=eu_thousands,
+    )
+    if num is None or num <= 0:
+        return raw_val, False
+    if dec == 0:
         formatted = f"亚马逊-{code}：{int(round(num))} {cur}"
     else:
-        formatted = f"亚马逊-{code}：{num:.2f} {cur}"
+        formatted = f"亚马逊-{code}：{num:.{dec}f} {cur}"
     return formatted, True
 
 

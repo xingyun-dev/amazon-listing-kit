@@ -444,7 +444,7 @@ def pack_with_adaptive_anchors(terms, anchors, limit=LIMIT, min_cell_bytes=DEFAU
 
 
 COLOR_FILTER_RE = re.compile(
-    r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])("
+    r"((?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])(?:"
     # DE
     r"schwarz(?:e|er|es|en|em)?|weiß(?:e|er|es|en|em)?|weiss(?:e|er|es|en|em)?|"
     r"silber(?:ne|ner|nes|nen|nem|farben\w*)?|gold(?:ene|ener|enes|enen|enem|farben\w*)?|"
@@ -466,9 +466,10 @@ COLOR_FILTER_RE = re.compile(
     r"negr[oa]s?|blanc[oa]s?|roj[oa]s?|azul(?:es)?|verdes?|grises?|marr[oó]n|"
     r"amarill[oa]s?|morad[oa]s?|rosad[oa]s?|naranjas?|platead[oa]s?|dorad[oa]s?"
     r")(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
-    # JA
-    r"|(?:ブラック|ホワイト|レッド|ブルー|グリーン|グレー|ブラウン|イエロー|パープル|"
-    r"ネイビー|ベージュ|ピンク|オレンジ|シルバー|ゴールド|黒|白|赤|青|緑|茶|黄|紫|紺|灰)",
+    # JA（仅匹配明确多字颜色词，避免无边界单汉字误杀赤ちゃん/空白/明白/青春/紫外線/黒板/お茶）
+    r"|ブラック|ホワイト|レッド|ブルー|グリーン|グレー|ブラウン|イエロー|パープル|"
+    r"ネイビー|ベージュ|ピンク|オレンジ|シルバー|ゴールド|カーキ|ワインレッド|アイボリー|"
+    r"黒色|白色|赤色|青色|緑色|茶色|黄色|紫色|紺色|灰色|水色|桃色)",
     re.I,
 )
 BARE_SIZE_RE = re.compile(r"^(?:3[2468]|4[02468]|5[02468]|60|xxs|xs|s|m|l|xl|xxl|xxxl|2xl|3xl|4xl|5xl|6xl)$", re.I)
