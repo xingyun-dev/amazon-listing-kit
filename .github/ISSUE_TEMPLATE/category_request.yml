@@ -1,8 +1,24 @@
 name: 新品类映射申请
-description: 请求新增或完善某个亚马逊德国站类目的 mapping 配置
+description: 请求新增或完善某个亚马逊站点类目的 mapping 配置（支持 DE / US / UK / FR / IT / ES / JP / CA / AU）
 title: "[Category] "
 labels: ["enhancement"]
 body:
+  - type: dropdown
+    id: site
+    attributes:
+      label: 目标站点
+      options:
+        - DE
+        - US
+        - UK
+        - FR
+        - IT
+        - ES
+        - JP
+        - CA
+        - AU
+    validations:
+      required: true
   - type: input
     id: product_type
     attributes:

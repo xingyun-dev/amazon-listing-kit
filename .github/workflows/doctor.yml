@@ -19,9 +19,9 @@ jobs:
     env:
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -73,7 +73,22 @@ jobs:
             --batch 260101ERP3 \
             --mode apply --prefix USHOP260101
 
-      - name: Regression tests (JP config, adapt_erp edges, JA load_pool, SKU collision, pricing parity)
+      - name: Smoke test non-clothing example 06 (adapt_erp + keep SKU mode)
+        shell: bash
+        run: |
+          mkdir -p /tmp/demo_in_home06 /tmp/demo_out_home06
+          python skills/amazon-de-pipeline-flash/scripts/adapt_erp.py \
+            --input "examples/06_非服装家居收纳_多站点入门演示.xlsx" \
+            --output /tmp/demo_in_home06/adapted_home06.xlsx \
+            --site US
+          python skills/amazon-de-pipeline-flash/scripts/run_stage1.py \
+            --site US --sku-mode keep \
+            --in-dir /tmp/demo_in_home06 \
+            --out-dir /tmp/demo_out_home06 \
+            --batch 260101HOME06 \
+            --mode apply --prefix USHOP260101
+
+      - name: Regression tests (JP config, adapt_erp edges, JA load_pool, SKU collision, pricing parity, precheck Quantity=0, uninstall dry-run)
         shell: bash
         run: |
           python - <<'PY'
@@ -227,4 +242,62 @@ jobs:
               calc_val = setup_config.calc_demo_price(20.0, 0.25, 0.19, 0.98, 3.5)
               assert abs(float(pmap["最终展示售价"]) - float(calc_val)) < 1e-6, f"Parity mismatch: erp={pmap['最终展示售价']} vs setup={calc_val}"
               print(f"[OK] pricing parity (- freight): {calc_val}")
+
+              # 6) precheck_flatfile.py does not falsely report MUST_EMPTY for Quantity=0 (Python int)
+              wb_pc = openpyxl.Workbook()
+              ws_pc = wb_pc.active
+              ws_pc.title = "Template"
+              ws_pc.append(["TemplateType=demo"])
+              ws_pc.append([""])
+              ws_pc.append([""])
+              ws_pc.append([
+                  "SKU", "Item Name", "Brand", "Product ID Type", "Condition",
+                  "Fulfillment Channel", "Quantity", "Your Price", "Main Image URL",
+                  "Recommended Browse Nodes",
+              ])
+              ws_pc.append([
+                  "contribution_sku#1.value", "item_name#1.value", "brand#1.value",
+                  "amzn1.volt.ca.product_id_type", "condition_type#1.value",
+                  "fulfillment_availability#1.fulfillment_channel_code",
+                  "fulfillment_availability#1.quantity",
+                  "purchasable_offer#1.our_price",
+                  "main_product_image_locator#1.media_location",
+                  "recommended_browse_nodes#1.value",
+              ])
+              ws_pc.append(["EXAMPLE-ROW"])
+              ws_pc.append([
+                  "DEMO-ZERO-QTY", "Demo Kitchen Mat", "DEMO", "GTIN Exemption", "New",
+                  "DEFAULT", 0, 18.99, "https://example.com/images/demo.jpg", "123456",
+              ])
+              pc_in = tmp / "precheck_qty0.xlsx"
+              pc_rep = tmp / "precheck_qty0_report.xlsx"
+              wb_pc.save(pc_in)
+              p_pc = subprocess.run(
+                  [
+                      sys.executable, str(flash_scripts / "vendor" / "precheck_flatfile.py"),
+                      "--tpl", str(pc_in), "--report", str(pc_rep),
+                      "--site", "US", "--fail-on-blocker",
+                  ],
+                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+              )
+              assert p_pc.returncode == 0, f"precheck_flatfile failed on Quantity=0: {p_pc.stderr}\n{p_pc.stdout}"
+              assert "MUST_EMPTY" not in (p_pc.stdout + p_pc.stderr), f"Unexpected MUST_EMPTY: {p_pc.stdout}"
+              print("[OK] precheck_flatfile.py accepts Quantity=0 (int) without MUST_EMPTY")
+
+              # 7) install.py --uninstall --dry-run exits 0 without deleting temp dest
+              un_dest = tmp / "uninstall_dest"
+              kit_un = un_dest / "amazon-listing-kit"
+              kit_un.mkdir(parents=True, exist_ok=True)
+              marker = kit_un / "marker.txt"
+              marker.write_text("keep-me", encoding="utf-8")
+              p_un = subprocess.run(
+                  [
+                      sys.executable, str(repo / "install.py"),
+                      "--uninstall", "--dry-run", "--dest", str(un_dest),
+                  ],
+                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+              )
+              assert p_un.returncode == 0, f"install --uninstall --dry-run failed: {p_un.stderr}\n{p_un.stdout}"
+              assert marker.is_file(), "install --uninstall --dry-run deleted files!"
+              print("[OK] install.py --uninstall --dry-run exits 0 without deleting files")
           PY

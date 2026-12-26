@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 小白使用指南
+    url: https://github.com/xingyun-dev/amazon-listing-kit/blob/main/%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97_%E5%B0%8F%E7%99%BD%E7%89%88.md
+    about: 零基础新手上手教程、多站点配置与常见问题解答（先看这里再提问）
+  - name: 跨境电商名词速查手册（小白版）
+    url: https://github.com/xingyun-dev/amazon-listing-kit/blob/main/%E8%B7%A8%E5%A2%83%E7%94%B5%E5%95%86%E5%90%8D%E8%AF%8D%E9%80%9F%E6%9F%A5%E6%89%8B%E5%86%8C_%E5%B0%8F%E7%99%BD%E7%89%88.md
+    about: 大白话解释 SKU / Listing / GPSR / FBA vs FBM / 报错代码等常见概念

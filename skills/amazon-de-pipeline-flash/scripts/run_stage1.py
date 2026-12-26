@@ -374,13 +374,13 @@ def main():
             print(f"  1. Step 0: audit_table.py --site {site_code} -> {out_dir / '00_体检' / (f.stem + '_audit.{json,md}')}")
             if args.mode == "suggest":
                 print(f"  2. Step 1: merge_variation_links.py --suggest -> {out_dir / '01_合并' / (f.stem + '_suggest.json')}")
-                print(f"  3. Step 2: color_variation_number.py --dry-run (自动识别颜色列)")
+                print(f"  3. Step 2: color_variation_number.py --site {site_code} --dry-run (自动识别颜色列)")
                 print(f"  4. Step 3: （suggest 模式跳过建列，确认后加 --mode apply）")
             else:
                 ex = lookup_extra(extra_map, f)
                 ex_txt = f" extra={len(ex)}组" if ex else ""
                 print(f"  2. Step 1: merge_variation_links.py{ex_txt} -> {out_dir / '01_合并' / (f.stem + '_01_合并.xlsx')}")
-                print(f"  3. Step 2: color_variation_number.py -> {out_dir / '02_编号' / (f.stem + '_02_编号.xlsx')}")
+                print(f"  3. Step 2: color_variation_number.py --site {site_code} -> {out_dir / '02_编号' / (f.stem + '_02_编号.xlsx')}")
                 if not args.skip_step3:
                     drop_flag = "" if args.no_drop_empty_sku_col else " --drop-empty-sku-col"
                     print(f"  4. Step 3: build_erp_columns.py --site {site_code} --sku-mode {args.sku_mode}{drop_flag} --prefix {args.prefix or '<REQUIRED>'} -> {out_dir / '03_加列' / (f.stem + '_03_列.xlsx')}")
@@ -470,7 +470,7 @@ def main():
         )
 
         if args.mode == "suggest":
-            rc, out, err, sec = run_py([NUMBER_SCRIPT, "--input", work_in, "--dry-run"])
+            rc, out, err, sec = run_py([NUMBER_SCRIPT, "--input", work_in, "--site", site_code, "--dry-run"])
             if rc != 0:
                 rec["errors"].append(f"Step 2 预览失败 (exit={rc}): {(err or out).strip()[:200]}")
                 rec["status"] = "FAIL"
@@ -497,7 +497,7 @@ def main():
 
         # Step 2 编号
         s2_out = dir_s2 / f"{stem}_02_编号.xlsx"
-        rc, out, err, sec = run_py([NUMBER_SCRIPT, "--input", s1_out, "--output", s2_out])
+        rc, out, err, sec = run_py([NUMBER_SCRIPT, "--input", s1_out, "--output", s2_out, "--site", site_code])
         if rc != 0 or not s2_out.is_file():
             rec["errors"].append(f"Step 2 编号失败 (exit={rc}): {(err or out).strip()[:200]}")
             rec["status"] = "FAIL"

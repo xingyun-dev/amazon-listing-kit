@@ -24,6 +24,7 @@
     "bullets_5": ["五点5", "Bullet 5", "bullet_point5"]
   },
   "title_range": [60, 120],
+  "title_mobile_recommended": [40, 65],
   "title_max_official": 200,
   "highlight_enabled": false,
   "highlight_range": null,

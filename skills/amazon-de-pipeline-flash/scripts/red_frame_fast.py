@@ -113,8 +113,9 @@ def run_one(src, tmpdir, tag, is_pc=False, diag=False, site=None):
     rules_json = os.path.join(tmpdir, tag + '_rules.json')
     rules = extract_rules(work, rules_json, sheet=sheet)
     sheet = rules.get('sheet') or sheet
+    ps_exe = shutil.which('powershell') or shutil.which('pwsh') or 'powershell.exe'
     t0 = time.perf_counter()
-    cmd = ['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', BATCH_PS1,
+    cmd = [ps_exe, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', BATCH_PS1,
            '-Path', work, '-RulesJson', rules_json, '-Sheet', sheet]
     if diag:
         cmd.append('-Diag')
@@ -134,7 +135,7 @@ def run_one(src, tmpdir, tag, is_pc=False, diag=False, site=None):
         cols_file = os.path.join(tmpdir, tag + '_unsafe.txt')
         with open(cols_file, 'w', encoding='utf-8') as f:
             f.write(','.join(str(c) for c in rules['unsafe_cols']))
-        p2 = subprocess.run(['powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ORIG_PS1,
+        p2 = subprocess.run([ps_exe, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ORIG_PS1,
                              '-Path', work, '-Sheet', sheet, '-ColsFile', cols_file, '-Fast'],
                             capture_output=True, text=True, encoding='utf-8', errors='replace')
         if p2.returncode != 0:

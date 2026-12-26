@@ -27,6 +27,7 @@ import sys
 import warnings
 import xml.etree.ElementTree as ET
 import zipfile
+from pathlib import Path
 
 warnings.filterwarnings("ignore")
 
@@ -40,9 +41,44 @@ try:
 except ImportError:
     sys.exit("需要 openpyxl：pip install openpyxl")
 
+# 安全加载多站点配置层（兼容便携包与独立 skill 安装两种布局）
+_SITE_PROFILE_MOD = None
+_HERE_DIR = Path(__file__).resolve().parent
+for _cand_lib in (
+    _HERE_DIR.parent / "lib",
+    _HERE_DIR.parents[1] / "amazon-de-pipeline-flash" / "scripts" / "lib",
+):
+    if (_cand_lib / "site_profile.py").is_file():
+        _cand_parent = str(_cand_lib.parent)
+        if _cand_parent not in sys.path:
+            sys.path.insert(0, _cand_parent)
+        try:
+            from lib import site_profile as _SITE_PROFILE_MOD  # noqa: E402
+            break
+        except Exception:
+            _SITE_PROFILE_MOD = None
+
 SKU_CANDS = ("SKU", "sku", "Seller SKU", "MSKU", "商品编码")
 PARENT_CANDS = ("父SKU", "父 SKU", "Parent SKU", "父体SKU")
-COLOR_CANDS = ("亚马逊德国站颜色", "颜色", "Color", "Farbe")
+COLOR_CANDS = (
+    "亚马逊德国站颜色",
+    "亚马逊美国站颜色",
+    "亚马逊英国站颜色",
+    "亚马逊日本站颜色",
+    "亚马逊法国站颜色",
+    "亚马逊意大利站颜色",
+    "亚马逊西班牙站颜色",
+    "亚马逊加拿大站颜色",
+    "亚马逊澳洲站颜色",
+    "Colour",
+    "カラー",
+    "色",
+    "Couleur",
+    "Colore",
+    "Color",
+    "Farbe",
+    "颜色",
+)
 
 
 def col_idx(ref: str) -> int:
@@ -134,7 +170,8 @@ def main():
     ap.add_argument("--sheet", default=None, help="工作表名，默认取活动表")
     ap.add_argument("--sku-col", default=None, help="默认按表头自动识别（回退 A）")
     ap.add_argument("--parent-col", default=None, help="默认按表头自动识别（回退 B）")
-    ap.add_argument("--color-col", default=None, help="默认按表头自动识别 亚马逊德国站颜色 > 颜色（回退 C）")
+    ap.add_argument("--color-col", default=None, help="默认按站点配置与表头自动识别（回退 C）")
+    ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
     ap.add_argument("--first-row", type=int, default=2, help="数据起始行（默认 2，跳过表头）")
     ap.add_argument("--width", type=int, default=2, help="编号位数，默认 2 -> 01#")
     ap.add_argument("--verify", default=None, help="指定一个已人工改好的根 SKU，输出逐行对比（不写文件）")
@@ -168,9 +205,20 @@ def main():
                 return found, f"表头({str(header[found - 1]).strip()})"
             return col_idx(fallback), f"回退({fallback})"
 
+        color_cands = []
+        if _SITE_PROFILE_MOD is not None:
+            try:
+                color_cands.extend(_SITE_PROFILE_MOD.get_color_cands(site=a.site or None))
+            except Exception as exc:
+                if a.site:
+                    print(f"[warn] 读取站点 {a.site} 颜色列配置失败（{exc}），回退默认候选列", file=sys.stderr)
+        for c in COLOR_CANDS:
+            if c not in color_cands:
+                color_cands.append(c)
+
         sku_c, sku_src = resolve_col(a.sku_col, SKU_CANDS, "A")
         par_c, par_src = resolve_col(a.parent_col, PARENT_CANDS, "B")
-        col_c, col_src = resolve_col(a.color_col, COLOR_CANDS, "C")
+        col_c, col_src = resolve_col(a.color_col, tuple(color_cands), "C")
         print(f"列定位: SKU={sku_c}[{sku_src}] / 父SKU={par_c}[{par_src}] / 颜色={col_c}[{col_src}]")
 
         # 1) 按大链接根分组（父SKU 为空的行即根）

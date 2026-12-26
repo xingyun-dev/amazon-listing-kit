@@ -188,12 +188,12 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def norm(s):
-    return re.sub(r"\s+", " ", str(s or "").replace("\xa0", " ")).strip()
+    return re.sub(r"\s+", " ", ("" if s is None else str(s)).replace("\xa0", " ")).strip()
 
 
 def strip_api(a):
     """bottoms_size[marketplace_id=X]#1.size → bottoms_size#1.size（261210DE 踩坑）"""
-    return re.sub(r"\[[^\]]*\]", "", str(a or "")).strip()
+    return re.sub(r"\[[^\]]*\]", "", "" if a is None else str(a)).strip()
 
 
 def to_float(v, site_code=None):

@@ -16,7 +16,11 @@
     ],
     "配置目录": "config/sites",
     "加载模块": "scripts/lib/site_profile.py",
-    "说明": "DE 为经多批实战验证的默认站点；US/UK/FR/IT/ES/JP/CA/AU 为多站点通用架构支持（首次跑非 DE 站点需先探查官方空白 .xlsm 合法值与表名）。GPSR 对 EU 站点（DE/FR/IT/ES）强制要求；UK 在 Windsor Framework 下向北爱尔兰（XI）配送的商品仍须适用欧盟 GPSR。"
+    "说明": "DE 为经多批实战验证的默认站点；US/UK/FR/IT/ES/JP/CA/AU 为多站点通用架构支持（首次跑非 DE 站点需先探查官方空白 .xlsm 合法值与表名）。GPSR 对 EU 站点（DE/FR/IT/ES）强制要求；UK 在 Windsor Framework 下向北爱尔兰（XI）配送的商品仍须适用欧盟 GPSR。",
+    "配送渠道说明": "DEFAULT（默认 FBM 自发货）；FBA 渠道按区域选用：AMAZON_EU（DE/FR/IT/ES/UK）、AMAZON_NA（US/CA）、AMAZON_JP（JP），写入前须核对对应空白 .xlsm 合法值",
+    "划线价策略说明": "same（默认同最终展示售价，避免倒挂）/ blank（留空不填划线价）；严禁 list_price < our_price",
+    "EU_75_125灰度回退": "DE/UK/FR/IT/ES 部分未灰度类目或模板若报 100476（Item Highlight is currently unsupported），回退标准标题（无亮点）",
+    "JP移动端标题建议": "config/sites/JP.json 保留 title_range=[60, 120] 兼容既有校验，同时建议移动端核心信息放在 40-65 字符（title_mobile_recommended=[40, 65]）"
   },
   "规则维护": {
     "_用户口径2026-12-26": "说「记一下」＝只写长期记忆、不动包；说「写进流程包」＝直接改包并 bump 小版本；说「攒着一起出」＝攒 3–5 条再出一个小版本。详见包根 AGENTS.md「记忆与流程包怎么分工」",
@@ -63,6 +67,7 @@
     ],
     "公式": "最终展示售价 = trunc(建议价 ÷ 比例 × 倍率) + 尾数 − 运费",
     "模板价格": "purchasable_offer[ALL].our_price 取产品表『最终展示售价』列，list_price 写划线价",
+    "划线价策略": "same（默认同最终展示售价）/ blank（留空）",
     "_参考说明": "以上 0.25 / 0.19 / 0.98 / 0 为公开示例参考参数，采用口径 1 公式：最终展示售价 = trunc(建议价 ÷ 比例 × 倍率) + 尾数 − 运费。注意 0.19 ÷ 0.25 = 0.76 仅为历史参考系数（并非加价 19%），且 JP 等零小数币种默认尾数为 0；首次使用请运行 python setup_config.py 按各站点 VAT、平台佣金、头尾程运费与目标毛利自行设置。"
   },
   "表格结构": {
@@ -268,7 +273,8 @@
       "weave_type": "无 Denim，仿牛仔用 Köper"
     },
     "电池字段": "PANTS 模板无 batteries_required/batteries_included，服装无电池跳过即可",
-    "Highlight官方口径": "对应 Item highlights 字段，非五点描述"
+    "Highlight官方口径": "对应 Item highlights 字段，非五点描述",
+    "配送渠道默认值": "DEFAULT（自发货 FBM）；FBA 按区域选 AMAZON_EU / AMAZON_NA / AMAZON_JP"
   },
   "级联下拉冲突": {
     "_来源": "261221DE 实测（用户自改验证上传成功）",

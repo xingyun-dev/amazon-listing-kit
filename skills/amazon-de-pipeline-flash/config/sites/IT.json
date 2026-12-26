@@ -27,6 +27,7 @@
   "title_max_official": 75,
   "highlight_enabled": true,
   "highlight_range": [110, 125],
+  "highlight_rollout_note": "部分未灰度类目/模板报 100476 时回退标准标题（无亮点）",
   "bullet_range": [200, 254],
   "bullet5_header": "Contenuto:",
   "search_term_max_bytes": 249,

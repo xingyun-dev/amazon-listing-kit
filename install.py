@@ -14,6 +14,8 @@
   python install.py --target cursor      [--force]        # 装到 ~/.cursor/skills（Cursor）
   python install.py --target agents      [--force]        # 装到 ~/.agents/skills（通用 Agent Skills 标准路径）
   python install.py --dest D:\\work\\my-repo [--force]    # 整包拷到指定工作区（豆包 / 通用仓库）
+  python install.py --uninstall --target antigravity [--dry-run]  # 卸载已安装目录（支持 --dest）
+  加 --reset-config 可在 --force 覆盖时重置已有 config/口径.yaml（默认保留用户配置）。
   加 --dry-run 只打印将要做的事，不落盘；--doctor 可加 --json 输出结构化结果。
 
 说明：
@@ -32,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
@@ -651,6 +654,69 @@ def _check_mirrors():
     return {"total": len(MIRROR_PAIRS), "ok": len(MIRROR_PAIRS) - len(drifted), "drifted": drifted}
 
 
+FORBIDDEN_XLSX_TERMS = (
+    "YBEBEWE", "xdh.tech", "Mengyei61127", "WHT26",
+    "192.3.126.45", "HAY261116016", "XQM260714001",
+)
+TOP_LEVEL_DOCS = (
+    "README.md",
+    "使用指南_小白版.md",
+    "跨境电商名词速查手册_小白版.md",
+    "CONTRIBUTING.md",
+    "AGENTS.md",
+    "SKILL.md",
+    "examples/README.md",
+)
+
+
+def _check_sanitization_and_naming():
+    """检查 examples/*.xlsx 与 templates/*.xlsx 原始 XML 脱敏残留，以及顶层文档是否意外出现旧包名。"""
+    xlsx_hits = []
+    xlsx_checked = 0
+    for sub in ("examples", "templates"):
+        sdir = KIT / sub
+        if not sdir.is_dir():
+            continue
+        for xp in sorted(sdir.glob("*.xlsx")):
+            if xp.name.startswith("~$"):
+                continue
+            xlsx_checked += 1
+            rel = xp.relative_to(KIT).as_posix()
+            try:
+                with zipfile.ZipFile(xp, "r") as zf:
+                    for nm in zf.namelist():
+                        if not nm.lower().endswith((".xml", ".rels")):
+                            continue
+                        txt = zf.read(nm).decode("utf-8", errors="ignore")
+                        low = txt.lower()
+                        for term in FORBIDDEN_XLSX_TERMS:
+                            if term.lower() in low:
+                                xlsx_hits.append({"file": rel, "part": nm, "term": term})
+            except Exception as exc:
+                xlsx_hits.append({"file": rel, "part": "<zip>", "term": f"读取失败: {exc}"})
+
+    doc_hits = []
+    docs_checked = 0
+    for drel in TOP_LEVEL_DOCS:
+        dp = KIT / drel
+        if not dp.is_file():
+            continue
+        docs_checked += 1
+        for lineno, line in enumerate(dp.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            if LEGACY_KIT_DIR_NAME in line:
+                # 允许 README.md 中的历史原名说明那一行
+                if drel == "README.md" and "原名" in line:
+                    continue
+                doc_hits.append({"doc": drel, "line": lineno, "text": line.strip()[:120]})
+
+    return {
+        "xlsx_checked": xlsx_checked,
+        "xlsx_hits": xlsx_hits,
+        "docs_checked": docs_checked,
+        "doc_hits": doc_hits,
+    }
+
+
 def run_doctor(as_json=False):
     py_ok = sys.version_info >= (3, 10)
     mods = [("openpyxl", "openpyxl"), ("PIL", "Pillow"), ("numpy", "numpy"),
@@ -672,6 +738,7 @@ def run_doctor(as_json=False):
     struct_res = _check_structure()
     mirror_res = _check_mirrors()
     fb_res = _check_fallback_site_specs()
+    sanit_res = _check_sanitization_and_naming()
 
     ok = (
         py_ok
@@ -683,6 +750,8 @@ def run_doctor(as_json=False):
         and not struct_res["issues"]
         and not mirror_res["drifted"]
         and not fb_res["drifted"]
+        and not sanit_res["xlsx_hits"]
+        and not sanit_res["doc_hits"]
     )
     report = {
         "ok": ok,
@@ -705,6 +774,7 @@ def run_doctor(as_json=False):
         "structure": struct_res,
         "mirrors": mirror_res,
         "fallback_specs": fb_res,
+        "sanitization": sanit_res,
     }
     if as_json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -758,50 +828,142 @@ def run_doctor(as_json=False):
     for d in fb_res["drifted"]:
         print(f"      FAIL {d['file']} [{d['site']}]: {d['error']}")
 
+    sanit_ok = not sanit_res["xlsx_hits"] and not sanit_res["doc_hits"]
+    print(f"[+]   脱敏残留与旧包名   : {'PASS' if sanit_ok else 'FAIL'} "
+          f"(xlsx={sanit_res['xlsx_checked']}, 残留={len(sanit_res['xlsx_hits'])}, "
+          f"docs={sanit_res['docs_checked']}, 旧包名={len(sanit_res['doc_hits'])})")
+    for h in sanit_res["xlsx_hits"]:
+        print(f"      FAIL {h['file']} ({h['part']}): 命中禁用词 {h['term']}")
+    for h in sanit_res["doc_hits"]:
+        print(f"      FAIL {h['doc']}:{h['line']} 出现旧包名 {LEGACY_KIT_DIR_NAME}: {h['text']}")
+
     print("== 总结:", "ALL PASS" if ok else "FAIL（请修复上述条目后重跑）", "==")
     return 0 if ok else 1
 
 
-def copy_skill(src, dst, force, dry):
+def _atomic_replace_dir(src, dst, ignore, cfg_rel=None, reset_config=False):
+    """先复制到同级临时目录，再通过备份+重命名原子替换目标目录；失败自动回滚。
+
+    返回 (preserved_cfg: bool, had_old: bool)。
+    """
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{dst.name}.tmp.", dir=str(dst.parent)))
+    stage_new = staging / "new"
+    backup = staging / "old_backup"
+    preserved_cfg = False
+    had_old = dst.exists()
+    swapped_out = False
+    try:
+        shutil.copytree(src, stage_new, ignore=ignore)
+        if had_old and cfg_rel and not reset_config:
+            old_cfg = dst / cfg_rel
+            new_cfg = stage_new / cfg_rel
+            if old_cfg.is_file() and new_cfg.parent.is_dir():
+                shutil.copy2(old_cfg, new_cfg)
+                preserved_cfg = True
+        if had_old:
+            os.rename(dst, backup)
+            swapped_out = True
+        os.rename(stage_new, dst)
+        return preserved_cfg, had_old
+    except Exception:
+        if swapped_out and backup.exists() and not dst.exists():
+            try:
+                os.rename(backup, dst)
+            except Exception:
+                pass
+        raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def copy_skill(src, dst, force, dry, reset_config=False):
     if dst.exists() and not force:
         return "skip"
+    cfg_rel = Path("config") / "口径.yaml" if src.name == "amazon-de-pipeline-flash" else None
     if dry:
+        if dst.exists() and cfg_rel and (dst / cfg_rel).is_file():
+            return "would-copy-reset" if reset_config else "would-copy-keep"
         return "would-copy"
-    if dst.exists():
-        shutil.rmtree(dst)
-    shutil.copytree(src, dst, ignore=IGNORE)
+    preserved, had_old = _atomic_replace_dir(src, dst, IGNORE, cfg_rel=cfg_rel, reset_config=reset_config)
+    if preserved:
+        return "copied-keep"
+    if had_old and cfg_rel and reset_config:
+        return "copied-reset"
     return "copied"
 
 
-def install_skills(root, force, dry):
+def install_skills(root, force, dry, reset_config=False):
     # root 指向 skills 容器目录（其下直接是各 skill）
     names = pkg_skills()
     if not names:
         raise SystemExit("包里没有 skills/，无法安装")
     print("目标 skills 目录:", root)
+    msg_map = {
+        "copied": "已安装",
+        "copied-keep": "已覆盖（保留原 config/口径.yaml）",
+        "copied-reset": "已覆盖（已重置 config/口径.yaml）",
+        "skip": "已存在，跳过（--force 覆盖）",
+        "would-copy": "将安装（dry-run）",
+        "would-copy-keep": "将覆盖并保留原 config/口径.yaml（dry-run）",
+        "would-copy-reset": "将覆盖并重置 config/口径.yaml（dry-run）",
+    }
     res = {"copied": 0, "skip": 0}
     for n in names:
-        r = copy_skill(SRC_SKILLS / n, root / n, force, dry)
+        r = copy_skill(SRC_SKILLS / n, root / n, force, dry, reset_config=reset_config)
         res["skip" if r == "skip" else "copied"] += 1
-        print("  %-34s %s" % (n, {"copied": "已安装", "skip": "已存在，跳过（--force 覆盖）",
-                                  "would-copy": "将安装（dry-run）"}[r]))
+        print("  %-34s %s" % (n, msg_map[r]))
     print("合计: %d 个 skill，安装 %d，跳过 %d" % (len(names), res["copied"], res["skip"]))
     return res
 
 
-def copy_whole_kit(dst, force, dry):
+def copy_whole_kit(dst, force, dry, reset_config=False):
     if dst.exists() and not force:
         print("已存在，未覆盖（加 --force 覆盖）:", dst)
         return "skip"
+    cfg_rel = Path("skills") / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
     if dry:
-        print("将复制整个 kit ->", dst)
+        if dst.exists() and (dst / cfg_rel).is_file():
+            note = "（将重置 config/口径.yaml）" if reset_config else "（将保留原 config/口径.yaml）"
+        else:
+            note = ""
+        print(f"将复制整个 kit{note} ->", dst)
         return "would-copy"
-    if dst.exists():
-        shutil.rmtree(dst)
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(KIT, dst, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "cache", ".git"))
-    print("已复制 kit ->", dst)
+    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "cache", ".git")
+    preserved, had_old = _atomic_replace_dir(KIT, dst, ignore, cfg_rel=cfg_rel, reset_config=reset_config)
+    if preserved:
+        print("已复制 kit（原子替换，已保留原 config/口径.yaml） ->", dst)
+    elif had_old and reset_config:
+        print("已复制 kit（原子替换，已重置 config/口径.yaml） ->", dst)
+    else:
+        print("已复制 kit ->", dst)
     return "copied"
+
+
+def uninstall_target(mode, root, label, dry):
+    targets = []
+    if mode == "kit":
+        if root.exists():
+            targets.append(root)
+    else:
+        for n in pkg_skills():
+            p = root / n
+            if p.exists():
+                targets.append(p)
+    if not targets:
+        print(f"[{label}] 未检测到已安装内容，无需卸载: {root}")
+        return 0
+    if dry:
+        print(f"[{label}] 将删除以下路径（--dry-run，未实际删除）:")
+        for t in targets:
+            print("  -", t)
+        return 0
+    print(f"[{label}] 正在卸载:")
+    for t in targets:
+        shutil.rmtree(t)
+        print("  已删除:", t)
+    print(f"[{label}] 卸载完成（共删除 {len(targets)} 项）")
+    return 0
 
 
 TARGET_SPECS = {
@@ -830,8 +992,10 @@ def main():
     ap.add_argument("--list", action="store_true", help="列出包内 skill")
     ap.add_argument("--target", choices=tuple(TARGET_SPECS.keys()), default="",
                     help="安装目标平台：antigravity / workbuddy / project / claude / codex / cursor / agents")
-    ap.add_argument("--dest", default="", help="把整个 kit 拷到这个工作区目录下（豆包工作 / 通用仓库等）")
-    ap.add_argument("--force", action="store_true", help="已存在时覆盖")
+    ap.add_argument("--dest", default="", help="把整个 kit 拷到这个工作区目录下（豆包工作 / 通用仓库等；与 --target 同用时覆盖安装根目录）")
+    ap.add_argument("--force", action="store_true", help="已存在时原子覆盖（默认保留 config/口径.yaml）")
+    ap.add_argument("--reset-config", action="store_true", help="配合 --force 使用，重置目标目录中已有的 config/口径.yaml")
+    ap.add_argument("--uninstall", action="store_true", help="卸载已安装的 kit/skills（配合 --target 或 --dest；加 --dry-run 预览）")
     ap.add_argument("--dry-run", action="store_true", help="只打印，不落盘")
     a = ap.parse_args()
 
@@ -843,16 +1007,34 @@ def main():
         for n in pkg_skills():
             print(" -", n)
         return 0
+    if a.uninstall:
+        if a.target:
+            mode, root_fn, label = TARGET_SPECS[a.target]
+            if a.dest:
+                dest_path = Path(a.dest).resolve()
+                root = (dest_path / KIT_DIR_NAME) if mode == "kit" else dest_path
+            else:
+                root = root_fn()
+            return uninstall_target(mode, root, label, a.dry_run)
+        if a.dest:
+            dst = Path(a.dest).resolve() / KIT_DIR_NAME
+            return uninstall_target("kit", dst, "自定义工作区", a.dry_run)
+        print("[错误] --uninstall 需要配合 --target <平台> 或 --dest <目录>", file=sys.stderr)
+        return 2
     if a.target:
         mode, root_fn, label = TARGET_SPECS[a.target]
-        root = root_fn()
+        if a.dest:
+            dest_path = Path(a.dest).resolve()
+            root = (dest_path / KIT_DIR_NAME) if mode == "kit" else dest_path
+        else:
+            root = root_fn()
         if mode == "kit":
             _warn_legacy_dir(root)
-            copy_whole_kit(root, a.force, a.dry_run)
+            copy_whole_kit(root, a.force, a.dry_run, reset_config=a.reset_config)
         else:
             if not a.dry_run:
                 root.mkdir(parents=True, exist_ok=True)
-            install_skills(root, a.force, a.dry_run)
+            install_skills(root, a.force, a.dry_run, reset_config=a.reset_config)
         print(f"\n[{label}] 安装步骤完成！下一步：")
         print("  1) 若尚未填写店铺品牌/GPSR邮箱/定价参数，先运行: python setup_config.py")
         print("  2) 新开一个 AI 会话，直接复制下面这句话发送（替换括号路径）：")
@@ -865,7 +1047,7 @@ def main():
     if a.dest:
         dst = Path(a.dest).resolve() / KIT_DIR_NAME
         _warn_legacy_dir(dst)
-        status = copy_whole_kit(dst, a.force, a.dry_run)
+        status = copy_whole_kit(dst, a.force, a.dry_run, reset_config=a.reset_config)
         if status in ("copied", "would-copy"):
             print("下一步：把该文件夹放进你的 agent 工作区，新会话里说：")
             print(f"  「读 {KIT_DIR_NAME}/AGENTS.md，然后按它执行：用 flash 版跑这批，批次目录 <路径>」")

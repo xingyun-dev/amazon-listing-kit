@@ -186,7 +186,8 @@ def main():
             shutil.copy2(src, bk)
         # 锁检测：立刻上报，不静默另存
         try:
-            open(src, "r+b").close()
+            with open(src, "r+b"):
+                pass
         except PermissionError:
             raise SystemExit(f"文件被占用，请先关闭 WPS/Excel：{src}")
         if a.out_dir:
