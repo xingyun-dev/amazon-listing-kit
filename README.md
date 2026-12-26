@@ -1,5 +1,7 @@
 # amazon-listing-kit
 
+中文 | [English](README.en.md)
+
 ![Marketplaces](https://img.shields.io/badge/marketplaces-DE%20%2B%208%20sites-008060)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![License](https://img.shields.io/badge/license-MIT-green)

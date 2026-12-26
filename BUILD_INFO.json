@@ -1,8 +1,8 @@
 {
   "kit": "amazon-listing-kit",
-  "flash_version": "initial-open-source 2026-12-26",
-  "short_version": "initial",
-  "built_at": "2026-12-27 01:26:00",
+  "flash_version": "v1.0.0 2026-12-27",
+  "short_version": "v1.0.0",
+  "built_at": "2026-12-27 02:31:57",
   "built_from": "open-source-universal-release",
   "skills": {
     "amazon-aplus-studio": 24,
@@ -23,7 +23,7 @@
     "erp-product-table-patch-log": 5
   },
   "skill_count": 16,
-  "file_count": 162,
+  "file_count": 165,
   "file_count_note": "file_count 与仓库实际跟踪文件总数一致（含 cache/README.txt、.gitattributes 与全部示例/模板）；skills 分项口径与 install.py --doctor 一致（不计入 cache/ 目录）",
   "entrypoints": {
     "agents": "AGENTS.md（Codex/Antigravity/Cursor/Claude/豆包 等通用入口）",
@@ -39,5 +39,5 @@
     "installer": "install.py（支持 antigravity/workbuddy/project/claude/codex/cursor/agents）",
     "gate": "skills/amazon-de-pipeline-flash/scripts/gate.py"
   },
-  "local_patch": "首个公开版（已完成 Batch A+B+C 审查修复）：统一 9 站点定价正则与欧式小数、口径 1 运费公式（- 运费）、JPY 零小数、adapt_erp 缩略图/单位/URL 修复、SKU 碰撞阻断、JP 汉字搜索词与多语种违禁词合规、06 非服装家居收纳示例、precheck Quantity=0 修复、跨站颜色编号透传、install.py 原子覆盖保留配置与卸载、fill_template_generic 参数化、多站点 Issue/PR 模板、Node 24 CI 与全量 LF 换行归一化"
+  "local_patch": "v1.0.0（新增 release.yml 自动发布、tests/test_regression.py 独立回归测试、README.en.md 英文入口、skills/amazon-de-* 历史命名说明）；沿用首个公开版（已完成 Batch A+B+C 审查修复）：统一 9 站点定价正则与欧式小数、口径 1 运费公式（- 运费）、JPY 零小数、adapt_erp 缩略图/单位/URL 修复、SKU 碰撞阻断、JP 汉字搜索词与多语种违禁词合规、06 非服装家居收纳示例、precheck Quantity=0 修复、跨站颜色编号透传、install.py 原子覆盖保留配置与卸载、fill_template_generic 参数化、多站点 Issue/PR 模板、Node 24 CI 与全量 LF 换行归一化"
 }

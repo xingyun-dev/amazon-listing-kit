@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Full doctor
+        run: python install.py --doctor
+
+      - name: Regression tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify tag matches BUILD_INFO short_version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python - <<'PY'
+          import json, os, sys
+          tag = os.environ["GITHUB_REF_NAME"]
+          short = json.load(open("BUILD_INFO.json", encoding="utf-8"))["short_version"]
+          if tag != short:
+              sys.exit(f"Tag {tag} does not match BUILD_INFO.json short_version {short}")
+          print(f"[OK] tag {tag} == short_version {short}")
+          PY
+
+      - name: Build amazon-listing-kit.zip and SHA256SUMS.txt
+        run: |
+          python - <<'PY'
+          import hashlib, subprocess, zipfile
+          from pathlib import Path
+
+          TOP = "amazon-listing-kit"
+          ZIP = Path("amazon-listing-kit.zip")
+          SKIP_PARTS = {".git", "__pycache__"}
+          SKIP_SUFFIXES = (".pyc", ".pyo")
+
+          out = subprocess.run(
+              ["git", "ls-files", "-z"], check=True, capture_output=True
+          ).stdout.decode("utf-8")
+          files = sorted(f for f in out.split("\0") if f)
+
+          count = 0
+          with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as zf:
+              for rel in files:
+                  p = Path(rel)
+                  if not p.is_file():
+                      continue
+                  if SKIP_PARTS & set(p.parts) or p.name.endswith(SKIP_SUFFIXES):
+                      continue
+                  zf.write(p, f"{TOP}/{p.as_posix()}")
+                  count += 1
+
+          digest = hashlib.sha256(ZIP.read_bytes()).hexdigest()
+          Path("SHA256SUMS.txt").write_text(f"{digest}  {ZIP.name}\n", encoding="utf-8")
+          print(f"[OK] {ZIP.name}: {count} files, sha256={digest}")
+          PY
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            amazon-listing-kit.zip
+            SHA256SUMS.txt

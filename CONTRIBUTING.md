@@ -12,6 +12,10 @@ python install.py --doctor
 - **第 6 项**：6 对镜像脚本 SHA-256 字节级一致；
 - **第 7 项**：回退站点正则与 `config/sites/*.json` 同步。
 
+> **命名说明**：`skills/amazon-de-*` 目录名是为向后兼容保留的历史命名，实际已支持 DE/US/UK/FR/IT/ES/JP/CA/AU 共 9 大站点（计划 v2 统一重命名）。请勿在普通 PR 中单独重命名这些目录。
+>
+> **回归测试**：`python -m unittest discover -s tests -v`（纯标准库 `unittest`，与 CI 一致）。
+
 ## 2. 隐私红线（PR 必审）
 
 **请勿提交以下内容到公开仓库**：

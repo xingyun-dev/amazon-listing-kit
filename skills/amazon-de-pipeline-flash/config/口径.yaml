@@ -1,5 +1,5 @@
 {
-  "_版本": "initial-open-source 2026-12-26",
+  "_版本": "v1.0.0 2026-12-27",
   "站点": "DE",
   "多站点配置": {
     "默认站点": "DE",
@@ -461,6 +461,11 @@
     "单步增强CLI": "inspect_tables.py（--out --summary + DE 风控摘要）；verify_merge.py（--json --strict-risks + 行列锚点校验）；audit_table.py（--out-md + de_risks 缺重量/尺寸/DE价/图/SKU重复/颜色尺码缺失/VAR_DUP）；color_variation_number.py（--dry-run/--verify 可省 --output，修复改前对比）；build_erp_columns.py（默认正则兼容 DE:20%利润价格 与 亚马逊-DE，插列后统一映射 SKU/父SKU/价格列）"
   },
   "_变更记录": {
+    "v1.0.0 2026-12-27": [
+      "版本号规范化为语义化版本 v1.0.0（原「首个公开版」）：口径数值与硬规则无变化，仅新增发布与工程化配套。",
+      "新增 .github/workflows/release.yml（打 v* 标签自动体检、回归并发布 amazon-listing-kit.zip + SHA256SUMS.txt）；回归测试从 doctor.yml 内联脚本抽离为 tests/test_regression.py（纯标准库 unittest，保留全部 7 个断言）；新增 README.en.md 英文入口。",
+      "文档说明 skills/amazon-de-* 目录名为向后兼容的历史命名，实际已支持 9 站点，计划 v2 统一重命名。"
+    ],
     "首个公开版 2026-12-26": [
       "首个面向全平台小白卖家的亚马逊多站点开源版本，支持 DE / US / UK / FR / IT / ES / JP / CA / AU 九大站点配置驱动（DE 德国站经多批实战验证，其余 8 站支持通用架构并需首次探查空白 .xlsm）。",
       "内置零命令对话式上手指南、中文交互式店铺配置向导、DE/US 双站脱敏演练表、16 个模块化 skill、6 对镜像脚本 SHA-256 校验与双端自动体检 CI。"

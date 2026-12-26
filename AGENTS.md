@@ -132,6 +132,8 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 | `erp-de-markup-pricing` | 德国站倍率/尾数定价（列构造子项） |
 | `custom-sku-prefix-columns` | 自定义SKU前缀列（列构造子项） |
 
+> **命名说明**：`skills/amazon-de-*` 目录名是为向后兼容保留的历史命名，实际已支持 `DE / US / UK / FR / IT / ES / JP / CA / AU` 共 9 大站点（计划 v2 统一重命名）；改名前请勿擅自重命名这些目录，否则会破坏镜像脚本与文档路径。
+
 > 稳定版 `amazon-de-pipeline` **不在包内**：flash 与它完全隔离，不要去找它、也不要去调它。
 
 ## 交付判定的唯一标准
