@@ -23,7 +23,7 @@
     "erp-product-table-patch-log": 5
   },
   "skill_count": 16,
-  "file_count": 156,
+  "file_count": 157,
   "entrypoints": {
     "agents": "AGENTS.md（Codex/Antigravity/Cursor/Claude/豆包 等通用入口）",
     "flash_skill": "skills/amazon-de-pipeline-flash/SKILL.md",
@@ -31,6 +31,7 @@
     "sites": "skills/amazon-de-pipeline-flash/config/sites/（9 站点配置：DE/US/UK/FR/IT/ES/JP/CA/AU）",
     "setup_config": "setup_config.py（首次使用中文交互式配置向导，支持 --site）",
     "guide": "使用指南_小白版.md",
+    "glossary": "跨境电商名词速查手册_小白版.md（纯小白跨境电商名词与报错代码速查）",
     "examples": "examples/（100% 脱敏离线演练包，含 DE 01 与 US 04 示例表）",
     "erp_template": "templates/初始产品表_标准模板.xlsx（初始产品表标准模板与填写说明）",
     "installer": "install.py（支持 antigravity/workbuddy/project/claude/codex/cursor/agents）",
