@@ -1,0 +1,41 @@
+name: Bug 反馈
+description: 报告脚本报错、门禁误报、跨平台兼容问题或文档错误
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统
+      options:
+        - Windows 10 / 11
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python 版本 & AI 工具
+      placeholder: 例如：Python 3.11 / Antigravity 或 Cursor
+    validations:
+      required: true
+  - type: input
+    id: step
+    attributes:
+      label: 出错节点或脚本
+      placeholder: 例如：run_stage1.py / gate.py / setup_config.py
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: python install.py --doctor 输出
+      render: text
+  - type: textarea
+    id: detail
+    attributes:
+      label: 复现步骤与报错日志（注意隐去真实邮箱/品牌/店铺SKU）
+      placeholder: 贴上脱敏后的关键日志即可
+    validations:
+      required: true

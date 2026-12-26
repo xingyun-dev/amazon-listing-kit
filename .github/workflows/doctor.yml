@@ -1,0 +1,44 @@
+name: Kit Doctor
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  doctor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Environment check & full doctor
+        run: |
+          python install.py --check
+          python install.py --doctor
+          python setup_config.py --show
+
+      - name: Smoke test examples (read-only Stage 1 suggest)
+        shell: bash
+        run: |
+          mkdir -p /tmp/demo_in /tmp/demo_out
+          cp "examples/01_原始ERP产品表_入门演示.xlsx" /tmp/demo_in/
+          python skills/amazon-de-pipeline-flash/scripts/run_stage1.py \
+            --in-dir /tmp/demo_in \
+            --out-dir /tmp/demo_out \
+            --batch 260101DE \
+            --mode suggest --dry-run

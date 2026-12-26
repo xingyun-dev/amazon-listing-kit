@@ -1,0 +1,193 @@
+{
+ "out": "out",
+ "plates": "plates",
+ "modules": [
+  {
+   "type": "hero",
+   "bg": "hero_run.jpg",
+   "eyebrow": "JUNGEN · CARGO · 120–170",
+   "title": "Waffelweich",
+   "subtitle": "Cargohose für Jungen",
+   "body": [
+    "Weich gestrickt, lässig weit, mit Kordelzug und",
+    "Cargotaschen – für Schule, Spielplatz und Ausflüge."
+   ],
+   "meta": "WEICH · CARGO-TASCHEN · 8 FARBEN"
+  },
+  {
+   "type": "trio",
+   "bg": "sport_blur.jpg",
+   "title": "Drei Dinge",
+   "title_tail": ", die zählen.",
+   "cols": [
+    {
+     "img": "trio_1.jpg",
+     "head": "Waffelstruktur",
+     "body": [
+      "Feine Stege, die Luft durchlassen",
+      "und trotzdem warm halten."
+     ]
+    },
+    {
+     "img": "trio_2.jpg",
+     "head": "Kordelzug",
+     "body": [
+      "Gummizug mit weichem Band –",
+      "sitzt, ohne zu drücken."
+     ]
+    },
+    {
+     "img": "trio_3.jpg",
+     "head": "Cargotaschen",
+     "body": [
+      "Zwei Klapptaschen am Oberschenkel –",
+      "für Schlüssel, Snack und Fundstücke."
+     ]
+    }
+   ]
+  },
+  {
+   "type": "banner",
+   "bg": "band_run2.jpg",
+   "line1": "Bewegungsfrei",
+   "line2": "Den ganzen Tag",
+   "body": [
+    "Leicht, luftig, mit Klapptaschen für alles –",
+    "gemacht für Pause, Sport und Toben."
+   ]
+  },
+  {
+   "type": "colors",
+   "bg": "sport_blur.jpg",
+   "title": "Acht Farben",
+   "title_tail": ", ein Schnitt.",
+   "subtitle": "Alle Farben der Serie – gleicher Stoff, gleicher Schnitt. Größen 120–170.",
+   "footnote": "Farben können je nach Bildschirm leicht abweichen.",
+   "items": [
+    {
+     "name": "Armeegrün",
+     "file": "colors/Armeegrün.jpg"
+    },
+    {
+     "name": "Khaki",
+     "file": "colors/Khaki.jpg"
+    },
+    {
+     "name": "Grau",
+     "file": "colors/Grau.jpg"
+    },
+    {
+     "name": "Marine",
+     "file": "colors/Marine.jpg"
+    },
+    {
+     "name": "Blau",
+     "file": "colors/Blau.jpg"
+    },
+    {
+     "name": "Braun",
+     "file": "colors/Braun.jpg"
+    },
+    {
+     "name": "Rot",
+     "file": "colors/Rot.jpg"
+    },
+    {
+     "name": "Schwarz",
+     "file": "colors/Schwarz.jpg"
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "title": "Größentabelle",
+   "subtitle": "Alle Maße in cm – gemessen am liegenden Produkt.",
+   "cols": [
+    [
+     "Etiketten-",
+     "größe"
+    ],
+    [
+     "Alter",
+     ""
+    ],
+    [
+     "Bundweite",
+     "cm"
+    ],
+    [
+     "Hüftumfang",
+     "cm"
+    ],
+    [
+     "Länge",
+     "cm"
+    ],
+    [
+     "Gewicht",
+     "ca."
+    ]
+   ],
+   "widths": [
+    104,
+    74,
+    100,
+    108,
+    84,
+    104
+   ],
+   "rows": [
+    [
+     "120",
+     "5–6 J.",
+     "46",
+     "75",
+     "82",
+     "275 g"
+    ],
+    [
+     "130",
+     "7–8 J.",
+     "49",
+     "79",
+     "85",
+     "286 g"
+    ],
+    [
+     "140",
+     "9–10 J.",
+     "52",
+     "83",
+     "88",
+     "297 g"
+    ],
+    [
+     "150",
+     "11–12 J.",
+     "56",
+     "88",
+     "92",
+     "308 g"
+    ],
+    [
+     "160",
+     "12–13 J.",
+     "60",
+     "93",
+     "96",
+     "319 g"
+    ],
+    [
+     "170",
+     "14–15 J.",
+     "64",
+     "98",
+     "100",
+     "330 g"
+    ]
+   ],
+   "footnote": "Bundweite = halber Umfang, flach gemessen. Gewicht laut Hersteller.",
+   "image": "hero_cut.png"
+  }
+ ]
+}

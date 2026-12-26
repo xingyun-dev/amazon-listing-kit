@@ -1,0 +1,363 @@
+# -*- coding: utf-8 -*-
+"""参数化填上架模板：从零建链接，只改 Vorlage（zip 级换 sheet XML）。
+口径读 config/口径.yaml；品类映射读 config/mappings/<PRODUCT_TYPE>.json；路径全走参数。
+一批一调用，不再每批重写脚本。"""
+import argparse, re, sys, json, collections
+from pathlib import Path
+import openpyxl
+from lib.common import load_cfg, norm_api, build_header_map, color_family_of
+from lib.patch_xlsm import fill_sheet
+from lib.assert_filled import assert_filled
+
+SKILL = Path(__file__).resolve().parents[1]   # scripts/ 的上一级 = skill 根
+CFG = load_cfg()
+
+
+def load_mapping(product_type, mapping_path=""):
+    if mapping_path:
+        p = Path(mapping_path)
+        if not p.exists():
+            raise SystemExit(f"缺指定品类映射: {p}")
+        return json.loads(p.read_text(encoding="utf-8"))
+    p = SKILL / "config" / "mappings" / f"{product_type}.json"
+    if not p.exists():
+        raise SystemExit(f"缺品类映射: {p}（复制 PANTS.json 改名后按 Gültigewerte 调整）")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+class Tpl:
+    def __init__(self, path):
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        ws = wb["Vorlage"]
+        rows = list(ws.iter_rows(min_row=1, max_row=6, values_only=True))
+        self.api = {}; self.label = {}
+        for c in range(len(rows[3])):
+            a = rows[4][c] if c < len(rows[4]) else None
+            l = rows[3][c] if c < len(rows[3]) else None
+            if a:
+                self.api.setdefault(norm_api(a), c + 1)
+            if l:
+                self.label[c + 1] = str(l).replace("\xa0", " ").strip()
+        v = wb["Gültige Werte"]
+        self.valid = {}
+        for row in v.iter_rows(values_only=True):
+            if len(row) < 2 or not row[1]:
+                continue
+            key = str(row[1]).split(" - [")[0].replace("\xa0", " ").strip()
+            vals = [str(x).strip() for x in row[2:] if x not in (None, "")]
+            if vals:
+                self.valid.setdefault(key, set()).update(vals)
+        wb.close()
+
+    def col(self, prefix):
+        if prefix in self.api:
+            return self.api[prefix]
+        cand = [(c, a) for a, c in self.api.items()
+                if a.startswith(prefix) and len(a) > len(prefix) and a[len(prefix)] in "#."]
+        if not cand:
+            raise KeyError("模板里没有列 " + prefix)
+        cand.sort()
+        return cand[0][0]
+
+
+def _years(n):
+    n = str(int(n))
+    return "1 Jahr" if n == "1" else "%s Jahre" % n
+
+
+def norm_size(s):
+    s = (s or "").strip()
+    m = re.fullmatch(r"(\d+)\s*-\s*(\d+)\s*Years?", s, re.I)
+    if m: return (_years(m.group(1)), _years(m.group(2)))
+    m = re.fullmatch(r"(\d+)\s*Years?", s, re.I)
+    if m: return (_years(m.group(1)), "")
+    m = re.fullmatch(r"(\d+)\s*-\s*(\d+)\s*Months?", s, re.I)
+    if m: return ("%s Monate" % m.group(1), "%s Monate" % m.group(2))
+    m = re.fullmatch(r"(\d+)\s*Months?", s, re.I)
+    if m: return ("%s Monate" % m.group(1), "")
+    if re.fullmatch(r"\d+", s): return (s, "")
+    raise ValueError("无法识别的尺码: %r" % s)
+
+
+def norm_fabric(s):
+    s = (s or "").strip()
+    s = s.replace("Elastane", "Elasthan").replace("Elastan", "Elasthan")
+    s = s.replace("Viscose", "Viskose").replace("Cotton", "Baumwolle")
+    s = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"\1 %", s)
+    s = re.sub(r"\s*,\s*", ", ", s)
+    return s
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--tpl", required=True)
+    ap.add_argument("--data", required=True, help="产品表 xlsx（含文案列+分类+自定义SKU）")
+    ap.add_argument("--mainpos", required=True, help="主图位 json")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--product-type", default="PANTS")
+    ap.add_argument("--mapping", default="", help="可选：自定义品类映射 JSON 路径（默认读 config/mappings/<product_type>.json）")
+    ap.add_argument("--stats-out", default="")
+    args = ap.parse_args()
+
+    mp = load_mapping(args.product_type, args.mapping)
+    tpl = Tpl(args.tpl); C = tpl.col
+    cfg_brand = CFG["品牌与主体"]
+    BRAND = cfg_brand["品牌"]; ORIGIN = cfg_brand["Ursprungsland"]
+    MAIL, MAKER_MAIL = cfg_brand["GPSR_邮箱"]
+    tmpl_cfg = CFG["模板填写"]
+    QTY = tmpl_cfg["库存"]; LEAD_TIME = tmpl_cfg["备货时间"].split("=")[-1].strip()
+    QTY = int(QTY) if isinstance(QTY, str) else QTY
+    LEAD_TIME = int(LEAD_TIME) if str(LEAD_TIME).isdigit() else 2
+    ACTION = mp["action"]; IDTYPE = mp["id_type"]; THEME = mp["theme"]
+    main_pos = json.loads(Path(args.mainpos).read_text(encoding="utf-8"))
+
+    wb = openpyxl.load_workbook(args.data, read_only=True, data_only=True)
+    ws = wb[wb.sheetnames[0]]
+    rows = list(ws.iter_rows(values_only=True)); wb.close()
+    hdr = [str(h).strip() if h is not None else "" for h in rows[0]]
+    ix = {h: i for i, h in enumerate(hdr) if h}
+
+    def g(r, name):
+        v = r[ix[name]] if name in ix else None
+        return "" if v is None else str(v).strip()
+    def num(v):
+        if v in ("", None): return None
+        try:
+            f = float(v); return int(f) if f == int(f) else round(f, 2)
+        except Exception: return None
+
+    parents = []; child_map = collections.defaultdict(list); skipped = []
+    for r in rows[1:]:
+        if not g(r, "SKU"):
+            continue
+        par = g(r, "父SKU")
+        if not par:
+            parents.append(r)
+        else:
+            if "," in g(r, "亚马逊德国站颜色") or "," in g(r, "尺寸"):
+                skipped.append(g(r, "SKU")); continue
+            child_map[par].append(r)
+    groups = []
+    for p in parents:
+        psku = g(p, "SKU")
+        if psku not in child_map:
+            raise SystemExit("父体 %s 没有子体" % psku)
+        groups.append((p, child_map.pop(psku)))
+    if child_map:
+        raise SystemExit("存在找不到父体的子体: %s" % list(child_map)[:5])
+
+    # 校验节点合法
+    node_valid = tpl.valid.get("Empfohlene Stöbern-Kategorie", set())
+    all_nodes = [n for a in mp["audience"] for n in a["nodes"]]
+    for nd in all_nodes:
+        if nd not in node_valid:
+            raise SystemExit("节点不在合法值: %s" % nd)
+
+    grid = {}; warn = []
+    def put(row, col, value, tag):
+        if col is None:
+            raise KeyError(f"列定位失败（{tag}）：模板里找不到对应列，拒绝静默跳过")
+        if value in (None, ""): return
+        lab = tpl.label.get(col); vs = tpl.valid.get(lab) if lab else None
+        if vs and lab and "Preis" not in lab and not lab.startswith("Mengen") \
+                and "Stöbern-Kategorie" not in lab:
+            if str(value) not in vs:
+                warn.append("R%d C%d %s = %r 不在合法值" % (row, col, lab, value))
+        grid.setdefault(row, {})[col] = value
+
+    def profile(parent):
+        title = g(parent, "德语标题")
+        aud = None
+        for a in mp["audience"]:
+            if title.startswith(a["prefix"]):
+                aud = a; break
+        if not aud:
+            raise SystemExit("标题开头无法判定人群: %s" % title)
+        name = g(parent, "产品名称"); pattern = None
+        for kw, pat in mp["pattern_by_keyword"].items():
+            if kw in name: pattern = pat; break
+        cls = g(parent, "分类")
+        return dict(psku=g(parent, "SKU"), cls=cls, title=title, aud=aud, pattern=pattern,
+                    attr=mp["class_attr"][cls], highlight=g(parent, "德语亮点"),
+                    desc=g(parent, "五点描述(完整)"), bullets=[g(parent, "五点%d" % i) for i in range(1, 6)],
+                    kw=g(parent, "关键词"), kw250=g(parent, "250词"),
+                    fabric=norm_fabric(g(parent, "纤维成分(EU Fabric)")),
+                    weight=num(g(parent, "重量(g)")),
+                    dims=(num(g(parent, "长")), num(g(parent, "宽")), num(g(parent, "高"))),
+                    price=num(g(parent, "最终展示售价")), child_par=g(parent, "自定义SKU"))
+
+    def common(row, prof, fabric, weight, dims, price, part_no, model_name, kw250):
+        aud = prof["aud"]
+        put(row, C("product_type"), args.product_type, "type")
+        put(row, C("::record_action"), ACTION, "action")
+        put(row, C("variation_theme"), THEME, "theme")
+        put(row, C("item_name"), prof["title"], "title")
+        put(row, C("title_differentiation"), prof["highlight"], "highlight")
+        put(row, C("brand"), BRAND, "brand")
+        put(row, C("amzn1.volt.ca.product_id_type"), IDTYPE, "idtype")
+        for i, nd in enumerate(aud["nodes"], 1):
+            put(row, C("recommended_browse_nodes#%d" % i), nd, "node%d" % i)
+        put(row, C("model_name"), model_name, "modelname")
+        put(row, C("manufacturer"), BRAND, "maker")
+        put(row, C("product_description"), prof["desc"], "desc")
+        for i, b in enumerate(prof["bullets"], 1):
+            put(row, C("bullet_point#%d" % i), b, "bullet%d" % i)
+        put(row, C("generic_keyword"), kw250, "kw250")
+        put(row, C("lifestyle"), "Lässig", "lifestyle")
+        put(row, C("department"), aud["dept"], "dept")
+        put(row, C("target_gender"), aud["gender"], "gender")
+        put(row, C("age_range_description"), aud["age_range"], "age")
+        put(row, C("fabric_type"), fabric, "fabric")
+        put(row, C("item_type_name"), mp["item_type_name"], "itemtype")
+        put(row, C("special_size_type"), mp["special_size_type"], "spezsize")
+        put(row, C("fit_type"), prof["attr"]["fit"], "fit")
+        put(row, C("care_instructions"), "Maschinenwäsche", "care")
+        if prof["pattern"]: put(row, C("pattern"), prof["pattern"], "pattern")
+        put(row, C("apparel_fabric_stretch"), "Mittlere Elastizität", "stretch")
+        put(row, C("closure#1.type#1"), prof["attr"]["clo"], "closure")
+        put(row, C("outer#1.material#1"), mp["outer_by_class"][prof["cls"]], "outer")
+        put(row, C("special_feature#1"), "Atmungsaktiv", "sf1")
+        put(row, C("water_resistance_level"), "Nicht wasserfest", "water")
+        put(row, C("pants_form_type"), prof["attr"]["form"], "formtype")
+        put(row, C("style"), prof["attr"]["style"], "style")
+        put(row, C("front_style"), prof["attr"]["front"], "front")
+        put(row, C("leg#1.style"), prof["attr"]["leg"], "leg")
+        put(row, C("weave_type"), prof["attr"]["weave"], "weave")
+        put(row, C("pocket_description"), prof["attr"]["pocket"], "pocket")
+        put(row, C("has_pockets"), "Ja", "haspocket")
+        put(row, C("number_of_pockets"), 2, "npocket")
+        put(row, C("rise#1.style"), mp["size"]["rise"], "rise")
+        put(row, C("number_of_items"), 1, "nitems")
+        put(row, C("item_package_quantity"), 1, "npkg")
+        put(row, C("gift_options#1.can_be_messaged"), "Nein", "gift1")
+        put(row, C("gift_options#1.can_be_wrapped"), "Nein", "gift2")
+        put(row, C("condition_type"), "Neu", "cond")
+        put(row, C("country_of_origin"), ORIGIN, "origin")
+        put(row, C("is_this_product_subject_to_buyer_age_restrictions"), "Nein", "agelimit")
+        put(row, C("dsa_responsible_party_address"), MAIL, "dsa")
+        put(row, C("gpsr_safety_attestation"), "Ja", "gpsr")
+        put(row, C("gpsr_manufacturer_reference"), MAKER_MAIL, "gpsrmail")
+        put(row, C("item_weight#1.value"), weight, "weight")
+        put(row, C("item_weight#1.unit"), "Gramm", "weightunit")
+        put(row, C("item_package_weight#1.value"), weight, "pkgweight")
+        put(row, C("item_package_weight#1.unit"), "Gramm", "pkgunit")
+        for pcol, val in zip((C("item_package_dimensions#1.length.value"), C("item_package_dimensions#1.width.value"), C("item_package_dimensions#1.height.value")), dims):
+            put(row, pcol, val, "dim")
+        for ucol in (C("item_package_dimensions#1.length.unit"), C("item_package_dimensions#1.width.unit"), C("item_package_dimensions#1.height.unit")):
+            put(row, ucol, "Zentimeter", "dimunit")
+        put(row, C("list_price"), price, "listprice")
+        put(row, C("purchasable_offer#1.our_price"), price, "price")
+        put(row, C("fulfillment_availability#1.fulfillment_channel_code"), "Versand durch Händler (Standard)", "channel")
+        put(row, C("fulfillment_availability#1.quantity"), QTY, "qty")
+        put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD_TIME, "lead")
+        put(row, C("merchant_shipping_group"), "0", "shipping")
+        put(row, C("part_number"), part_no, "partno")
+
+    def fill_images(row, urls_by_pos, main_idx, tag, main_url_override=None):
+        """按 1-based 原图位号取主图（防中间空图位偏移、防 main_idx=None 崩溃）。"""
+        ordered = [(k, urls_by_pos[k]) for k in sorted(urls_by_pos) if urls_by_pos[k]]
+        if not ordered:
+            warn.append("R%d %s 无可用图片" % (row, tag)); return
+        main_url = main_url_override or (urls_by_pos.get(main_idx) if main_idx is not None else None)
+        used_pos = main_idx if (main_url and main_idx in urls_by_pos and urls_by_pos[main_idx] == main_url) else None
+        if not main_url:
+            used_pos, main_url = ordered[0]
+            warn.append("R%d %s 主图位 %r 无图，已回退图位 %d" % (row, tag, main_idx, used_pos))
+        put(row, C("main_product_image_locator"), main_url, tag + "main")
+        k = 1
+        for pos, u in ordered:
+            if pos == used_pos or u == main_url:
+                continue
+            put(row, C("other_product_image_locator_%d" % k), u, tag + "other%d" % k)
+            k += 1
+            if k > 8: break
+
+    def _pick_main(sku_key, fallback_sku=None):
+        info = main_pos.get(sku_key) or (main_pos.get(fallback_sku) if fallback_sku else None) or {}
+        if isinstance(info, int):
+            return info, None
+        m = info.get("main")
+        if m is None:
+            m = info.get("fallback")
+        try:
+            m_int = int(m) if m is not None else None
+        except Exception:
+            m_int = None
+        m_url = info.get("main_url") or (info.get("fallback_url") if info.get("main") is None else None)
+        return m_int, m_url
+
+    row = 7; stats = []
+    for parent, children in groups:
+        prof = profile(parent)
+        p_mi, p_murl = _pick_main(prof["psku"])
+        common(row, prof, prof["fabric"], prof["weight"], prof["dims"], prof["price"],
+               prof["child_par"], prof["kw"], prof["kw250"])
+        put(row, C("parentage_level"), "Eltern", "level")
+        put(row, C("contribution_sku"), prof["child_par"], "psku")
+        ref = children[0]   # 父体行主图取第一个子体代表行（与稳定版一致）
+        fill_images(row, {k: g(ref, "代理链接 %d" % k) for k in range(1, 10)}, p_mi, "P", p_murl)
+        row += 1
+        for r in children:
+            color = g(r, "亚马逊德国站颜色")
+            size_a, size_b = norm_size(g(r, "尺寸"))
+            sku = g(r, "自定义SKU"); cpar = g(r, "自定义父SKU")
+            if cpar != prof["child_par"]:
+                warn.append("R%d 自定义父SKU %r != %r" % (row, cpar, prof["child_par"]))
+            fam = color_family_of(color, mp["color_family"])
+            if not fam: warn.append("R%d 颜色 %r 无色系映射" % (row, color))
+            mat = mp["material_map"].get(g(r, "材质大类(EU Material)"))
+            if not mat: warn.append("R%d 材质 %r 无映射" % (row, g(r, "材质大类(EU Material)")))
+            common(row, prof, norm_fabric(g(r, "纤维成分(EU Fabric)")), num(g(r, "重量(g)")),
+                   (num(g(r, "长")), num(g(r, "宽")), num(g(r, "高"))), num(g(r, "最终展示售价")),
+                   sku, g(r, "关键词"), g(r, "250词"))
+            # 261221DE 级联下拉冲突自护：月龄尺码(Monate) 在 Kind 下拉空白，自动切为 Kleinkind/Baby
+            if size_a and size_b == size_a:
+                size_b = ""
+            if ("Monate" in size_a or "Monate" in size_b) and prof["aud"]["age_range"] == "Kind":
+                age_valid = (tpl.valid.get("Altersgruppe (Beschreibung)", set())
+                             or tpl.valid.get("Altersbereich", set())
+                             or tpl.valid.get("Beschreibung der Altersgruppe", set()))
+                safe_age = "Kleinkind" if (not age_valid or "Kleinkind" in age_valid) else "Baby"
+                put(row, C("age_range_description"), safe_age, "age_cascade")
+                warn.append("R%d %s 月龄尺码(%s)原年龄组 Kind 触发级联冲突，已自动改写为 %s" % (row, sku, size_a, safe_age))
+            put(row, C("parentage_level"), "Kind", "level")
+            put(row, C("contribution_sku"), sku, "sku")
+            put(row, C("child_parent_sku_relationship"), cpar, "parent")
+            put(row, C("model_number"), g(r, "SKU"), "model")
+            put(row, C("color#1.standardized_values"), fam, "colorfam")
+            put(row, C("color#1.value"), color, "color")
+            sz = mp["size"]
+            put(row, C("bottoms_size#1.size_system"), sz["system"], "sizesys")
+            put(row, C("bottoms_size#1.size_class"), sz["class"], "sizeclass")
+            put(row, C("bottoms_size#1.size"), size_a, "size")
+            put(row, C("bottoms_size#1.size_to"), size_b, "sizeto")
+            put(row, C("bottoms_size#1.body_type"), "Regular", "body")
+            put(row, C("material#1"), mat, "material")
+            c_mi, c_murl = _pick_main(g(r, "SKU"), prof["psku"])
+            fill_images(row, {k: g(r, "代理链接 %d" % k) for k in range(1, 10)}, c_mi, "C", c_murl)
+            stats.append((row, sku, cpar, color, size_a, size_b, THEME, fam, mat))
+            row += 1
+
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    info = fill_sheet(args.tpl, args.out, "Vorlage", 7, grid)
+    # 写后静态断言：列定位/价格/双邮箱/SKU/父子/尺码组/枚举/变体键，几秒内拦住结构错误
+    chk = assert_filled(args.out)
+    print(f"[fill] 写后断言通过: {chk['rows']} 行（父 {chk['parents']} / 子 {chk['children']}），"
+          f"价格列 {chk['price_col']} / GPSR第二邮箱列 {chk['maker_mail_col']}")
+    print(f"[fill] 父体 {len(groups)} + 子体 {len(stats)} = {len(groups)+len(stats)} 行；跳过空壳 {len(skipped)}")
+    print(f"[fill] 写出 {args.out} ({Path(args.out).stat().st_size} 字节) {info}")
+    if warn:
+        wc = collections.Counter(re.sub(r" = .*", "", re.sub(r"^R\d+ C\d+ ", "", w)) for w in warn)
+        print(f"[fill] 告警 {len(warn)} 条: " + "; ".join(f"{k}×{v}" for k, v in wc.most_common(6)))
+    else:
+        print("[fill] 无告警：枚举取值全部合法")
+    print("[fill] 快速通道(quick)：本次仅填表 + 写后断言，未跑本地预检与红框 COM 检查；"
+          "产物标「未校验」，上传前请回复「补检」（直接对已填文件补跑，不重填）")
+    if args.stats_out:
+        Path(args.stats_out).write_text(json.dumps(
+            {"parent_count": len(groups), "child_count": len(stats), "skipped": skipped,
+             "rows": len(groups) + len(stats), "warnings": warn}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

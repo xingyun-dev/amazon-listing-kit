@@ -1,0 +1,52 @@
+{
+  "_说明": "PANTS 品类填模板映射。来自 261221DE 实测验证（BLOCKER0/红框0/上传成功）。新品类复制本文件改名 <PRODUCT_TYPE>.json 后按 Gültige Werte 调整合法值。",
+  "product_type": "PANTS",
+  "action": "Erstellen oder Ersetzen (Vollständige Aktualisierung)",
+  "id_type": "GTIN-Freistellung",
+  "theme": "GRÖSSE/FARBE",
+  "item_type_name": "Hose",
+  "special_size_type": "Standard",
+
+  "color_family": {
+    "Schwarz": "Schwarz", "Dunkelschwarz": "Schwarz", "Grau": "Grau", "Dunkelgrau": "Grau", "Hellgrau": "Grau",
+    "Rot": "Rot", "Wein": "Rot", "Weinrot": "Rot", "Weiß": "Weiß", "Weiss": "Weiß", "Creme": "Cremefarben",
+    "Grün": "Grün", "Armeegrün": "Grün", "Dunkelgrün": "Grün", "Hellgrün": "Grün", "Minzgrün": "Grün",
+    "Blau": "Blau", "Marine": "Blau", "Dunkelblau": "Blau", "Hellblau": "Blau", "Himmelblau": "Blau",
+    "Khaki": "Beige", "Beige": "Beige", "Braun": "Braun", "Kaffee": "Braun", "Lila": "Lila", "Rosa": "Rosa", "Orange": "Orange", "Gelb": "Gelb"
+  },
+  "material_map": {
+    "Polyester": "Polyester", "Polyester Blend": "Polyester-Mischung", "Cotton": "Baumwolle",
+    "Cotton Blend": "Baumwollmischung", "Viscose Blend": "Viskosemischung", "Nylon": "Nylon", "Nylon Blend": "Nylonmischung"
+  },
+  "outer_by_class": {
+    "A": "Synthetik", "B": "Synthetik", "C": "Denim", "D": "Synthetik", "E": "Synthetik", "F": "Synthetik", "G": "Synthetik",
+    "KIDS_WAFFLE": "Synthetik", "KIDS_CARGO_JOGGER": "Synthetik", "KIDS_CARGO_WIDE": "Synthetik", "KIDS_FLEECE_CARGO": "Synthetik", "GIRLS_CARGO": "Synthetik"
+  },
+  "class_attr": {
+    "A": {"form": "Jogginghose", "clo": "Elastischer Bund", "fit": "Gerade", "weave": "Glatt", "style": "Sportlich", "pocket": "Utility-Tasche", "front": "Flache Vorderseite", "leg": "Gerade"},
+    "B": {"form": "Jogginghose", "clo": "Elastischer Bund", "fit": "Gerade", "weave": "Köper", "style": "Sportlich", "pocket": "Utility-Tasche", "front": "Flache Vorderseite", "leg": "Gerade"},
+    "C": {"form": "Cargo", "clo": "Elastischer Bund", "fit": "Weit geschnitten", "weave": "Köper", "style": "Sportlich", "pocket": "Aufgesetzte Tasche", "front": "Flache Vorderseite", "leg": "Weit"},
+    "D": {"form": "Cargo", "clo": "Elastischer Bund", "fit": "Gerade", "weave": "Glatt", "style": "Sportlich", "pocket": "Aufgesetzte Tasche", "front": "Flache Vorderseite", "leg": "Gerade"},
+    "E": {"form": "Cargo", "clo": "Elastischer Bund", "fit": "Gerade", "weave": "Köper", "style": "Sportlich", "pocket": "Nahttasche", "front": "Flache Vorderseite", "leg": "Gerade"},
+    "F": {"form": "Jogginghose", "clo": "Elastischer Bund", "fit": "Gerade", "weave": "Glatt", "style": "Sportlich", "pocket": "Nahttasche", "front": "Flache Vorderseite", "leg": "Gerade"},
+    "G": {"form": "Cargo", "clo": "Elastischer Bund", "fit": "Gerade", "weave": "Köper", "style": "Sportlich", "pocket": "Aufgesetzte Tasche", "front": "Flache Vorderseite", "leg": "Gerade"},
+    "KIDS_WAFFLE": {"form": "Jogginghose", "clo": "Elastischer Bund", "fit": "Gerade", "weave": "Glatt", "style": "Sportlich", "pocket": "Nahttasche", "front": "Flache Vorderseite", "leg": "Gerade"},
+    "KIDS_CARGO_JOGGER": {"form": "Cargo", "clo": "Elastischer Bund", "fit": "Gerade", "weave": "Köper", "style": "Sportlich", "pocket": "Utility-Tasche", "front": "Flache Vorderseite", "leg": "Gerade"},
+    "KIDS_CARGO_WIDE": {"form": "Cargo", "clo": "Elastischer Bund", "fit": "Weit geschnitten", "weave": "Köper", "style": "Sportlich", "pocket": "Aufgesetzte Tasche", "front": "Flache Vorderseite", "leg": "Weit"},
+    "KIDS_FLEECE_CARGO": {"form": "Cargo", "clo": "Elastischer Bund", "fit": "Gerade", "weave": "Köper", "style": "Sportlich", "pocket": "Utility-Tasche", "front": "Flache Vorderseite", "leg": "Gerade"},
+    "GIRLS_CARGO": {"form": "Cargo", "clo": "Elastischer Bund", "fit": "Weit geschnitten", "weave": "Köper", "style": "Sportlich", "pocket": "Aufgesetzte Tasche", "front": "Flache Vorderseite", "leg": "Weit"}
+  },
+  "audience": [
+    {"prefix": "Baby", "dept": "Baby - Jungen", "gender": "Männlich", "age": "Baby", "age_range": "Baby", "nodes": ["Fashion > Baby > Bekleidung > Jungen (0 -24 Monate) > Hosen (1981057031)"]},
+    {"prefix": "Jungen", "dept": "Jungen", "gender": "Männlich", "age": "Kind", "age_range": "Kind", "nodes": ["Fashion > Jungen > Bekleidung > Activewear > Hosen (1981156031)", "Fashion > Jungen > Bekleidung > Hosen (1981201031)"]},
+    {"prefix": "Mädchen", "dept": "Mädchen", "gender": "Weiblich", "age": "Kind", "age_range": "Kind", "nodes": ["Fashion > Mädchen > Bekleidung > Activewear > Hosen (1981242031)", "Fashion > Mädchen > Bekleidung > Hosen & Capris für Mädchen (1981289031)"]},
+    {"prefix": "Kinder", "dept": "Unisex Kinder", "gender": "Unisex", "age": "Kind", "age_range": "Kind", "nodes": ["Fashion > Mädchen > Bekleidung > Activewear > Hosen (1981242031)", "Fashion > Mädchen > Bekleidung > Hosen & Capris für Mädchen (1981289031)"]}
+  ],
+  "pattern_by_keyword": {"印花": "Sterne", "星星": "Sterne", "恐龙": "Sterne", "刺绣": "Tierdruck", "小马": "Tierdruck", "纯色": "Einfarbig"},
+  "size": {"class": "Alter", "system": "DE/NL/SE/PL", "height_type": "留空(防90248)", "rise": "Mittlere Taille"},
+  "age_range_rule": {
+    "_来源": "261221DE 级联下拉冲突实测",
+    "月龄单位": "Monate", "岁单位": "Jahr/Jahre",
+    "月龄年龄组": "Kleinkind 或 Baby（Kind 下只有 1-18 Jahre，月龄下拉空白=级联冲突）"
+  }
+}

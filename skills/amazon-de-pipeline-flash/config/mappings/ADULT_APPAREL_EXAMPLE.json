@@ -1,0 +1,110 @@
+{
+  "_说明": "通用成人服装（男女装/中性、非亮片）填表配置模板，配合 scripts/fill_template_adult.py 使用。\n使用方法：复制本文件改名为 config/mappings/<系列名>.json，先跑 probe_tpl.py 核对目标 .xlsm 的 Gültige Werte，再按实际品类修改 types 里的来源表/输出名/节点/人群/材质即可，无需修改 Python 脚本。",
+  "series": "ADULT_APPAREL_EXAMPLE",
+  "common": {
+    "action": "Erstellen oder Ersetzen (Vollständige Aktualisierung)",
+    "id_type": "GTIN-Freistellung",
+    "theme": "GRÖSSE/FARBE",
+    "department": "Herren",
+    "target_gender": "Männlich",
+    "age_range_description": "Erwachsener",
+    "compliance_age_range": "men",
+    "outer_material_rules": [
+      ["Baumwolle", "Baumwolle"],
+      ["Cotton", "Baumwolle"],
+      ["Samt", "Samt"],
+      ["Denim", "Denim"],
+      ["Wolle", "Wolle"]
+    ],
+    "outer_material_default": "Synthetik",
+    "outer_material_fallback": "Synthetik",
+    "special_feature": null,
+    "water_resistance_level": "Nicht wasserfest",
+    "special_size_type": "Standard",
+    "fit_type": "Regulär",
+    "weave_candidates": ["Plain", "Glatt", "Leinwandbindung"],
+    "care_instructions": "Maschinenwäsche",
+    "pattern": "Einfarbig",
+    "pattern_rules": [
+      ["条纹", "Gestreift"],
+      ["格子", "Kariert"],
+      ["印花", "Bedruckt"]
+    ],
+    "compliance_is_handmade": "Nein",
+    "compliance_printing_method": "Keine Drucke",
+    "size_system": "DE/NL/SE/PL",
+    "size_class": "Alphanumerisch",
+    "body_type": "Regular",
+    "height_type": "Regular",
+    "extra_fields": {},
+    "size_map": {
+      "XXS": "XXS (xx_s)", "XS": "XS (x_s)", "S": "S (s)", "M": "M (m)",
+      "L": "L (l)", "XL": "XL", "XXL": "XXL (xx_l)", "XXXL": "3XL",
+      "XXXXL": "4XL", "XXXXXL": "5XL"
+    },
+    "fam_map": {
+      "Schwarz": "Schwarz", "Grau": "Grau", "Dunkelgrau": "Grau", "Hellgrau": "Grau",
+      "Weiß": "Weiß", "Weiss": "Weiß", "Rot": "Rot", "Wein": "Rot", "Weinrot": "Rot",
+      "Rosa": "Rosa", "Lila": "Lila", "Deep Lila": "Lila",
+      "Grün": "Grün", "Armeegrün": "Grün", "Minzgrün": "Grün", "Olivgrün": "Grün",
+      "Blau": "Blau", "Dunkelblau": "Blau", "Marine": "Blau", "Hellblau": "Blau",
+      "Beige": "Beige", "Khaki": "Beige", "Braun": "Braun", "Kaffee": "Braun",
+      "Gelb": "Gelb", "Orange": "Orange", "Gold": "Gold", "Silber": "Silber"
+    },
+    "mat_map": {
+      "Polyester": "Polyester",
+      "Polyester Blend": "Polyester-Mischung",
+      "Polyester Elastane": "Polyester-Mischung",
+      "Polycotton Blend": "Polybaumwolle",
+      "Cotton": "Baumwolle",
+      "Cotton Blend": "Baumwollmischung",
+      "Viscose Blend": "Viskosemischung",
+      "Nylon": "Nylon",
+      "Nylon Blend": "Nylonmischung"
+    }
+  },
+  "types": {
+    "SHIRT_MEN": {
+      "template": "SHIRT.xlsm",
+      "out_name": "上架模板_SHIRT_男装上衣_{parents}父体.xlsm",
+      "sources": ["product_示例男装T恤_03_列.xlsx"],
+      "size_prefix": "shirt_size",
+      "department": "Herren",
+      "target_gender": "Männlich",
+      "compliance_age_range": "men",
+      "nodes": "<请替换为 probe_tpl.py 查出的真实节点>",
+      "item_type": "T-Shirt",
+      "lifestyle": "Lässig",
+      "style": "Klassisch",
+      "mat_map": {
+        "Polyester": "Polyester",
+        "Polyester Blend": "Polyester Mischung",
+        "Polyester Elastane": "Polyester Mischung",
+        "Polycotton Blend": "Polybaumwolle",
+        "Cotton": "Baumwolle",
+        "Cotton Blend": "Baumwollmischung",
+        "Viscose Blend": "Viskose-Mischung",
+        "Nylon": "Nylon",
+        "Nylon Blend": "Nylon-Mischung"
+      },
+      "extra_fields": {}
+    },
+    "PANTS_WOMEN": {
+      "template": "PANTS.xlsm",
+      "out_name": "上架模板_PANTS_女装休闲裤_{parents}父体.xlsm",
+      "sources": ["product_示例女装长裤_03_列.xlsx"],
+      "size_prefix": "bottoms_size",
+      "department": "Damen",
+      "target_gender": "Weiblich",
+      "compliance_age_range": "women",
+      "nodes": "<请替换为 probe_tpl.py 查出的真实节点>",
+      "item_type": "Hose",
+      "lifestyle": "Lässig",
+      "style": "Klassisch",
+      "rise_style": "Mittlere Taille",
+      "split_on_var_dup": true,
+      "extra_fields": {}
+    }
+  },
+  "parent_image_fallback": {}
+}

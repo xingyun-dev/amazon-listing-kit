@@ -1,0 +1,29 @@
+name: 新品类映射申请
+description: 请求新增或完善某个亚马逊德国站类目的 mapping 配置
+title: "[Category] "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: product_type
+    attributes:
+      label: 亚马逊模板 product_type 名称
+      placeholder: 例如：DRESS / SHOES / PET_TOY / KITCHEN_TOOLS
+    validations:
+      required: true
+  - type: dropdown
+    id: group
+    attributes:
+      label: 大类归属
+      options:
+        - 成人服装
+        - 童装 / 婴童
+        - 非服装跨类目
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 差异说明 / 必填字段 / 遇到的问题
+      placeholder: 描述该类目与现有 mappings 示例的字段差异或期望默认值
+    validations:
+      required: true

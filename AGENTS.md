@@ -1,0 +1,143 @@
+# AGENTS.md — 亚马逊德国站整链（flash 版）通用入口
+
+> 任何支持 `AGENTS.md` 的编码/办公 agent（Codex、Antigravity、Cursor、豆包工作 等）读到这里都能接手。
+> WorkBuddy 用户可以用 `python install.py --target workbuddy` 把各 skill 装成原生技能，效果相同。
+
+## 你是谁、要做什么
+
+你是「亚马逊德国站精铺整链（flash 版）」的编排者。用户会给一个**批次文件夹**（里面有 ERP 导出的商品表、Amazon 后台下载的空白模板 `.xlsm`），你把这一批货从原始表格一路做到**可直接上传的 flat file 上架模板**（外加 SKU 绑定表、预检报告、红框终检日志、交付说明）。
+
+## 必读顺序（不许跳）
+
+1. `skills/amazon-de-pipeline-flash/SKILL.md` —— 主编排手册（14 节点、五条红线、三杠杆命令、自校验）。
+2. `skills/amazon-de-pipeline-flash/config/口径.yaml` —— **唯一权威**：数值、上限、品牌、邮箱、定价、库存、硬规则全在这。文件是 JSON 兼容写法（UTF-8，带 `#` 注释），用 Python `json` 读，**不需要 PyYAML**。任何文档/脚本与它冲突，**一律以它为准**。
+3. 走到某一步，再读该步对应的单功能 skill：`skills/<名字>/SKILL.md`（清单见文末）。
+4. 新手说明与名词解释见 `使用指南_小白版.md`。
+
+## 路径约定
+
+本包放在哪都行，脚本全部按 `__file__` 相对定位，没有硬编码绝对路径：
+
+```bash
+# 以包根目录为当前目录（或写成绝对路径）
+export PY=python                        # 你的 Python 3.10+
+export KIT=<本文件夹>
+export S="$KIT/skills/amazon-de-pipeline-flash/scripts"
+"$PY" "$S/gate.py" --help
+```
+
+Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash\scripts"`。
+
+## 开工前必须问清（不可省）
+
+- 用户这批**跑到第几步**（0–3 / 4.5 / 5 / 5.5 / 6 / 8）？没确认前**不要改任何文件**。
+- 用户给的是**批次文件夹**（未整理）还是已经整理好的 `交付/`？未整理先走 −1 入料、−0.5 建目录。
+- 品类属于哪一类：① **童装裤**（`fill_template.py` + `PANTS.json`，已内置 `Monate+Kind` 级联自护）；② **成人男女装多品类**（`fill_template_adult.py` + `ADULT_APPAREL_EXAMPLE.json` / `ADULT_GLITTER.json`，全属性配置驱动）；③ **非服装跨类目**（`fill_template_generic.py` + `GENERIC_NON_APPAREL_EXAMPLE.json`，支持变体与独立单品）。
+
+## 记忆与流程包怎么分工（2026-12-26 用户定，不可省）
+
+用户说“记住”和“写进包”是两件事，**别混着办**：
+
+| 用户说 | 你要做 | 不要做 |
+|---|---|---|
+| “**记一下**” | 只写长期记忆（偏好/口径指针），不动包 | 不要擅自改包、不要升版本 |
+| “**写进流程包**” / “改进包” | 直接改包 + bump 小版本 + 重打包 + 两处安装 + `--doctor`，不必再问 | 不要只写记忆就交付 |
+| “**攒着一起出**” | 只把规则暂记为待办，攒到 3–5 条一起出一个小版本 | 不要每条都升版本 |
+
+归属判定（一句话问句）：**换个人、换台电脑用这个包，这条规则还成立吗？**
+
+- 成立 → 写进 `config/口径.yaml`（数值放参数块）＋必要时 `SKILL.md` 红线，并写清来源与日期（照 `_用户口径YYYY-MM-DD` 写法）
+- 只对本批/本次成立（一次性参数、这批的例外） → 只写记忆，**绝不许写进口径当默认值**
+- 工作方式类（快慢、是否擅自扩范围、报告格式偏好） → 记忆，长期通用的才进包
+
+写包必须同时做到（缺一项就算没改完）：
+
+1. 数值与文字同步：`probe_main_image.get_params()` 会断言「服装类」那段文字含 `edge>=x.xx / bg>=x.xx / near>=x.xx / skin>=x.xxx`，只改数值不改文字＝运行即抛错。
+2. 镜像副本同步：`flash` 脚本与对应独立 skill 共 6 对镜像副本必须保持字节级一致（`install.py --doctor` 第 6 项强制校验 SHA-256）。
+3. 版本三处同步：`口径.yaml` 的 `_版本` + 补一条 `_变更记录`（写清楚为什么改、实测数据、代价）+ `BUILD_INFO.json` 的 `short_version`/`flash_version`/`built_at`/`local_patch`。
+4. 改完跑 `install.py --doctor`（六项全 PASS）＋相关脚本的最小回归（新旧产物对比），**没验证不上版**。
+5. 两处安装（用户级 skills 目录）逐文件哈希一致，旧 zip 保留可回退。
+6. 涉及交付正确性的规则（白底判据、字节闸、必填字段、门禁）**当天出**，不等攒批。
+
+**反例（本包真实踩过）**：记忆里“去重合规后 ≥20 词即可”与口径“每格满载 230 字节”互相打架，导致 20 词、187 字节被当成合格、250 词表偏少。规则分散在两处就一定会出现这种互斥——有冲突时**一律以 `口径.yaml` 为准**，并把记忆收敛成一句指针。
+
+## 十条铁律（违反即算失败）
+
+1. **先读 `口径.yaml`**，再动手；数值不猜、边界不放宽。
+2. **实物为准，存疑就问**：分类/面料看 1600×1600 原图（产品表图片链接列），拿不准就停下来把原图给用户确认，**不许拍板**。
+3. **不编造**：卖点必须有产品表出处；品名不等于功能（写"加绒"要有内里证据）。
+4. **写后断言必跑**：任何填表器写完都调 `lib/assert_filled.py`（列定位/价格/划线价倒挂/双邮箱格式与覆盖率/主图 URL/SKU/99022 全服装前缀/90193/R02b 级联冲突/枚举/variation_theme 一致性/VAR_DUP）。
+5. **父子结构以产品表大链接为准**：`assert_parents_match.py` 必须 exit 0；不许为消 `VAR_DUP` 擅自拆大链接。
+6. **颜色原值逐行透传**：`color#1.value` 严禁去 `01# ` 前缀/归一化；色系查表放 `standardized_values`。
+7. **上传前必须 `gate.py --tier full` 且退出码 0**：6 项硬检查（写后断言/父子结构/本地预检/红框含阳性对照/绑定表/占用体检）全 PASS 才可交付。
+   - 非 Windows 跑不了红框：gate 会标 `SKIP` 并返回**退出码 2**，此时**不可上传**，须在 Windows 机器上补跑 full。
+8. **交付目录是唯一出口**，不静默覆盖、被 `~$` 锁住只报告不擅自处理；落盘后跑 `check_locks.py`。
+9. **不重写算法脚本**（看图批量化、文案求解、250词打包、红框、预检、A+ 渲染都在包里，一批一调用、传参即可）；**不要每批新建一次性填表脚本**，品类差异改 `config/mappings/*.json`。
+10. **同表不拆分**；A+ 图是可选最后一步，用户说不做就跳过，不阻塞交付。
+
+## 14 个节点一眼看完
+
+| 步 | 做什么 | 用哪个 skill / 脚本 |
+|---|---|---|
+| −1 | 入料整理（批量解压/改名/合并） | `erp-folder-pipeline` |
+| −0.5 | 建当日目录 | `scripts/vendor/prepare_delivery_dirs.ps1`（仅 Windows） |
+| 0–3（一站式可选） | 体检→合并→编号→建列 | `scripts/run_stage1.py`（支持 `--mode suggest|apply` 与 `--dry-run`，自动读 `口径.yaml`） |
+| 0 | 原表体检 | `erp-product-table-patch-log`（含 DE 运营前置风控） |
+| 1 | 回写父SKU | `amazon-variation-link-merging`（`--suggest` 两级召回确认后再合并） |
+| 2 | 颜色编号 | `amazon-variation-color-numbering` |
+| 3 | 加列（价格/自定义SKU等） | `erp-columns-builder`（默认正则兼容 `DE:20%利润价格` 与 `亚马逊-DE`；`--drop-empty-sku-col`） |
+| 4 | 看图分类 + 取词 + 写文案 | `scripts/batch_image_review.py`（支持 `--category-mode`/`--closeup-mode`/Keep-Alive/断点缓存） → `amazon-de-listing-copy-v2`（+ `amazon-de-competitor-keywords` 反查竞品）→ `scripts/solve_title_hl.py` / `solve_bullets.py` / `validate.py` / `fill_copy.py` |
+| 4.5 | 回填关键词 / 250词 | `amazon-de-250-words-backfill`；打包用 `scripts/vendor/pack_250_cells.py`（`--exclude-text` / `--dedup-root`，关键词保留 `für/mit/for`） |
+| 4.5后 | 合规体检（强制） | `scripts/audit_official.py` + `scripts/gen_audit_report.py`（含欧盟高危宣称与 `kw_coverage` 覆盖率） |
+| 4.6 | 分流闸门 + 参考类目节点清单 | `scripts/suggest_nodes.py`（自动解析 `.xlsm` 输出 `<批次>_类目节点清单.md` 及 `--mapping` 体检） |
+| 5.5 | 填模板 | `scripts/fill_template.py` / `scripts/fill_template_adult.py` / `scripts/fill_template_generic.py` |
+| 6 | 上传报错回修 | `amazon-flatfile-error-fix` |
+| 7 | 复盘沉淀 | 三问 |
+| 8 | A+ 图（可选，最后做） | `amazon-aplus-studio` |
+
+## 包里带哪些 skill
+
+| skill | 用途 |
+|---|---|
+| `amazon-de-pipeline-flash` | 主编排（14 节点 + 口径 + 全部脚本） |
+| `amazon-de-listing-copy-v2` | 第 4 步：分类、种子词、标题/亮点/五点求解与合规规则 |
+| `amazon-de-competitor-keywords` | 第 4 步：前台竞品反查取词 |
+| `amazon-de-250-words-backfill` | 第 4.5 步：关键词表清洗与 250 词打包回填 |
+| `amazon-de-sku-binding-map` | SKU 绑定表（ImportSkuMap）规则 |
+| `amazon-flatfile-error-fix` | 第 6 步：flat file 上传报错预防与回修 |
+| `amazon-aplus-studio` | 第 8 步：A+ 图（读产品表→plan→渲染 970×600/970×300 + 文案 lint + 去水印） |
+| `amazon-white-bg-main-image` | 主图白底处理（A+ 与主图环节用） |
+| `amazon-variation-color-numbering` | 第 2 步：变体颜色序号前缀 |
+| `amazon-variation-link-merging` | 合并大链接的规则参考 |
+| `amazon-de-new-variant-fill` | 给已有大链接添加新变体（按需） |
+| `erp-folder-pipeline` | 第 −1 步：入料整理 |
+| `erp-product-table-patch-log` | 第 0 步：产品表体检/补值/台账 |
+| `erp-columns-builder` | 第 3 步：加列（定价、自定义SKU 等） |
+| `erp-de-markup-pricing` | 德国站倍率/尾数定价（列构造子项） |
+| `custom-sku-prefix-columns` | 自定义SKU前缀列（列构造子项） |
+
+> 稳定版 `amazon-de-pipeline` **不在包内**：flash 与它完全隔离，不要去找它、也不要去调它。
+
+## 交付判定的唯一标准
+
+```bash
+"$PY" "$S/gate.py" --tpl-dir "<批次>/交付/上架模板" --src-dir "<批次>/交付" --batch <批次> --tier full
+# 退出码 0 = 全部 PASS 可上传；1 = 有 FAIL（看矩阵与明细 + FIX_HINTS 修复建议）；2 = 有跳过项（非 Windows 缺红框，不可上传）
+# 全包健康体检（py_compile + 口径一致性 + 文档断链 + 环境/PS）
+"$PY" "<本文件夹>/install.py" --doctor
+```
+
+报告写到 `--out-dir`（默认与模板同目录）：`交付门禁_<批次>.md` / `.json`（逐模板 PASS/FAIL 矩阵 + 逐项耗时 + 源表识别）。
+
+## 解释器与 Shell 环境（每台机器各自确认一次）
+
+- **解释器**：本包不预设任何绝对路径（自 v2.21.9 起移除了旧的写死 conda 路径）。第一次用先跑 `python "<本文件夹>/install.py" --check`，它打印的 `Python : x.xx | <路径>` 里那串路径就是本包各处命令的 `PY`。要求 3.10+，且 `openpyxl` / `Pillow` / `numpy` / `scipy` / `opencv` 五项齐备；缺项它会直接打印 pip 修复命令。凡是 `PY` 指错解释器，第 4 步文案脚本与主图脚本会因缺依赖当场报错。
+- **PowerShell 约定**：Windows 上执行 `.ps1` 用 `powershell`（5.1 可用，本包 6 个 `.ps1` 均保留 UTF-8 BOM、语法 0 错误）；`add_batch.ps1` 已注入 `PYTHONUTF8=1`、支持 `-Python` 显式指定解释器、退出码校验与临时文件清理。`Resolve-Python` 探测优先级：`-Python` 参数 → PATH 里的 `python` → `%USERPROFILE%\.conda\envs\amazon-de-flash\python.exe` → `%LOCALAPPDATA%\Doubao\User Data\sandbox_runtime\bases`（自动排除 `WindowsApps` 假 stub 并验证 `import openpyxl`）。
+
+## 提速与省 Token 执行策略（默认启用，v2.23）
+
+1. **第 4 步前置一站式与小分片并行**：用 `scripts/prep_copy_stage.py` 一条命令完成写 `分类` 列（含锚点校验）、路线 B 采词过滤、并行 250 词打包与切分片；待写大链接 `≥ 12` 款时，按 **6–8 款/片** 并行委派多个轻量模型（`flash`）子代理各自跑通求解与 `validate.py` 后仅回传简短汇总，缩短木桶效应。
+2. **联系表优先 + Step 1 顺手建档（看图隔离出主对话）**：严禁把多张 `.png`/`.jpg` 直接读入主会话；先用只读子代理并行扫 12 格 `联系表_*.jpg` 粗筛淘汰明显不同款，仅对真相似款打开单图/特写，并在 Step 1 核验时同步记录领型/袖长/裤脚/口袋/有无加绒实拍/受众/建议分类，避免 Step 4 重复看图。
+3. **脚本级按表并行**：`run_stage1.py --jobs 4`、`fill_copy.py --jobs 0`（自动并行）、`gate.py` 默认多线程并发调度；只读阶段 `run_stage1.py --mode suggest` 与 `batch_image_review.py` 可同时并行启动；遇需人工裁决的自动合并冲突使用 `merge_variation_links.py --no-auto`（或 `run_stage1.py --no-auto-merge`）。
+4. **三段式会话切分**：常规大批次按 **`−1 → 3`**、**`4 → 4.6`**、**`5.5 → 6`** 三段落盘推进；每段结束产物完整落盘后再提示 `/compact` 或新开会话，避免批中压缩重读规则。
+5. **打包确认 + 门禁节流**：开工前一次确认目标步数、合并清单、SKU 前缀、取词路线（A/B）与是否做第 8 步 A+ 图；步骤 5.5 调试期默认 `quick` 档（含写后断言），定稿上传前跑唯一一次 `gate.py --tier full`。

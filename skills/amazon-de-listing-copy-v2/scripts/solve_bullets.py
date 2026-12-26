@@ -1,0 +1,276 @@
+# -*- coding: utf-8 -*-
+"""Generate Amazon DE five-bullet copy in official Seller Central Europe format.
+
+Usage:
+  python solve_bullets.py <params.json> <out.json> [--min 200] [--max 254] [--banned-extra "herren,damen"]
+
+Input JSON: list of objects:
+  {"sku": "...", "bullets": [{"h": "Header phrase", "c": ["Clause one", "Clause two", ...]}, ... 5 items]}
+
+Each bullet is assembled as  "<Header>: <clause>; <clause>; ..."  (semicolon-separated
+sentence fragments, uppercase start, NO ending punctuation, no full stops inside).
+The solver picks, for each bullet, the subset of clauses whose total length lands in
+[--min, --max] (default 200-254 characters, official EU guideline: <255 per bullet),
+preferring the longest fitting text; clauses keep their given order.
+
+Hard checks (fail the run):
+  - exactly 5 bullets
+  - header starts uppercase, contains no colon / bracket, body starts uppercase
+  - no trailing sentence punctuation and no "." inside a bullet
+  - no "&", no "【】", no bad symbols/emoji, no banned/promotional/absolute-claim/EU-medical wording
+
+Output JSON: list of {sku, bullets, b1..b5} (bullets joined with "<br><br>").
+"""
+import argparse
+import collections
+import json
+import os
+import re
+from itertools import combinations
+
+# 跨品类通用禁词（品牌 + 礼品/节日）；错季/错品类词请按批次通过 --banned-extra 传入（避免误伤秋冬/加绒款）
+BANNED_STEMS = ("geschenk", "geburtstag", "weihnacht", "einschulung", "überraschung", "gutschein")
+BANNED = [
+    "nike", "adidas", "puma", "champion", "under armour", "fruit of the loom",
+    "new balance", "calvin klein", "tommy hilfiger", "hugo boss", "ralph lauren",
+    "tom tailor", "jack wolfskin", "the north face", "vero moda", "street one",
+    "s.oliver", "zara", "mango", "esprit", "uniqlo", "primark", "bonprix",
+    "superdry", "carhartt", "dickies", "disney", "marvel", "pokemon", "lego",
+    "barbie", "amazon", "ebay", "temu", "shein", "zalando", "otto",
+    "geschenk", "geschenkidee", "geburtstag", "weihnacht", "einschulung",
+    "ostern", "present", "gift", "gutschein", "überraschung",
+]
+
+# 官方「避免主观 / 性能 / 对比声明（除非包装可证）」：本 skill 直接禁用
+CLAIMS = ["garantiert", "garantieren", "garantie", "maximal", "maximale", "maximalen", "maximaler",
+          "hochwertig", "hochwertige", "hochwertiger", "hochwertiges", "langlebig", "langlebige",
+          "langlebiger", "ideal", "ideale", "idealer", "stets", "perfekt", "perfekte", "perfekter",
+          "absolut", "bestseller", "testsieger", "nr. 1", "nr.1", "nummer 1", "unschlagbar",
+          "beste", "bester", "besten"]
+CLAIM_RE = re.compile(r"(?<!\w)(" + "|".join(re.escape(x) for x in sorted(set(CLAIMS), key=len, reverse=True)) + r")(?!\w)", re.I)
+
+# 欧盟高危医疗/杀菌/非材质 100% 绝对化宣称
+MATERIAL_NOUNS = (
+    r"(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide|"
+    r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen)"
+)
+EU_MEDICAL_RE = re.compile(
+    r"(?<![a-zäöüß])(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
+    r"therapeutisch\w*|medizinisch\w*|arthrose|rheuma\w*|durchblutung\w*|"
+    r"entzündungshemmend\w*|entzuendungshemmend\w*|neurodermitis|ekzem\w*|orthopädisch\w*|"
+    r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*)(?![a-zäöüß])",
+    re.I,
+)
+EU_ABS_100_RE = re.compile(r"100\s*%(?!\s*" + MATERIAL_NOUNS + r"\b)", re.I)
+
+BAD_CHARS = set("!$?_{}^¬¦~#<>*™®©€…†‡¢£¥±")
+# 专用字段不在五点重复（面料成分 / 护理说明 / 原产国）
+DEDICATED_FIELD_RE = re.compile(
+    r"\b(waschen|waschbar|bügeln|buegeln|trocknen|bleichen|reinigung|pflege|pflegehinweis|waschanleitung|"
+    r"zusammensetzung|materialzusammensetzung|fasergehalt|herkunftsland|hergestellt in|ursprungsland|"
+    r"\d+\s*%\s*(polyester|elasthan|baumwolle|viskose|polyamid|acryl|wolle|seide))\b", re.I)
+UNINCLUDED_RE = re.compile(r"\b(nicht im lieferumfang|abgebildete\w*|nicht enthalten|sind nicht dabei)\b", re.I)
+
+
+def hit_banned(text, banned):
+    low = str(text or "").lower()
+    hits = []
+    for b in banned:
+        bl = b.strip().lower()
+        if not bl:
+            continue
+        if bl in BANNED_STEMS:
+            pat = r"(?<![a-zäöüß0-9])" + re.escape(bl)
+        else:
+            pat = r"(?<![a-zäöüß0-9])" + re.escape(bl) + r"(?![a-zäöüß0-9])"
+        if re.search(pat, low):
+            hits.append(bl)
+    return hits
+
+
+def _clean(s):
+    return re.sub(r"\s+", " ", s.strip())
+
+
+def build_candidates(item, item_min, item_max):
+    """Return candidate texts for one {h, c} bullet.
+
+    Clause 0 is the mandatory lead clause (uppercase start); the remaining clauses are
+    optional and are joined in order with "; ".
+    """
+    h = _clean(item["h"])
+    clauses = [_clean(c) for c in item["c"] if _clean(c)]
+    cands = []
+    rest = len(clauses) - 1
+    for k in range(0, rest + 1):
+        for idx in combinations(range(1, len(clauses)), k):
+            body = "; ".join(clauses[i] for i in (0,) + idx)
+            cands.append((f"{h}: {body}", (0,) + idx))
+    return cands
+
+
+AI_CLICHE_PATTERNS = (
+    "überzeugt mit", "rundet das", "sorgt für", "verleiht", "bietet", "kombiniert", "begleitet",
+)
+PADDING_TAILS = (
+    "einzeln verpackt geliefert",
+    "sorgfältig verpackt für den versand",
+    "ordentlich verpackt für den versand",
+    "vielseitig kombinierbar",
+    "pflegeleichte oberfläche",
+)
+_FUNC_W = {"mit", "und", "für", "fur", "oder", "der", "die", "das", "den", "dem", "des",
+           "ein", "eine", "einen", "einem", "einer", "aus", "von", "bei", "am", "im", "in", "an", "auf", "zu", "zum", "zur"}
+
+
+def _body_toks(s):
+    return {w for w in re.findall(r"[a-zäöüß]+", str(s or "").lower()) if len(w) >= 3 and w not in _FUNC_W}
+
+
+def _jaccard(a, b):
+    if not a and not b:
+        return 0.0
+    return len(a & b) / max(1, len(a | b))
+
+
+def one_bullet(item, item_min, item_max, target=228):
+    cands = build_candidates(item, item_min, item_max)
+    ok = []
+    for t, idx in cands:
+        n = len(t)
+        if not (item_min <= n <= item_max):
+            continue
+        low = t.lower()
+        pad_n = sum(1 for p in PADDING_TAILS if p in low)
+        cliche_n = sum(low.count(c) for c in AI_CLICHE_PATTERNS)
+        # 优先无注水尾句、低模板腔、长度贴近 target（默认 228，避免无脑凑满 254）
+        ok.append((pad_n, cliche_n, abs(n - target), len(idx), t))
+    if not ok:
+        lens = sorted({len(t) for t, _ in cands})
+        return None, lens
+    ok.sort(key=lambda x: (x[0], x[1], x[2], x[3]))
+    return ok[0][4], None
+
+
+def check_text(text, banned):
+    errs = []
+    if "&" in text:
+        errs.append("amp")
+    if "【" in text or "】" in text:
+        errs.append("brackets")
+    bad = sorted({c for c in text if c in BAD_CHARS})
+    if bad:
+        errs.append("bad-chars:" + "".join(bad))
+    if text.rstrip()[-1:] in ".!?":
+        errs.append("trailing-punct")
+    if "." in text:
+        errs.append("full-stop-inside")
+    if not text[0].isupper():
+        errs.append("not-uppercase-start")
+    hits = hit_banned(text, banned)
+    if hits:
+        errs.append("banned:" + ",".join(hits))
+    m = CLAIM_RE.search(text)
+    if m:
+        errs.append("claim:" + m.group(0))
+    m = EU_MEDICAL_RE.search(text)
+    if m:
+        errs.append("eu-medical:" + m.group(0))
+    if EU_ABS_100_RE.search(text):
+        errs.append("abs-100%")
+    m = DEDICATED_FIELD_RE.search(text)
+    if m:
+        errs.append("dedicated-field:" + m.group(0))
+    m = UNINCLUDED_RE.search(text)
+    if m:
+        errs.append("unincluded-item:" + m.group(0))
+    head, sep, body = text.partition(": ")
+    if not sep or not head or len(head) > 80 or ":" in head:
+        errs.append("header-format")
+    elif not body or not body[0].isupper():
+        errs.append("body-not-uppercase-start")
+    return errs
+
+
+def main():
+    ap = argparse.ArgumentParser(description="生成亚马逊德国站五点描述（v2.8+）")
+    ap.add_argument("params")
+    ap.add_argument("out")
+    ap.add_argument("--min", dest="item_min", type=int, default=200)
+    ap.add_argument("--max", dest="item_max", type=int, default=254)
+    ap.add_argument("--target", type=int, default=228, help="单条五点目标紧凑长度（默认 228，防止硬塞凑字废话）")
+    ap.add_argument("--banned-extra", default="", help="comma-separated extra banned words")
+    a = ap.parse_args()
+
+    banned = BANNED + [w.strip().lower() for w in a.banned_extra.split(",") if w.strip()]
+    with open(a.params, encoding="utf-8-sig") as fh:
+        params = json.load(fh)
+    out, fails = [], []
+    hdr_counter = collections.Counter()
+    intra_warns = []
+    for p in params:
+        sku = p.get("sku", "?")
+        items = p.get("bullets") or []
+        if len(items) != 5:
+            fails.append((sku, "bullet-count", len(items)))
+            continue
+        parts, ok = [], True
+        for i, it in enumerate(items, 1):
+            text, lens = one_bullet(it, a.item_min, a.item_max, target=a.target)
+            if text is None:
+                fails.append((sku, f"bullet {i} length-fit", f"attainable={lens}"))
+                ok = False
+                break
+            errs = check_text(text, banned)
+            if errs:
+                fails.append((sku, f"bullet {i} check", errs, text))
+                ok = False
+                break
+            parts.append(text)
+        if not ok:
+            continue
+        bodies = [pt.split(": ", 1)[1] for pt in parts]
+        if len(set(bodies)) < 5:
+            fails.append((sku, "duplicate bullet bodies"))
+            continue
+        # 质量预警：同一 SKU 内两条五点正文词 Jaccard >= 0.60
+        bsets = [_body_toks(bd) for bd in bodies]
+        for i in range(5):
+            for j in range(i + 1, 5):
+                jac = _jaccard(bsets[i], bsets[j])
+                if jac >= 0.60:
+                    intra_warns.append((sku, i + 1, j + 1, round(jac, 2)))
+        for pt in parts:
+            hd = pt.split(": ", 1)[0].strip()
+            if hd.lower() != "lieferumfang":
+                hdr_counter[hd] += 1
+        joined = "<br><br>".join(parts)
+        out.append({"sku": sku, "bullets": joined,
+                    "b1": parts[0], "b2": parts[1], "b3": parts[2], "b4": parts[3], "b5": parts[4]})
+
+    print("solved:", len(out), "failed:", len(fails))
+    for w in intra_warns[:10]:
+        print(f"  [quality warn] {w[0]} 五点{w[1]} 与 五点{w[2]} 内容高重叠 Jaccard={w[3]}")
+    if len(out) >= 4:
+        lim = max(2, int(len(out) * 0.25))
+        over_hdrs = {hd: c for hd, c in hdr_counter.items() if c > lim}
+        if over_hdrs:
+            print(f"  [diversity warn] 跨款小标题重复率>25%: {over_hdrs}")
+    for f in fails:
+        print("  FAIL", f)
+    if out:
+        lens_all = [len(x[k]) for x in out for k in ("b1", "b2", "b3", "b4", "b5")]
+        tot = [len(x["bullets"]) for x in out]
+        print("single bullet:", min(lens_all), "-", max(lens_all))
+        print("total:", min(tot), "-", max(tot))
+    if fails:
+        raise SystemExit("Fix parameter JSON before writing output.")
+
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    with open(a.out, "w", encoding="utf-8") as fh:
+        json.dump(out, fh, ensure_ascii=False, indent=2)
+    print("written:", a.out)
+
+
+if __name__ == "__main__":
+    main()

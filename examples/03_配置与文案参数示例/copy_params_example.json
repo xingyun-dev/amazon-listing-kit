@@ -1,0 +1,59 @@
+[
+  {
+    "sku": "DEMO260101",
+    "name": "女士纯棉圆领短袖T恤",
+    "crowd": "Damen",
+    "brand": "",
+    "main_kw": [
+      "T-Shirt",
+      "Baumwollshirt",
+      "Basic Oberteil"
+    ],
+    "extra_kw": [
+      "Kurzarm",
+      "Rundhals",
+      "Einfarbig",
+      "Casual",
+      "Sommer",
+      "Leicht",
+      "Jersey"
+    ],
+    "main_sell": "Weicher Baumwolljersey",
+    "hl_phrases": [
+      "Klassischer Rundhalsausschnitt",
+      "Bequeme Kurzarm Passform",
+      "Atmungsaktiver Baumwollstoff",
+      "Schlichtes Basic Design",
+      "Vielseitig kombinierbar",
+      "Glatte Jersey Oberfläche"
+    ]
+  },
+  {
+    "sku": "DEMO260103",
+    "name": "女士V领纯棉针织开衫",
+    "crowd": "Damen",
+    "brand": "",
+    "main_kw": [
+      "Strickjacke",
+      "Cardigan",
+      "Baumwolljacke"
+    ],
+    "extra_kw": [
+      "V-Ausschnitt",
+      "Langarm",
+      "Knopfleiste",
+      "Feinstrick",
+      "Casual",
+      "Übergang"
+    ],
+    "main_sell": "Durchgehende Knopfleiste",
+    "hl_phrases": [
+      "Schmeichelnder V-Ausschnitt",
+      "Weicher Baumwoll Feinstrick",
+      "Bequeme Langarm Form",
+      "Offen oder geschlossen tragbar",
+      "Gerippter Saumabschluss",
+      "Leichte Übergangslage"
+    ]
+  }
+]

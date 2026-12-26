@@ -1,0 +1,1090 @@
+# -*- coding: utf-8 -*-
+"""flash 第 4 步文案共用规则库：口径读 config/口径.yaml v2.8，零外部 skill 依赖。
+
+提供：字符/禁词/禁符边界、表格只读批量读取、按表头名定位、浮动图片锚点签名、
+标题/亮点/五点/搜索词逐项检查。所有脚本共用本模块，杜绝每批重写。
+"""
+import os
+import re
+import zipfile
+import collections
+try:
+    from lib.common import load_cfg
+except ImportError:  # 作为顶层模块导入时
+    from common import load_cfg
+
+CFG = load_cfg()
+COPY_CFG = CFG["文案约束"]
+TITLE_MAX = int(COPY_CFG["标题"]["上限字符"])
+TITLE_LO = 68                       # 内部下限（口径.yaml v2.8 文案约束）
+HL_MAX = int(COPY_CFG["亮点"]["上限字符"])
+HL_LO = 110
+HL_PARTS = (4, 7)
+B_ITEM = COPY_CFG["五点"]["每条字符"]
+BULLET_LO, BULLET_HI = int(B_ITEM[0]), int(B_ITEM[1]) - 1   # 200-254，官方 <255
+B250_MAX = int(CFG["表格结构"]["250词字节上限"])              # 249
+B250_LO = int(CFG["表格结构"].get("250词字节下限", 230))   # 230
+TITLE_REPEAT_MAX = int(COPY_CFG["标题"]["同词上限"])
+TITLE_CROWD_FRONT_IF_PRESENT = bool(COPY_CFG["标题"].get("人群词含则前置", True))
+TITLE_CROWDS = ("Damen", "Herren", "Mädchen", "Jungen", "Kinder", "Baby")
+
+BAD_TITLE_CHARS = set("!$?_{}^¬¦")
+BAD_BULLET_SYMS = "™®€…†‡º¢£¥©±~â"
+BAD_HL_PUNCT = set("!?_;:|~#<>.")
+TIME_WORDS = {"new", "now", "sale", "aktuell", "jetzt", "angebot", "rabatt", "gratis", "kostenlos",
+              "free", "latest", "neu", "neue", "2026", "limited", "just"}
+SUBJ_WORDS = {"best", "beste", "bester", "besten", "billig", "billigste", "cheapest", "perfekt",
+              "nr", "number", "optimal", "effectiv", "effective", "fastest", "super", "premium",
+              "garantiert", "100%", "100 %"}
+ABS_PHRASES = [str(x).strip() for x in COPY_CFG.get("绝对化用语", []) if str(x).strip()]
+
+
+def find_abs_phrases(text):
+    """按口径.yaml 的 绝对化用语 列表检查文本（纯字母短语走词边界，含数字/符号按子串匹配）。"""
+    low = str(text or "").lower()
+    hits = []
+    for ph in ABS_PHRASES:
+        pl = ph.lower()
+        pat = (r"(?<![a-zäöüß0-9])" + re.escape(pl) + r"(?![a-zäöüß0-9])"
+               if re.fullmatch(r"[a-zäöüß]+", pl) else re.escape(pl))
+        if re.search(pat, low):
+            hits.append(ph)
+    return hits
+
+
+# 单 token 竞品/平台品牌词（不含 klein / under / balance 等德英常用普通词，多词品牌走 BRAND_PHRASES）
+BRAND_WORDS = {
+    "nike", "adidas", "puma", "champion", "levis", "g-star", "gstar", "wrangler", "diesel",
+    "boss", "lacoste", "reebok", "asics", "converse", "vans", "kappa", "hilfiger", "gucci",
+    "prada", "zara", "mango", "esprit", "uniqlo", "primark", "bonprix", "superdry", "carhartt",
+    "dickies", "ellesse", "lonsdale", "bugatti", "guess", "brax", "fila", "kaporal", "timberland",
+    "columbia", "patagonia", "salomon", "mammut", "vaude", "disney", "marvel", "pokemon", "lego",
+    "barbie", "amazon", "shein", "temu", "ebay", "otto", "aliexpress", "zalando", "kaufland",
+}
+BRAND_PHRASES = (
+    "under armour", "new balance", "calvin klein", "tommy hilfiger", "hugo boss",
+    "ralph lauren", "tom tailor", "jack wolfskin", "the north face", "vero moda",
+    "street one", "s.oliver", "levi's", "g-star", "h&m", "c&a", "fruit of the loom",
+    "jack & jones", "jack and jones",
+)
+_BRAND_PHRASE_RES = [
+    (p, re.compile(r"(?<![a-zäöüß0-9])" + re.escape(p) + r"(?![a-zäöüß0-9])", re.I))
+    for p in BRAND_PHRASES
+]
+
+
+def find_brand_phrases(text):
+    """检测多词/带符号第三方品牌短语（避免单 token 误杀 klein/under/balance 等普通词）。"""
+    s = str(text or "")
+    return [p for p, rx in _BRAND_PHRASE_RES if rx.search(s)]
+
+
+# 欧盟高危宣称（无证医疗 / 抗菌杀菌 / 环保绿洗 / 第三方认证 / 非材质 100% 绝对化）
+MATERIAL_NOUNS = (
+    r"(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide|"
+    r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen)"
+)
+EU_MEDICAL_RE = re.compile(
+    r"(?<![a-zäöüß])(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
+    r"therapeutisch\w*|medizinisch\w*|arthrose|rheuma\w*|durchblutung\w*|"
+    r"entzündungshemmend\w*|entzuendungshemmend\w*|neurodermitis|ekzem\w*|orthopädisch\w*|"
+    r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*)(?![a-zäöüß])",
+    re.I,
+)
+EU_ANTIBAC_RE = re.compile(
+    r"(?<![a-zäöüß])(antibakteriell\w*|antimikrobiell\w*|hypoallergen\w*)(?![a-zäöüß])",
+    re.I,
+)
+EU_ECO_RE = re.compile(
+    r"(?<![a-zäöüß])(umweltfreundlich\w*|klimaneutral\w*|co2[\s\-]?neutral\w*|nachhaltig\w*|"
+    r"ökologisch\w*|oekologisch\w*|biologisch\s+abbaubar|schadstofffrei\w*|"
+    r"frei\s+von\s+schadstoffen|chemiefrei\w*|eco[\s\-]?friendly|bio[\s\-]?zertifiziert\w*|"
+    r"100\s*%\s*bio)(?![a-zäöüß])",
+    re.I,
+)
+EU_CERT_RE = re.compile(
+    r"(?<![a-zäöüß])(oeko[\s\-]?tex|ökotex|gots|grs[\s\-]?zertifiziert\w*|bluesign|"
+    r"fair[\s\-]?trade|tüv[\s\-]?geprüft\w*|tuv[\s\-]?geprueft\w*|ce[\s\-]?geprüft\w*|"
+    r"ce[\s\-]?zertifiziert\w*|dermatologisch\s+getestet|klinisch\s+getestet|"
+    r"fsc[\s\-]?zertifiziert\w*|reach[\s\-]?konform\w*)(?![a-zäöüß])",
+    re.I,
+)
+# 100% 仅在未紧跟材质名词时作为绝对化宣称拦截
+EU_ABS_100_RE = re.compile(r"100\s*%(?!\s*" + MATERIAL_NOUNS + r"\b)", re.I)
+
+
+def find_eu_claim_issues(text):
+    """返回 [(level, rule, match_text), ...]，覆盖欧盟高危宣称与无证认证。"""
+    s = str(text or "")
+    out = []
+    for rx, lv, rule in (
+        (EU_MEDICAL_RE, "BLOCKER", "禁无证医疗/杀菌功效宣称(EU)"),
+        (EU_ANTIBAC_RE, "WARN", "无证抗菌/低敏宣称需凭证(EU)"),
+        (EU_ECO_RE, "WARN", "环保/可持续宣称需凭证(EU Green Claims)"),
+        (EU_CERT_RE, "WARN", "第三方认证宣称需有效证书(EU)"),
+        (EU_ABS_100_RE, "BLOCKER", "禁非材质100%绝对化宣称"),
+    ):
+        for m in rx.finditer(s):
+            out.append((lv, rule, m.group(0)))
+    return out
+
+
+# 德语轻量化词根归并（仅用于关键词覆盖率与 ST 去重，不改写文案）
+_KW_ROOT_MAP = {
+    "jogginganzüge": "jogginganzug", "jogginghosen": "jogginghose", "hosen": "hose",
+    "jungen": "junge", "hoody": "hoodie", "hoodies": "hoodie", "tops": "top",
+    "oberteile": "oberteil", "blusen": "bluse", "röcke": "rock", "kleider": "kleid",
+    "hemden": "hemd", "jacken": "jacke", "mäntel": "mantel", "strickjacken": "strickjacke",
+    "pailletten": "paillette", "shirts": "shirt", "pullover": "pullover",
+}
+
+
+def stem_de(word):
+    """轻量德语词根（仅用于关键词覆盖率与去重比对，保持短词稳定）。"""
+    w = str(word or "").strip().lower()
+    w = _KW_ROOT_MAP.get(w, w)
+    w = (w.replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss"))
+    for suf in ("ern", "en", "er", "es", "e", "n", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 4:
+            return w[:-len(suf)]
+    return w
+
+
+def calc_kw_coverage(d, top_n=10):
+    """计算单条链接文案（标题/亮点/五点/250词）对关键词表核心词的覆盖率。"""
+    kw_list = list(d.get("kw") or [])
+    c250_list = list(d.get("c250") or [])
+    if not kw_list:
+        return None
+    freq = collections.Counter()
+    surf_by_root = {}
+    for phrase in kw_list:
+        for w in toks(phrase):
+            if w in FUNC_WORDS or len(w) < 3:
+                continue
+            r = stem_de(w)
+            freq[r] += 1
+            surf_by_root.setdefault(r, w)
+    if not freq:
+        return None
+    all_roots = set(freq.keys())
+    top_roots = [r for r, _ in freq.most_common(top_n)]
+
+    def _roots(txt):
+        return {stem_de(w) for w in toks(txt) if w not in FUNC_WORDS and len(w) >= 3}
+
+    rt_t = _roots(d.get("德语标题") or d.get("title") or "")
+    rt_h = _roots(d.get("德语亮点") or d.get("hl") or "")
+    b_list = d.get("b") or []
+    rt_b = _roots(" ".join(b_list))
+    rt_front = rt_t | rt_h | rt_b
+    rt_c250 = _roots(" ".join(c250_list))
+    rt_all = rt_front | rt_c250
+
+    n_all = len(all_roots)
+    n_top = len(top_roots)
+    missing_top = [surf_by_root[r] for r in top_roots if r not in rt_front][:5]
+    return {
+        "core_roots": n_all,
+        "title_cov": round(len(all_roots & rt_t) / n_all, 4),
+        "hl_cov": round(len(all_roots & rt_h) / n_all, 4),
+        "bullets_cov": round(len(all_roots & rt_b) / n_all, 4),
+        "front_cov": round(len(all_roots & rt_front) / n_all, 4),
+        "total_cov": round(len(all_roots & rt_all) / n_all, 4),
+        "top_front_cov": round(len(set(top_roots) & rt_front) / n_top, 4) if n_top else 0.0,
+        "missing_top": missing_top,
+    }
+FUNC_WORDS = {"mit", "und", "für", "fur", "oder", "der", "die", "das", "am", "im", "zu", "von", "an",
+              "aus", "in", "auf", "bei", "den", "dem", "des", "ein", "eine"}
+COLORS = {"schwarz", "weiß", "weiss", "rot", "blau", "grün", "gruen", "grau", "beige", "lila",
+          "gold", "silber", "rosa", "braun", "orange", "gelb", "khaki", "wein"}
+EXPLICIT_SIZES = {"xs", "s", "m", "l", "xl", "xxl", "xxxl", "34", "36", "38", "40", "42", "44", "46", "48", "50", "52"}
+
+# 尺码体系词（v2.22 硬禁用：标题一律不写，含变格与同义词；Slim Fit / Oversize 属版型，不在此列）
+SIZE_SYSTEM_RE = re.compile(
+    r"(?<![a-zäöüß0-9])(?:"
+    r"gro(?:ß|ss)e[n]?\s+gr(?:ö|oe)(?:ß|ss)e[n]?"
+    r"|plus[\s\-]?size[ns]?"
+    r"|big[\s\-]?size[ns]?"
+    r"|(?:ü|ue)bergr(?:ö|oe)(?:ß|ss)e[n]?"
+    r"|kurzgr(?:ö|oe)(?:ß|ss)e[n]?"
+    r"|langgr(?:ö|oe)(?:ß|ss)e[n]?"
+    r")(?![a-zäöüß0-9])",
+    re.I,
+)
+
+# 意图型长尾词（v2.22 收敛版 + 词根归一）：剔除 abend*/feier*/sport*/bewegungsfreiheit 高误报前缀
+INTENT_RE = re.compile(
+    r"(?<![a-zäöüß])(?:"
+    r"party(?:s|abend\w*|outfit\w*|kleidung)?"
+    r"|silvester(?:party|abend\w*|outfit\w*)?"
+    r"|weihnachtsfeier\w*"
+    r"|hochzeit(?:s\w*|en)?"
+    r"|gala"
+    r"|cocktail(?:party|abend\w*)?"
+    r"|b(?:ü|ue)ro(?:s|alltag|tag\w*)?"
+    r"|alltag(?:s\w*)?"
+    r"|urlaub(?:s(?:reise|tag\w*))?"
+    r"|freizeit(?:look|outfit)?"
+    r"|yoga|fitness|jogging"
+    r"|schwangerschaft\w*|umstands\w*"
+    r"|mollig\w*|curvy"
+    r"|gr(?:ö|oe)(?:ß|ss)e\s*(?:4[4-9]|5[0-6])"
+    r")(?![a-zäöüß])",
+    re.I,
+)
+INTENT_BULLET_MAX = 2      # 承载意图长尾的五点条数上限
+INTENT_PER_BULLET_MAX = 2  # 单条内意图词根个数上限
+
+
+def _norm_intent_root(tok):
+    w = str(tok or "").strip().lower().replace("ä", "a").replace("ö", "o").replace("ü", "u").replace("ß", "ss")
+    if w.startswith("party"):
+        return "party"
+    if w.startswith("silvester"):
+        return "silvester"
+    if w.startswith("weihnachtsfeier"):
+        return "weihnachtsfeier"
+    if w.startswith("hochzeit"):
+        return "hochzeit"
+    if w.startswith("cocktail"):
+        return "cocktail"
+    if w.startswith(("buero", "buro")):
+        return "buero"
+    if w.startswith("alltag"):
+        return "alltag"
+    if w.startswith("urlaub"):
+        return "urlaub"
+    if w.startswith("freizeit"):
+        return "freizeit"
+    if w.startswith(("schwangerschaft", "umstands")):
+        return "umstand"
+    if w.startswith(("mollig", "curvy")) or re.match(r"grosse\s*\d+", w):
+        return "curvy_plus"
+    return w
+
+
+def count_intent_bullets(b, title=""):
+    """仅统计五点正文（': ' 之后），按归一词根去重统计承载条数/单条最多词根/跨条重复/复述标题。"""
+    parts, max_per, echo = 0, 0, 0
+    seen = collections.Counter()
+    t_toks = _content_toks(title) if title else set()
+    for x in b:
+        if not x:
+            continue
+        body_x = x.split(": ", 1)[1] if ": " in x else x
+        roots = {_norm_intent_root(m.group(0)) for m in INTENT_RE.finditer(body_x)}
+        if not roots:
+            continue
+        parts += 1
+        max_per = max(max_per, len(roots))
+        for r in roots:
+            seen[r] += 1
+        if t_toks:
+            b_toks = _content_toks(body_x)
+            if b_toks and len(b_toks & t_toks) / max(1, len(t_toks)) > 0.6:
+                echo += 1
+    dup = sorted(r for r, c in seen.items() if c >= 2)
+    return {"parts": parts, "max_per": max_per, "dup": dup, "echo": echo}
+
+CARE = re.compile(r"\b(waschen|waschbar|bügeln|buegeln|trocknen|bleichen|reinigung|pflege|pflegehinweis|waschanleitung|30°|40°)\b", re.I)
+COMP = re.compile(r"\b(\d+\s*%\s*(polyester|elasthan|baumwolle|viskose|polyamid|acryl|wolle|seide)|zusammensetzung|materialzusammensetzung|fasergehalt)\b", re.I)
+ORIGIN = re.compile(r"\b(herkunftsland|hergestellt in|made in|ursprungsland)\b", re.I)
+ABBREV = re.compile(r"\b(qty|pkg|approx|ca\.)\b|w/", re.I)
+NUM_WORDS = re.compile(r"\b(two|three|four|five|six|seven|eight|nine)\b", re.I)
+MEASURE = re.compile(r"\b\d+\s*(cm|mm|g|kg)\b", re.I)
+UNINCLUDED = re.compile(r"(?<![a-zäöüß\-])(Hose|Schuhe|Tasche|Gürtel|Schal|Mütze|Kette|BH)(?![a-zäöüß\-])", re.I)
+SENTENCE_VERBS = re.compile(r"\b(ist|sind|bleibt|lässt|lassen|wirkt|zeigt|passt|sitzt|fällt|beträgt|kann|hat)\b", re.I)
+GUARANTEE = re.compile(r"\b(ASIN|Rückgabe|Garantie|garantiert|Ersatz|Umtausch)\b", re.I)
+COPY_COLS = ["德语标题", "德语亮点", "五点描述(完整)", "五点1", "五点2", "五点3", "五点4", "五点5"]
+KW_COLS = ["关键词", "250词"]
+REQUIRED_HEADER = ["SKU", "父SKU"] + COPY_COLS
+
+
+def toks(t):
+    return re.findall(r"[A-Za-zÄÖÜäöüß]+", str(t or "").lower())
+
+
+def read_table(path):
+    """一次 iter_rows(values_only=True) 读成 list，不随机 ws.cell 访问。"""
+    import openpyxl
+    wb = openpyxl.load_workbook(path, read_only=True)
+    rows = list(wb.active.iter_rows(values_only=True))
+    wb.close()
+    header = [str(x).strip() if x is not None else "" for x in rows[0]]
+    return header, rows
+
+
+def header_map(header):
+    """表头名 → 0-based 列索引（重复表头取第一个）。"""
+    return {n: i for i, n in enumerate(header) if n}
+
+
+def img_sig(path):
+    """浮动图片锚点签名：文件名 + 锚点类型 + from col/colOff/row。"""
+    z = zipfile.ZipFile(path)
+    names = [n for n in z.namelist() if n.startswith("xl/drawings/drawing") and n.endswith(".xml")]
+    sig, total = [], 0
+    for n in names:
+        x = z.read(n).decode("utf-8", "ignore")
+        total += len(re.findall(r"<(?:xdr:)?(oneCellAnchor|twoCellAnchor|absoluteCellAnchor)\b", x))
+        for m in re.finditer(
+            r"<(?:xdr:)?from>\s*<(?:xdr:)?col>(\d+)</(?:xdr:)?col>\s*<(?:xdr:)?colOff>(-?\d+)</(?:xdr:)?colOff>\s*<(?:xdr:)?row>(\d+)</(?:xdr:)?row>", x
+        ):
+            sig.append((n, m.group(1), m.group(2), m.group(3)))
+    z.close()
+    return len(names), total, sorted(sig)
+
+
+def collect_links(rows, idx, required=REQUIRED_HEADER, kw=False):
+    """按父SKU（无则SKU）聚合成 link 级文案字典，并校验同链接内文案一致。"""
+    cols = list(required) + (["分类"] if "分类" in idx else []) + (KW_COLS if kw else [])
+    for n in cols:
+        if n in idx:
+            continue
+        if n in ("分类", "关键词", "250词"):
+            continue
+        raise SystemExit(f"缺少必要表头列：{n}")
+    links = {}
+    for r in rows[1:]:
+        s = str(r[idx["SKU"]] or "").strip()
+        p = str(r[idx["父SKU"]] or "").strip()
+        key = p or s
+        if not key:
+            continue
+        if key not in links:
+            d = {"tab": "", "cls": ""}
+            for n in COPY_COLS:
+                d[n] = str(r[idx[n]] or "")
+            d["b"] = [d[f"五点{i}"] for i in range(1, 6)]
+            if "分类" in idx:
+                d["cls"] = str(r[idx["分类"]] or "").strip()
+            if kw:
+                d["kw"] = set()
+                d["c250"] = set()
+            links[key] = d
+            if "分类" in idx:
+                links[key]["cls"] = str(r[idx["分类"]] or "").strip()
+        d = links[key]
+        for n in COPY_COLS:
+            if str(r[idx[n]] or "") != d[n]:
+                raise SystemExit(f"同链接内文案不一致：{key} / {n}")
+        if kw:
+            v = str(r[idx["关键词"]] or "").strip()
+            c = str(r[idx["250词"]] or "").strip()
+            if v:
+                d["kw"].add(v)
+            if c:
+                d["c250"].add(c)
+    return links
+
+
+def _add(issues, lv, sku, field, rule, detail):
+    issues.append(dict(level=lv, sku=sku, field=field, rule=rule, detail=detail))
+
+
+def check_title(issues, sku, t, parent=True, brand=""):
+    n = len(t)
+    if n > TITLE_MAX:
+        _add(issues, "BLOCKER", sku, "标题", f"官方≤{TITLE_MAX}字符", f"{n}: {t}")
+    if n < TITLE_LO:
+        _add(issues, "WARN", sku, "标题", f"我方口径{TITLE_LO}–{TITLE_MAX}", f"{n}: {t}")
+    bad = [c for c in t if c in BAD_TITLE_CHARS]
+    if bad:
+        _add(issues, "BLOCKER", sku, "标题", "禁特殊字符", f"{bad}: {t}")
+    cnt = collections.Counter(toks(t))
+    over = {w: c for w, c in cnt.items() if c > TITLE_REPEAT_MAX and w not in FUNC_WORDS}
+    if over:
+        _add(issues, "BLOCKER", sku, "标题", f"同一词≤{TITLE_REPEAT_MAX}次", f"{over}: {t}")
+    if t.isupper():
+        _add(issues, "BLOCKER", sku, "标题", "禁全大写", t)
+    if TITLE_CROWD_FRONT_IF_PRESENT:
+        crowds_low = {c.lower() for c in TITLE_CROWDS}
+        words = [w.strip(",.;:!?–—-\"'()").lower() for w in t.split() if w.strip(",.;:!?–—-\"'()")]
+        present_crowds = [w for w in words if w in crowds_low]
+        start_idx = len(toks(brand)) if brand else 0
+        if present_crowds and (start_idx >= len(words) or words[start_idx] not in crowds_low):
+            _add(issues, "WARN", sku, "标题", "标题含人群词建议前置", f"{present_crowds}: {t[:40]}")
+    for w in toks(t):
+        if w in TIME_WORDS:
+            _add(issues, "BLOCKER", sku, "标题", "禁促销/时效词", w)
+        if w in SUBJ_WORDS:
+            _add(issues, "BLOCKER", sku, "标题", "禁主观/绝对化词", w)
+        if w in BRAND_WORDS:
+            _add(issues, "BLOCKER", sku, "标题", "禁第三方品牌词", w)
+    for bp in find_brand_phrases(t):
+        _add(issues, "BLOCKER", sku, "标题", "禁第三方品牌词", bp)
+    for ph in find_abs_phrases(t):
+        _add(issues, "BLOCKER", sku, "标题", "禁绝对化用语(口径)", ph)
+    for lv, rule, hit in find_eu_claim_issues(t):
+        _add(issues, lv, sku, "标题", rule, hit)
+    if "FSA" in t or "HSA" in t:
+        _add(issues, "BLOCKER", sku, "标题", "禁FSA/HSA", t)
+    m = NUM_WORDS.search(t)
+    if m:
+        _add(issues, "BLOCKER", sku, "标题", "数字用阿拉伯数字", m.group())
+    m = MEASURE.search(t)
+    if m:
+        _add(issues, "WARN", sku, "标题", "不写尺寸/重量", m.group())
+    m = SIZE_SYSTEM_RE.search(t)
+    if m:
+        _add(issues, "BLOCKER", sku, "标题", "标题不写尺码体系词(大码/Plus Size 归亮点与关键词)", m.group())
+    if parent:
+        ct = set(toks(t))
+        if ct & COLORS:
+            _add(issues, "WARN", sku, "标题", "父体不放颜色", str(ct & COLORS))
+        if ct & EXPLICIT_SIZES:
+            _add(issues, "WARN", sku, "标题", "父体不放尺码", str(ct & EXPLICIT_SIZES))
+    low = [w for w in re.findall(r"[A-Za-zÄÖÜäöüß]+", t) if w[0].islower() and w.lower() not in FUNC_WORDS]
+    if low:
+        _add(issues, "INFO", sku, "标题", "实词首字母大写", str(low))
+
+
+def check_hl(issues, sku, hl, title=""):
+    n = len(hl)
+    if n > HL_MAX:
+        _add(issues, "BLOCKER", sku, "亮点", f"官方≤{HL_MAX}字符", f"{n}: {hl}")
+    parts = [x.strip() for x in hl.split(",") if x.strip()]
+    if "," not in hl:
+        _add(issues, "BLOCKER", sku, "亮点", "逗号分隔短语", hl)
+    if not (HL_PARTS[0] <= len(parts) <= HL_PARTS[1]):
+        _add(issues, "WARN", sku, "亮点", f"口径{HL_PARTS[0]}–{HL_PARTS[1]}个逗号短语", f"{len(parts)}个: {hl}")
+    if hl.rstrip().endswith("."):
+        _add(issues, "WARN", sku, "亮点", "短语式非完整句(无句号)", hl)
+    if any(c in hl for c in BAD_HL_PUNCT):
+        _add(issues, "WARN", sku, "亮点", "避免装饰标点", hl)
+    if SENTENCE_VERBS.search(hl):
+        _add(issues, "WARN", sku, "亮点", "非完整句", hl)
+    for w in toks(hl):
+        if w in TIME_WORDS or w in SUBJ_WORDS or w in BRAND_WORDS:
+            _add(issues, "BLOCKER", sku, "亮点", "禁促销/主观/品牌词", w)
+    for bp in find_brand_phrases(hl):
+        _add(issues, "BLOCKER", sku, "亮点", "禁第三方品牌词", bp)
+    for ph in find_abs_phrases(hl):
+        _add(issues, "BLOCKER", sku, "亮点", "禁绝对化用语(口径)", ph)
+    for lv, rule, hit in find_eu_claim_issues(hl):
+        _add(issues, lv, sku, "亮点", rule, hit)
+    if hl == title:
+        _add(issues, "BLOCKER", sku, "亮点", "不整句复读标题", hl)
+    if not (HL_LO <= n <= HL_MAX):
+        _add(issues, "INFO", sku, "亮点", f"口径一般{HL_LO}–{HL_MAX}字符", f"{n}字符")
+
+
+def check_bullets(issues, sku, b, full=None, title=""):
+    if full is not None and full != "<br><br>".join(b):
+        _add(issues, "BLOCKER", sku, "五点描述(完整)", "与五点1–5拼接不一致",
+             f'len {len(full)} vs {len("<br><br>".join(b))}')
+    for i, x in enumerate(b, 1):
+        field = f"五点{i}"
+        if not x:
+            _add(issues, "BLOCKER", sku, field, "必填", "空")
+            continue
+        n = len(x)
+        if n >= 255:
+            _add(issues, "BLOCKER", sku, field, "官方<255字符", str(n))
+        if n < BULLET_LO:
+            _add(issues, "WARN", sku, field, f"口径内部下限{BULLET_LO}字符", str(n))
+        if not x[0].isupper():
+            _add(issues, "BLOCKER", sku, field, "大写字母开头", x[:40])
+        if ": " not in x:
+            _add(issues, "WARN", sku, field, "小标题: 描述", x[:40])
+        if x.rstrip().endswith("."):
+            _add(issues, "WARN", sku, field, "句末无标点", x[-40:])
+        if any(c in x for c in BAD_BULLET_SYMS):
+            _add(issues, "BLOCKER", sku, field, "禁特殊符号", [c for c in x if c in BAD_BULLET_SYMS])
+        for rx, rule in ((CARE, "禁重复护理说明"), (COMP, "禁重复面料成分"), (ORIGIN, "禁重复原产国"), (ABBREV, "禁缩写")):
+            m = rx.search(x)
+            if m:
+                _add(issues, "BLOCKER", sku, field, rule, m.group())
+        for bp in find_brand_phrases(x):
+            _add(issues, "BLOCKER", sku, field, "禁第三方品牌词", bp)
+        for ph in find_abs_phrases(x):
+            _add(issues, "BLOCKER", sku, field, "禁绝对化用语(口径)", ph)
+        for lv, rule, hit in find_eu_claim_issues(x):
+            _add(issues, lv, sku, field, rule, hit)
+        if "http" in x.lower() or "@" in x or "www." in x.lower():
+            _add(issues, "BLOCKER", sku, field, "禁网址/联系方式", x[-60:])
+        m = GUARANTEE.search(x)
+        if m:
+            _add(issues, "WARN", sku, field, "禁退款保证/ASIN", x[-60:])
+        if x.isupper():
+            _add(issues, "BLOCKER", sku, field, "禁全大写", x[:40])
+    b5 = b[4]
+    if not b5.startswith("Lieferumfang:"):
+        _add(issues, "WARN", sku, "五点5", "统一 Lieferumfang 开头", b5[:50])
+    if UNINCLUDED.search(b5):
+        _add(issues, "BLOCKER", sku, "五点5", "不点名未含的其他商品", b5[:80])
+    if "Größentabelle" not in b5 and "Maßtabelle" not in b5:
+        _add(issues, "INFO", sku, "五点5", "提醒按尺码表核对", b5[:60])
+    heads = [x.split(":", 1)[0].strip() for x in b if ":" in x]
+    dh = [h for h, c in collections.Counter(heads).items() if c > 1]
+    if dh:
+        _add(issues, "WARN", sku, "五点", "小标题重复", str(dh))
+    # v2.22 收敛版意图长尾校验（仅正文、归一词根，柔和 WARN / 0 条 INFO）
+    it = count_intent_bullets(b, title)
+    bad = []
+    if it["parts"] > INTENT_BULLET_MAX:
+        bad.append(f"承载条数 {it['parts']}>{INTENT_BULLET_MAX}")
+    if it["max_per"] > INTENT_PER_BULLET_MAX:
+        bad.append(f"单条最多 {it['max_per']} 个>{INTENT_PER_BULLET_MAX}")
+    if it["dup"]:
+        bad.append("跨条重复 " + "、".join(it["dup"]))
+    if bad:
+        _add(issues, "WARN", sku, "五点", "意图长尾超配", "; ".join(bad))
+    elif it["parts"] == 0:
+        _add(issues, "INFO", sku, "五点", "无意图长尾位(可选)", f"0/{INTENT_BULLET_MAX}")
+    if it["echo"]:
+        _add(issues, "WARN", sku, "五点", "带长尾那条整条复述标题", f"{it['echo']} 条")
+
+
+# =====================================================================
+# 高转化文案质量诊断与 6 维 100 分评分引擎（v2.19）
+# =====================================================================
+
+ATTR_CONFLICT_PAIRS = (
+    (
+        "袖长冲突(短袖vs长袖)",
+        r"(?<![a-zäöüß])(kurzarm|kurzärmel\w*|halbarm)(?![a-zäöüß])",
+        r"(?<![a-zäöüß])(langarm|langärmel\w*)(?![a-zäöüß])",
+    ),
+    (
+        "袖长冲突(3/4袖vs半袖/短袖/无袖)",
+        r"(?<![a-zäöüß0-9])(3/4[\s\-]?arm|dreiviertel[\s\-]?arm|dreiviertel[\s\-]?ärmel\w*)(?![a-zäöüß])",
+        r"(?<![a-zäöüß])(halbarm|kurzarm|kurzärmel\w*|ärmellos\w*)(?![a-zäöüß])",
+    ),
+    (
+        "袖长冲突(无袖vs有袖)",
+        r"(?<![a-zäöüß])(ärmellos\w*)(?![a-zäöüß])",
+        r"(?<![a-zäöüß])(langarm|langärmel\w*|kurzarm|kurzärmel\w*|halbarm)(?![a-zäöüß])",
+    ),
+    (
+        "领型冲突(V领vs圆领/高领)",
+        r"(?<![a-zäöüß])(v[\s\-]?ausschnitt|v[\s\-]?neck)(?![a-zäöüß])",
+        r"(?<![a-zäöüß])(rundhals\w*|rollkragen)(?![a-zäöüß])",
+    ),
+    (
+        "版型冲突(修身vs宽松/阔腿)",
+        r"(?<![a-zäöüß])(eng\s+anliegend\w*|slim[\s\-]?fit|figurbetont\w*)(?![a-zäöüß])",
+        r"(?<![a-zäöüß])(weit\s+geschnitten\w*|baggy|oversize\w*|locker\s+fall\w*|weit\s+fall\w*)(?![a-zäöüß])",
+    ),
+)
+_ATTR_CONFLICT_RES = [
+    (label, re.compile(p1, re.I), re.compile(p2, re.I))
+    for label, p1, p2 in ATTR_CONFLICT_PAIRS
+]
+
+
+def find_attr_contradictions(text):
+    """检测标题或单条短语内直接矛盾的属性词组合，返回 [(label, hit1, hit2), ...]。"""
+    s = str(text or "")
+    hits = []
+    for label, rx1, rx2 in _ATTR_CONFLICT_RES:
+        m1 = rx1.search(s)
+        m2 = rx2.search(s)
+        if m1 and m2:
+            hits.append((label, m1.group(0), m2.group(0)))
+    return hits
+
+
+COLOR_LEAK_RE = re.compile(
+    r"(?<![a-zäöüß])("
+    r"schwarz(?:e|er|es|en|em)?|weiß(?:e|er|es|en|em)?|weiss(?:e|er|es|en|em)?|"
+    r"silber(?:ne|ner|nes|nen|nem|farben\w*)?|gold(?:ene|ener|enes|enen|enem|farben\w*)?|"
+    r"rot(?:e|er|es|en|em)?|blau(?:e|er|es|en|em)?|grün(?:e|er|es|en|em)?|"
+    r"gruen(?:e|er|es|en|em)?|grau(?:e|er|es|en|em)?|braun(?:e|er|es|en|em)?|"
+    r"rosé\w*|rosa|pink|lila|beige|champagner|kupferfarben\w*|bronzen\w*|"
+    r"anthrazit\w*|türkis\w*|tuerkis\w*|bordeaux\w*|orange|"
+    r"marineblau\w*|dunkelblau\w*|hellblau\w*|weinrot\w*|dunkelrot\w*|dunkelgrün\w*"
+    r")(?![a-zäöüß])",
+    re.I,
+)
+
+# 标题内同义词重复检测（防止 3/4-Arm 与 Dreiviertelarm 等紧邻堆词）
+TITLE_SYNONYM_PAIRS = (
+    (
+        "同义词重复(3/4-Arm vs Dreiviertelarm)",
+        r"(?<![a-zäöüß0-9])3/4[\s\-]?arm(?![a-zäöüß])",
+        r"(?<![a-zäöüß])dreiviertel[\s\-]?(?:arm|ärmel\w*)(?![a-zäöüß])",
+    ),
+    (
+        "同义词重复(Kurzarm vs Kurzärmelig)",
+        r"(?<![a-zäöüß])kurzarm(?![a-zäöüß])",
+        r"(?<![a-zäöüß])kurzärmel\w*(?![a-zäöüß])",
+    ),
+    (
+        "同义词重复(Langarm vs Langärmelig)",
+        r"(?<![a-zäöüß])langarm(?![a-zäöüß])",
+        r"(?<![a-zäöüß])langärmel\w*(?![a-zäöüß])",
+    ),
+    (
+        "同义词重复(V-Ausschnitt vs V-Neck)",
+        r"(?<![a-zäöüß])v[\s\-]?ausschnitt(?![a-zäöüß])",
+        r"(?<![a-zäöüß])v[\s\-]?neck(?![a-zäöüß])",
+    ),
+    (
+        "同义词重复(Rundhals vs Rundhalsausschnitt)",
+        r"(?<![a-zäöüß])rundhals(?![a-zäöüß])",
+        r"(?<![a-zäöüß])rundhalsausschnitt(?![a-zäöüß])",
+    ),
+    (
+        "同义词重复(Große Größen vs Plus Size)",
+        r"(?<![a-zäöüß])große\s+größen(?![a-zäöüß])",
+        r"(?<![a-zäöüß])plus[\s\-]?size(?![a-zäöüß])",
+    ),
+    (
+        "同义词重复(Ärmellos vs Ohne Ärmel)",
+        r"(?<![a-zäöüß])ärmellos\w*(?![a-zäöüß])",
+        r"(?<![a-zäöüß])ohne\s+ärmel(?![a-zäöüß])",
+    ),
+)
+_TITLE_SYNONYM_RES = [(lbl, re.compile(p1, re.I), re.compile(p2, re.I)) for lbl, p1, p2 in TITLE_SYNONYM_PAIRS]
+
+
+def find_title_synonym_dups(text):
+    """检测标题内同义词重复，返回 [(label, hit1, hit2), ...]。"""
+    s = str(text or "")
+    return [(lbl, m1.group(0), m2.group(0))
+            for lbl, rx1, rx2 in _TITLE_SYNONYM_RES
+            for m1, m2 in [(rx1.search(s), rx2.search(s))] if m1 and m2]
+
+
+# 裸欧码数字 / 尺码词（用于词池与后台 Search Terms 清洗）
+BARE_SIZE_RE = re.compile(
+    r"(?<![a-zäöüß0-9])(?:[3-5][02468]|60|xxs|xs|s|m|l|xl|xxl|xxxl|2xl|3xl|4xl|5xl|6xl)(?![a-zäöüß0-9])",
+    re.I,
+)
+_ST_STOPWORDS = {
+    "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "einer",
+    "und", "oder", "aber", "mit", "für", "fur", "von", "zu", "zum", "zur", "im", "in",
+    "am", "an", "auf", "aus", "bei", "nach", "über", "ueber", "unter", "vor", "ohne",
+    "for", "with", "and", "the", "of", "to", "a", "by",
+}
+_ST_JUNK_TOKENS = {"arm", "str", "gr", "cm", "mm", "kg", "pcs", "stk", "set"}
+
+
+def is_clean_model_kw(kw, multi_color=True):
+    """判断关键词是否适合作为多色大链接的 Modellname（不含具体颜色与裸欧码数字）。"""
+    s = str(kw or "").strip()
+    if not s:
+        return False
+    if multi_color and COLOR_LEAK_RE.search(s):
+        return False
+    if re.search(r"(?<![a-zäöüß0-9])(?:3[2468]|4[02468]|5[02468]|60)(?![a-zäöüß0-9])", s):
+        return False
+    return True
+
+
+def clean_st_tokens(words, exclude_text="", max_bytes=249, strip_colors_sizes=True,
+                    extra_words=None, target_min_bytes=None, banned_tokens=None):
+    """逐 SKU 两段式构建洁净高密度后台 Search Terms（优先本类反查词池，不足目标下限时补充同品类扩展长尾词根）。"""
+    if target_min_bytes is None:
+        target_min_bytes = B250_LO
+    excl_roots = {stem_de(w) for w in toks(exclude_text) if len(w) >= 3 and w not in _ST_STOPWORDS}
+    banned = {str(x).strip().lower() for x in (banned_tokens or ()) if str(x).strip()}
+    seen_words, seen_roots = set(), set()
+
+    def extract_clean(phrase_list):
+        out = []
+        for phrase in (phrase_list or ()):
+            raw = re.sub(r"[-_/.,;:!?()\"'&]+", " ", str(phrase or "").lower())
+            for tok in raw.split():
+                tok = tok.strip()
+                if not tok or len(tok) < 3:
+                    continue
+                if tok in _ST_STOPWORDS or tok in _ST_JUNK_TOKENS or tok in banned:
+                    continue
+                if tok in BRAND_WORDS or tok in TIME_WORDS or tok in SUBJ_WORDS:
+                    continue
+                if re.fullmatch(r"\d+", tok):
+                    continue
+                if find_brand_phrases(tok) or find_eu_claim_issues(tok):
+                    continue
+                if strip_colors_sizes:
+                    if COLOR_LEAK_RE.fullmatch(tok):
+                        continue
+                    if BARE_SIZE_RE.fullmatch(tok):
+                        continue
+                rt = stem_de(tok)
+                if tok in seen_words or rt in seen_roots or rt in excl_roots:
+                    continue
+                seen_words.add(tok)
+                seen_roots.add(rt)
+                out.append(tok)
+        return out
+
+    kept_primary = extract_clean(words)
+    cur = ""
+    for tok in kept_primary:
+        cand = f"{cur} {tok}".strip()
+        if len(cand.encode("utf-8")) <= max_bytes:
+            cur = cand
+    # 第二段：不足 max_bytes（尤其 < target_min_bytes）时从同品类专属扩展词补满尾隙
+    if extra_words and len(cur.encode("utf-8")) < max_bytes:
+        kept_extra = extract_clean(extra_words)
+        for tok in kept_extra:
+            cand = f"{cur} {tok}".strip()
+            if len(cand.encode("utf-8")) <= max_bytes:
+                cur = cand
+    return cur
+
+
+def find_color_leaks(text):
+    """检测多色父体文案中泄露的具体德语颜色词及其形容词变格/复合色词（排除 unifarben/wunschfarbe 等中性词）。"""
+    s = str(text or "")
+    found, seen = [], set()
+    for m in COLOR_LEAK_RE.finditer(s):
+        w = m.group(0)
+        wl = w.lower()
+        if wl not in seen:
+            seen.add(wl)
+            found.append(w)
+    return found
+
+
+_NEG_FRAMING_RE = re.compile(
+    r"(?<![a-zäöüß])("
+    r"unelastisch\w*|nicht\s+dehnbar\w*|nicht\s+elastisch\w*|kaum\s+dehnbar\w*|"
+    r"ohne\s+stretch(?:\-?anteil)?|kein(?:en|em)?\s+stretch|"
+    r"steif(?:e|er|es|en|em)?|"
+    r"kratz(?:t|en|ig\w*|end\w*)?|fällt\s+klein|eng\s+geschnitten\w*|"
+    r"hart(?:e|er|es|en|em)?"
+    r")(?![a-zäöüß])",
+    re.I,
+)
+_NEG_RELIEF_PREFIX_RE = re.compile(
+    r"(vermeidet|verhindert|ohne|kein(?:e|er|es|en|em)?|nicht|statt|"
+    r"mindert|reduziert|gegen|schützt\s+(?:\S+\s+)?vor|schutz\s+vor|nie)"
+    r"(?:\s+(?:ein(?:e|en|es|em)?|unangenehm\w*|lästig\w*|stark\w*|zu))*\s*$",
+    re.I,
+)
+
+
+def find_negative_framing(text):
+    """检测负向劝退表达（豁免 'vermeidet Kratzen' / 'ohne steifes Gefühl' 等正向痛点消除句式）。"""
+    s = str(text or "")
+    hits = []
+    for m in _NEG_FRAMING_RE.finditer(s):
+        prefix = s[max(0, m.start() - 36):m.start()]
+        if _NEG_RELIEF_PREFIX_RE.search(prefix):
+            continue
+        hits.append(m.group(0))
+    return hits
+
+
+AI_CLICHE_PATTERNS = (
+    "überzeugt mit", "rundet das", "sorgt für", "verleiht", "bietet", "kombiniert", "begleitet",
+)
+PADDING_TAILS = (
+    "einzeln verpackt geliefert",
+    "sorgfältig verpackt für den versand",
+    "ordentlich verpackt für den versand",
+    "vielseitig kombinierbar",
+    "pflegeleichte oberfläche",
+)
+TITLE_FILLER_TAILS = {"chic", "locker", "leger", "bequem", "schick", "modisch", "trendig", "edel", "toll"}
+_BENEFIT_MARKERS_RE = re.compile(
+    r"(?<![a-zäöüß])(abend|party|club|dinner|büro|alltag|urlaub|silvester|konzert|hochzeit|"
+    r"empfang|gala|feier\w*|strand|reißverschluss|knopfleiste|kordelzug|taschen|überzuziehen|"
+    r"schlupf\w*|blazer|jeans|rock|boots|pumps|sneaker\w*|heels|cardigan|bewegungsfreiheit|"
+    r"freiheit|ausschnitt|schnitt|silhouett\w*|taillen\w*|träger\w*|futter|innenseite)(?![a-zäöüß])",
+    re.I,
+)
+
+
+def count_ai_cliches(text):
+    low = str(text or "").lower()
+    return sum(low.count(p) for p in AI_CLICHE_PATTERNS)
+
+
+def find_padding_tails(text):
+    low = str(text or "").lower()
+    return [p for p in PADDING_TAILS if p in low]
+
+
+def _content_toks(text):
+    return {w for w in toks(text) if w not in FUNC_WORDS and len(w) >= 3}
+
+
+def _jaccard(s1, s2):
+    if not s1 and not s2:
+        return 0.0
+    return len(s1 & s2) / max(1, len(s1 | s2))
+
+
+def _grade_of(score):
+    if score >= 90:
+        return "S"
+    if score >= 80:
+        return "A"
+    if score >= 70:
+        return "B"
+    if score >= 60:
+        return "C"
+    return "D"
+
+
+def score_listing_batch(links, kw_cov_map=None):
+    """对整批链接执行 6 维 100 分转化质量评分（v2.19）。
+
+    支持 links 的 value 两种键名：
+      - 表格聚合版：{'德语标题', '德语亮点', 'b': [b1..b5], 'multi_color'?: bool}
+      - JSON 校验版：{'title', 'hl'/'highlight', 'b': [b1..b5], 'multi_color'?: bool}
+    """
+    kw_cov_map = kw_cov_map or {}
+    norm = {}
+    for sku, d in links.items():
+        t = str(d.get("德语标题") if "德语标题" in d else d.get("title") or "")
+        hl = str(d.get("德语亮点") if "德语亮点" in d else (d.get("hl") or d.get("highlight") or ""))
+        b = list(d.get("b") or [])
+        multi_color = bool(d.get("multi_color", True))
+        norm[sku] = {"t": t, "hl": hl, "b": b, "multi_color": multi_color, "raw": d}
+
+    skus = sorted(norm.keys())
+    n_total = max(1, len(skus))
+
+    # 1) 批量去重统计：完全重复标题 / 高相似标题 / 重复非 Lieferumfang 小标题 / 跨款重复分句
+    title_groups = collections.defaultdict(list)
+    title_sets = {}
+    hdr_cnt = collections.Counter()
+    clause_cnt = collections.Counter()
+    for sku in skus:
+        t = norm[sku]["t"]
+        title_groups[t.strip()].append(sku)
+        title_sets[sku] = _content_toks(t)
+        for bx in norm[sku]["b"]:
+            if ":" in bx:
+                hd = bx.split(":", 1)[0].strip()
+                if hd.lower() != "lieferumfang":
+                    hdr_cnt[hd] += 1
+                body = bx.split(":", 1)[1]
+                for cl in body.split(";"):
+                    cln = cl.strip()
+                    if len(cln) >= 18:
+                        clause_cnt[cln] += 1
+
+    exact_dup_titles = {t: s_list for t, s_list in title_groups.items() if t and len(s_list) > 1}
+    exact_dup_skus = {s for s_list in exact_dup_titles.values() for s in s_list}
+    near_dup_pairs = []
+    near_dup_skus = set()
+    for i in range(len(skus)):
+        for j in range(i + 1, len(skus)):
+            s1, s2 = skus[i], skus[j]
+            if norm[s1]["t"].strip() == norm[s2]["t"].strip():
+                continue
+            jac = _jaccard(title_sets[s1], title_sets[s2])
+            if jac >= 0.70:
+                near_dup_pairs.append((round(jac, 3), s1, s2, norm[s1]["t"], norm[s2]["t"]))
+                near_dup_skus.add(s1)
+                near_dup_skus.add(s2)
+    near_dup_pairs.sort(reverse=True)
+
+    # 非 Lieferumfang 小标题跨款重复率 > 25%（批次>=4才触发）
+    over_headers = {
+        hd: c for hd, c in hdr_cnt.items()
+        if len(skus) >= 4 and c > max(2, int(len(skus) * 0.25))
+    }
+    over_clauses = {
+        cl: c for cl, c in clause_cnt.items()
+        if len(skus) >= 4 and c >= max(3, int(len(skus) * 0.25))
+    }
+
+    per_sku = {}
+    all_color_leaks = {}
+    all_contradictions = {}
+    all_negatives = {}
+    grades = collections.Counter()
+
+    for sku in skus:
+        t = norm[sku]["t"]
+        hl = norm[sku]["hl"]
+        b = norm[sku]["b"]
+        multi_color = norm[sku]["multi_color"]
+        full_b = " ".join(b)
+        sugs = []
+
+        # D1 移动端首屏与标题结构 (20分)
+        d1 = 20.0
+        nt = len(t)
+        if nt > TITLE_MAX or nt < 55:
+            d1 -= 8
+            sugs.append(f"标题长度 {nt} 建议控制在 {TITLE_LO}–{TITLE_MAX} 字符")
+        elif nt < TITLE_LO:
+            d1 -= 3
+            sugs.append(f"标题 {nt} 偏短，建议补足到 {TITLE_LO}–{TITLE_MAX} 字符")
+        first45 = t[:45]
+        f45_words = [w for w in toks(first45) if w not in FUNC_WORDS and len(w) >= 3]
+        if len(f45_words) < 4:
+            d1 -= 4
+            sugs.append("前 45 字符核心实词偏少，请把主品类词与关键属性前移")
+        t_conf = find_attr_contradictions(t)
+        if t_conf:
+            d1 -= 8
+            all_contradictions[sku] = t_conf
+            sugs.append(f"标题存在属性矛盾：{', '.join(x[0] for x in t_conf)}")
+        t_syn = find_title_synonym_dups(t)
+        if t_syn:
+            d1 -= 6
+            sugs.append(f"标题存在同义词重复：{', '.join(f'{x[1]}/{x[2]}' for x in t_syn)}")
+        t_toks = toks(t)
+        if t_toks and t_toks[-1] in TITLE_FILLER_TAILS:
+            d1 -= 2.5
+            sugs.append(f"标题尾部含泛化凑字词「{t_toks[-1]}」，建议换成真实场景/结构词")
+        if TITLE_CROWD_FRONT_IF_PRESENT:
+            crowds_low = {c.lower() for c in TITLE_CROWDS}
+            words = [w.strip(",.;:!?–—-\"'()").lower() for w in t.split() if w.strip(",.;:!?–—-\"'()")]
+            present_c = [w for w in words if w in crowds_low]
+            if present_c and (not words or words[0] not in crowds_low):
+                d1 -= 2
+                sugs.append("标题含人群词建议放在开头")
+        d1 = max(0.0, round(d1, 1))
+
+        # D2 全店差异化防内耗 (20分)
+        d2 = 20.0
+        if sku in exact_dup_skus:
+            d2 -= 12
+            sugs.append("与同店其他 SKU 标题 100% 重复，须调整差异化词序/卖点")
+        elif sku in near_dup_skus:
+            d2 -= 5
+            sugs.append("与同店其他 SKU 标题高相似（Jaccard≥0.70），建议拉开词池差异")
+        sku_over_hdrs = [bx.split(":", 1)[0].strip() for bx in b if ":" in bx and bx.split(":", 1)[0].strip() in over_headers]
+        if sku_over_hdrs:
+            d2 -= min(4.0, 2.5 * len(sku_over_hdrs))
+            sugs.append(f"五点小标题批量雷同：{sku_over_hdrs}，建议按轮换库差异化")
+        sku_over_cls = [
+            cl.strip() for bx in b for cl in bx.split(":", 1)[-1].split(";")
+            if cl.strip() in over_clauses
+        ]
+        if sku_over_cls:
+            d2 -= min(3.0, 1.5 * len(sku_over_cls))
+            sugs.append("含批量高频雷同结尾/分句，建议换写具体利益点")
+        d2 = max(0.0, round(d2, 1))
+
+        # D3 标题-亮点协同增量 (15分)
+        d3 = 15.0
+        nh = len(hl)
+        hl_parts = [x.strip() for x in hl.split(",") if x.strip()]
+        if nh > HL_MAX or not (HL_LO <= nh <= HL_MAX):
+            d3 -= 4 if nh > HL_MAX else 2
+        if not (HL_PARTS[0] <= len(hl_parts) <= HL_PARTS[1]):
+            d3 -= 2
+        tw = _content_toks(t)
+        hw = _content_toks(hl)
+        ov_rate = len(tw & hw) / max(1, len(hw))
+        if ov_rate > 0.35:
+            d3 -= 4
+            sugs.append(f"标题-亮点词重叠 {ov_rate:.0%} 偏高，亮点应补充标题未覆盖卖点")
+        elif ov_rate > 0.25:
+            d3 -= 2
+            sugs.append(f"标题-亮点词重叠 {ov_rate:.0%} 略高（建议≤25%）")
+        sku_color_leaks = []
+        if multi_color:
+            sku_color_leaks = find_color_leaks(t + " , " + hl + " ; " + full_b)
+            if sku_color_leaks:
+                d3 -= 5
+                all_color_leaks[sku] = sku_color_leaks
+                sugs.append(f"多色父体全字段疑似泄露具体颜色词：{sku_color_leaks}")
+        hl_pad = find_padding_tails(hl)
+        if hl_pad:
+            d3 -= 1.5
+            sugs.append(f"亮点含泛化凑字短语：{hl_pad}")
+        d3 = max(0.0, round(d3, 1))
+
+        # D4 转化表达与痛点消除 (15分)
+        d4 = 15.0
+        negs = find_negative_framing(hl + " ; " + full_b)
+        if negs:
+            d4 -= min(7.0, 3.5 * len(set(negs)))
+            all_negatives[sku] = sorted(set(negs))
+            sugs.append(f"存在负向劝退表述：{sorted(set(negs))}，建议改写为正向体验或结构提示")
+        cliche_n = count_ai_cliches(full_b)
+        if cliche_n > 2:
+            d4 -= min(4.0, (cliche_n - 2) * 1.2)
+            sugs.append(f"AI 模板腔动词出现 {cliche_n} 次（建议≤2 次），替换为具体动作/画面表达")
+        b_pad = find_padding_tails(full_b)
+        if b_pad:
+            d4 -= min(3.0, len(b_pad) * 1.0)
+            sugs.append(f"五点含凑字尾句：{b_pad}")
+        benefit_hits = len(set(m.group(0).lower() for m in _BENEFIT_MARKERS_RE.finditer(full_b)))
+        if benefit_hits < 3:
+            d4 -= 3
+            sugs.append("五点缺少具体场景/搭配/穿脱利益锚点（建议≥3 类）")
+        d4 = max(0.0, round(d4, 1))
+
+        # D5 SEO 覆盖与后台效率 (20分)
+        cov = kw_cov_map.get(sku)
+        if cov:
+            c250_vals = [str(x) for x in (norm[sku]["raw"].get("c250") or []) if str(x).strip()]
+            if c250_vals:
+                min_st_bytes = min(len(x.encode("utf-8")) for x in c250_vals)
+                if min_st_bytes < B250_LO:
+                    sugs.append(f"250词偏短({min_st_bytes}B<{B250_LO}B)，请补充高相关长尾词根至{B250_LO}-{B250_MAX}B")
+            st_joined = " ".join(c250_vals)
+            st_dirty_colors = find_color_leaks(st_joined) if multi_color else []
+            st_dirty_nums = re.findall(r"(?<![a-zäöüß0-9])(?:3[2468]|4[02468]|5[02468]|60)(?![a-zäöüß0-9])", st_joined)
+            st_clean_score = 4.0
+            if st_dirty_colors:
+                st_clean_score -= 2.0
+                sugs.append(f"250词含具体颜色脏词：{st_dirty_colors[:4]}")
+            if st_dirty_nums:
+                st_clean_score -= 2.0
+                sugs.append(f"250词含裸欧码数字：{st_dirty_nums[:4]}")
+            d5 = (
+                min(5.0, (cov.get("title_cov", 0.0) / 0.32) * 5.0)
+                + min(7.0, (cov.get("front_cov", 0.0) / 0.42) * 7.0)
+                + min(4.0, (cov.get("total_cov", 0.0) / 0.90) * 4.0)
+                + max(0.0, st_clean_score)
+            )
+            if cov.get("front_cov", 0.0) < 0.30:
+                sugs.append(f"前台核心词覆盖率 {cov.get('front_cov', 0.0)*100:.1f}% 偏低，可优先补入 {cov.get('missing_top', [])[:3]}")
+            d5 = round(d5, 1)
+        else:
+            d5 = 16.0
+
+        # D6 官方与欧盟合规净度 (10分)
+        d6 = 10.0
+        tmp_iss = []
+        check_title(tmp_iss, sku, t, parent=multi_color)
+        check_hl(tmp_iss, sku, hl, title=t)
+        check_bullets(tmp_iss, sku, b, title=t) if len(b) == 5 else _add(tmp_iss, "BLOCKER", sku, "五点", "条数", str(len(b)))
+        n_blk = sum(1 for x in tmp_iss if x["level"] == "BLOCKER")
+        n_eu_warn = sum(1 for x in tmp_iss if x["level"] == "WARN" and "EU" in x["rule"])
+        n_size_info = sum(1 for x in tmp_iss if x["level"] == "INFO" and x["field"] == "五点5")
+        if n_blk:
+            d6 -= min(10.0, n_blk * 5.0)
+            sugs.append(f"存在 {n_blk} 项 BLOCKER 硬违规，须先清零")
+        if n_eu_warn:
+            d6 -= min(4.0, n_eu_warn * 2.0)
+        if n_size_info:
+            d6 -= 1.0
+            sugs.append("五点 5 建议明确写出 Größentabelle 或 Maßtabelle")
+        d6 = max(0.0, round(d6, 1))
+
+        total = round(d1 + d2 + d3 + d4 + d5 + d6, 1)
+        # 硬伤封顶：存在标题属性矛盾 / 同义词重复 / 同批 100% 重复标题 / 全字段多色串色 / BLOCKER 时最高不超过 B 级（79.9）
+        if t_conf or t_syn or sku in exact_dup_skus or sku_color_leaks or n_blk:
+            total = min(total, 79.9)
+        grade = _grade_of(total)
+        grades[grade] += 1
+        per_sku[sku] = {
+            "total": total,
+            "grade": grade,
+            "dims": {"D1_title": d1, "D2_diversity": d2, "D3_hl_synergy": d3,
+                     "D4_conversion": d4, "D5_seo": d5, "D6_compliance": d6},
+            "tl_hl_overlap": round(ov_rate, 4),
+            "ai_cliches": cliche_n,
+            "suggestions": sugs,
+        }
+
+    batch_avg = round(sum(v["total"] for v in per_sku.values()) / n_total, 1) if per_sku else 0.0
+    return {
+        "batch_avg": batch_avg,
+        "grades": dict(grades),
+        "exact_dup_titles": exact_dup_titles,
+        "near_dup_pairs": near_dup_pairs,
+        "repeated_headers": over_headers,
+        "repeated_clauses": over_clauses,
+        "color_leaks": all_color_leaks,
+        "contradictions": all_contradictions,
+        "negative_framings": all_negatives,
+        "per_sku": per_sku,
+    }

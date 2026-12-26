@@ -1,0 +1,459 @@
+{
+  "_版本": "flash-v2.23-实战提速并行与五项缺陷封板 2026-12-26",
+  "规则维护": {
+    "_用户口径2026-12-26": "说「记一下」＝只写长期记忆、不动包；说「写进流程包」＝直接改包并 bump 小版本；说「攒着一起出」＝攒 3–5 条再出一个小版本。详见包根 AGENTS.md「记忆与流程包怎么分工」",
+    "归属判定": "换个人、换台电脑用这个包，这条规则还成立吗？成立→写本文件（数值进参数块并写来源日期）；只对本批成立→只进记忆，绝不写成本文件默认值",
+    "写包必做": "①数值与文字同步（probe_main_image.get_params 会断言论文字含 edge/bg/near/skin 字样）②pack_250_cells.py 与 vendor/ 副本字节级一致 ③_版本＋_变更记录＋BUILD_INFO 三处同步 ④install.py --doctor 六项全 PASS ＋最小回归 ⑤两处安装哈希一致、旧 zip 保留",
+    "冲突仲裁": "记忆与本文件冲突时以本文件为准，并把记忆收敛成一句指针；发现两处互斥必须当场按本文件改正，不许两边并存（2026-12-26 反例：记忆「≥20 词即可」与「每格满载 230 字节」互斥，导致 250 词偏少）"
+  },
+  "_权威说明": "本文件是 flash 版数值/边界/硬规则的唯一权威。流程项按 2026-12-21 确认口径更新，文案口径按 2026-12-23 亚马逊 Seller Central 官方文档升级为 v2。与 SKILL.md/脚本/历史产物冲突时以本文件为准。首次使用请运行包根 python setup_config.py 配置自己店铺的品牌、GPSR 邮箱与定价参数。",
+  "品牌与主体": {
+    "品牌": "YOUR_BRAND",
+    "Hersteller": "YOUR_BRAND",
+    "Ursprungsland": "China",
+    "GPSR_邮箱": [
+      "responsible@example.com",
+      "manufacturer@example.com"
+    ],
+    "_说明": "GPSR 两个邮箱都要出现在模板对应列；首次使用请运行 python setup_config.py 改为你自己的真实邮箱与品牌"
+  },
+  "命名与目录": {
+    "月份目录": "<YYMM><站点>上架产品",
+    "日目录": "<YYMMDD><站点>",
+    "日目录子目录": [
+      "待上架",
+      "实拍图",
+      "上传模板文件"
+    ],
+    "Aplus目录": "<SKU>_Aplus",
+    "批次内产物": "<主SKU>_0N_<动作>.xlsx",
+    "自定义SKU": "前缀 + 前缀字母小写(如 shop) + SKU 去掉开头品牌字母；父体行只写前缀",
+    "自定义SKU示例": "SHOP260101shop261112005；父SKU 去掉开头品牌字母后补 shop",
+    "平台SKU口径": "模板与绑定表一律用自定义SKU，父体也用自定义SKU原值",
+    "绑定表": "ImportSkuMap_<批次>_全部_已填.xlsx（两列 SKU / 平台SKU，模板落地即出，不等上架）"
+  },
+  "定价": {
+    "比例": 0.25,
+    "倍率": 0.19,
+    "尾数": 0.98,
+    "运费": 0,
+    "四列": [
+      "DE:20%利润价格",
+      "售价(含运费)",
+      "运费",
+      "最终展示售价"
+    ],
+    "模板价格": "purchasable_offer[ALL].our_price 取产品表『最终展示售价』列，list_price 写划线价",
+    "_参考说明": "以上 0.25 / 0.19 / 0.98 / 0 为公开示例参考公式（DE建议价 ÷ 0.25 × 0.19 截断 + 0.98），首次使用可运行 python setup_config.py 改为自己店铺的定价参数"
+  },
+  "表格结构": {
+    "原始列数": 60,
+    "文案列": {
+      "德语标题": 1,
+      "德语亮点": 2,
+      "五点描述完整": 3,
+      "五点1-5": 5
+    },
+    "回填列": [
+      "关键词",
+      "250词"
+    ],
+    "规则": "只追加表尾、不改原有列（含分类列，列数以批次实际为准）、只改必要单元格",
+    "父体行": "关键词与 250 词也要填，不能留空",
+    "列定位": "一律按表头名定位，不按列号写死（表会随批次加列右移）",
+    "五点5独立列": "五点1-5 各占一列 + 整串一列，五点5 必须有自己的独立列",
+    "250词字节上限": 249,
+    "250词字节下限": 230,
+    "最少词数": 20,
+    "词池合格条件": "两个条件同时满足才算合格：①去重合规后 ≥20 个关键词；②词池能撑满一格＝可入格字节 ≥230（每格）。只满足①（例如 20 词仅 187 字节）属不合格——这时必须先补词，不许下调 --min-bytes 迁就（2026-12-26 用户定）",
+    "补词顺序": "长尾词 → 联想词 → 竞品反查词；补到能撑满一格（约 230 字节，德语平均 8–10 字节/词，约 24–28 词）再打包",
+    "词池字节闸": "pack_250_cells.py --min-pool-bytes（默认 230）：打包后实际可入格字节不足直接 exit 3 并提示缺多少字节/约需再补几词，不产出 250 词表；0 格时 exit 4。--allow-short 仅供用户已拍板接受短格时放行，放行会写进说明页",
+    "250词字节上限说明": "官方每格 <250 UTF-8 字节（目标满载 230–249 字节，ä/ö/ü/ß 各算 2；低于 230B 自动告警并触发同品类高相关长尾补词）"
+  },
+  "文案约束": {
+    "标题": {
+      "上限字符": 75,
+      "官方信息顺序": "品牌(可选) → 风格/品类 → 关键属性 → 颜色 → 尺码/包装数 → 型号",
+      "公式": "人群词（含则前置：仅当标题本身含 Damen / Herren / Mädchen / Jungen / Kinder / Baby 等人群词时放开头，不含则不硬凑）[用户口径 2026-12-25 澄清] + 多个真实高热度主关键词（按重要/贴合度前置，逐款核实）+ 最多 1 个最大卖点",
+      "人群词含则前置": true,
+      "同词上限": 2,
+      "同词上限说明": "同一单词不得超过 2 次，冠词/介词/连词不计，品牌名同样受限",
+      "禁用字符": "! $ ? _ { } ^ ¬ ¦；~ # < > * 仅在型号/尺寸等特定语境可用",
+      "禁用内容": "促销语(free shipping/100% quality guaranteed)、主观/绝对化用语、限制短语(FSA/HSA eligible)、价格/RRP/库存、可单独购买的配件信息、表情、全大写、不适用关键词",
+      "大小写与数字": "实词首字母大写，连词/冠词/少于5字母介词小写；用阿拉伯数字(2 而非 two)",
+      "热词要求": "在逐款实物核对前提下优先纳入词池高热度词；不得臆造未经核实的属性词",
+      "父体": "父体标题不放颜色与尺码，仅子 ASIN 放",
+      "不写尺寸": "标题不写具体测量值（数字+cm/mm/g/kg）与具体码号（XS–6XL、欧码 32–60），这两类分别进亮点与子体尺码属性 [用户口径 2026-12-23]",
+      "尺码体系词禁入标题": "标题一律不写尺码体系词：Große Größen / Grosse Groessen / Plus Size / Übergrößen / Uebergroessen / Kurzgröße（v2.21.6 用户定，无类目例外、无大码豁免）。Slim Fit / Oversize 属版型不属尺码，可写。脚本已硬拦：solve_title_hl.py 剔除并提示、validate.py 报 ERROR、audit_official.py BLOCKER",
+      "大码信息归位": "大码信息不进标题后走三处：①亮点加一个短语（Bis Größe 52 / In Großen Größen），亮点同样参与搜索索引；②关键词列与 250 词列覆盖 große größen damen 等词根；③父体/子体尺码属性照实填。标题省下的字符位放结构/版型/材质等更能区分商品的词",
+      "主关键词原则": "标题以主要关键词为主，优先覆盖词池高热度主词；只挑一个最大卖点，不在标题堆砌修饰属性 [用户口径 2026-12-23]",
+      "最大卖点": "每款仅 1 个 [用户口径 2026-12-23]。选谁按三步判据，热度优先而非按卖点类型排：①该词在词池里是否真高热度、能独立成词的检索词→热度高的进标题；②它是否为同类竞品标题普遍缺失的差异点→差异度次之；③热度与差异度相当时才比类型：结构/版型差异 > 材质 > 风格。其余卖点全部移入亮点",
+      "最大卖点-例外": "面料词若本身即品类核心检索词（Pailletten/Fleece/Samt/Leder/Kaschmir 等）可占主卖点；非服装类目不做类型排序，只按①热度+②最强差异点选一个。大码/Plus Size 属尺码体系词，不进标题候选，见「尺码体系词禁入标题」与「大码信息归位」",
+      "最大卖点-来源": "「仅 1 个」为用户原口径 2026-12-23；三步判据与本条例外为本包细化（v2.21.5），非用户原话。旧固定排序「大码 > 领型/袖型/版型/结构 > 面料」已作废——它与「主关键词原则」争同一字符位，且把单批女装实例升成了跨类目通用规则",
+      "最大卖点-执行方式": "solve_title_hl.py 只把 main_sell 文本插进标题，不校验选谁（无自动分档）；选哪一个是第 4 步人工判断项，须在填参数 JSON 前按上述判据逐款定，validate.py 不代判",
+      "禁止无关堆词": "多写关键词仅限真实匹配的同义/近义品类词，禁止堆砌不适用关键词（官方同样禁止）",
+      "关键词排序": "通用原则：若标题本身包含人群词（Damen / Herren / Mädchen / Jungen / Kinder / Baby），放开头更好；若不含则不硬凑（2026-12-25 用户澄清）。把最重要、最贴合商品且带来主要流量的关键词放在靠前位置，泛化氛围词、风格词往后放或舍弃。不同品类按各自核心检索词、关键属性动态调整",
+      "_本批服装落地示例": "261223DE 女装批次的具体落地为 Damen → 核心品类/工艺 → 袖长/长度 → Große Größen → 具体卖点 → Elegant/Festlich；仅为本批实例，不作为其他品类模板（历史批次脚本 reorder_titles.py 已归档）"
+    },
+    "亮点": {
+      "上限字符": 125,
+      "格式": "逗号分隔短语，非完整句子；显示在搜索结果与详情页标题下方，且参与搜索索引",
+      "启用条件": "仅当标题≤75 字符时启用；标题超长报 100476 Item Highlight is currently unsupported",
+      "内容分配": "承载标题放不下的其余卖点（领型/袖型/版型/材质/工艺/风格/适用场景），4–7 个逗号短语、字符数一般 110–125（官方上限 125）[用户口径 2026-12-23 修订 v2.4]",
+      "尺码信息归属": "标题不写的两类尺码信息都落这里：穿着测量值（如 Brustweite 110 cm）与尺码体系词（Bis Größe 52 / In Großen Größen）；包装尺寸与重量另填产品表专用字段（v2.21.6）",
+      "去重": "不整句复读标题；允许与标题主词适度重合，同类不同款轮换卖点组合",
+      "_覆盖12-14": "短语式，无『人群词开头』要求（内部旧规则作废）"
+    },
+    "五点": {
+      "条数": "至少 3 条（本链固定 5 条）",
+      "每条字符": [
+        200,
+        255
+      ],
+      "字符口径说明": "官方按品类限长（美国站 >10 且 <255 字符/条）；200 为本链内部信息量下限，非官方要求",
+      "结构": "小标题: 描述；大写字母开头，句段且句末无标点；一条内多个短语用分号分隔；每条只讲一条独立信息",
+      "数字与单位": "数字 1–9 用文字拼出（名称、型号、测量值除外）；数字与单位间留空格",
+      "第5条": "统一写 Lieferumfang：只写正面交付 1x 本品 + 按胸围/腰围核对尺码表 + 色差中性提示 [覆盖官方文档]",
+      "意图长尾配额": "给上限不设下限：最多 2 条五点可承载意图型长尾（场合/身材/搭配），0 条也合规；单条内最多 2 个意图词；同一意图词根不跨条重复。**只统计正文（\": \" 之后），小标题不算埋词位** [v2.21.8]。理由＝五点参与索引且权重高，长尾放这里比堆 250 词更划算；边界＝为埋词硬塞废话、或一条里塞 5 个场景词（261223DE 现网实际就是每条 5–6 个），即 v2.21.3 同类错误，宁可少写",
+      "意图长尾词根": "party*|silvester*|weihnachtsfeier*|hochzeit*|gala|cocktail*|büro*|alltag*|urlaub*|freizeit*|yoga|fitness|jogging|schwangerschaft*|umstands*|mollig*|curvy|Größe 44–56（v2.22.1 收敛版，已移除 abend*/feier*/sport*/bewegungsfreiheit 高误报词并修复 Büro/buro 归一）；仅扫五点正文（\": \" 之后），判定：①单条 >2 归一词根 ②承载条数 >2 ③同词根跨条重复 ④复述标题 >0.6 → WARN；0 条 → INFO。",
+      "意图长尾-执行方式": "校验层柔和告警（validate.py 与 check_copy_quality.py 同源），生成器 solve_bullets.py 保持稳定不作默认硬 FAIL 裁剪；小标题建议用中性词（Anlass / Gelegenheit / Kombinieren）。",
+      "禁止重复专用字段": [
+        "面料成分",
+        "护理说明/洗涤保养",
+        "原产国"
+      ],
+      "禁止内容": "引用本 ASIN 未包含的其他商品、竞品对比、主观/性能/对比宣称、特殊符号(™ ® € … † ‡ º ¢ £ ¥ © ± ~ â)、表情、占位文本(NA/TBD)、ASIN、退款保证、公司信息/网址/联系方式、多条重复、全大写、缩写(qty/pkg/w/ /approx.)",
+      "内部旧规则作废": [
+        "亮点必须 118–125 字符整句",
+        "亮点必须以人群词开头",
+        "五点写洗涤护理句",
+        "Lieferumfang 点名图中未含的裤子/鞋/配饰"
+      ]
+    },
+    "绝对化用语": [
+      "beste",
+      "Nr.1",
+      "100 %",
+      "garantiert"
+    ],
+    "保暖表述": "Fleece-Innenfutter/isolierend 必须有实物绒面图 + 材质字段双支撑，否则不写",
+    "膝部": "无依据不写 Einsätze am Knie；加绒款用 Extra Platz am Knie",
+    "人群": "按实物与标题判定 Jungen/Mädchen/Kinder，冲突款写中性 Kinder"
+  },
+  "取词": {
+    "_覆盖12-14": "原『3.5 取词闸门四选一』整段删除，取词并入第4步由 listing-copy-v2 一次完成",
+    "分叉点": "每类 6-10 个德语种子词出完后停下，先问用户走 A 还是 B，不自行拍板",
+    "路线A": "用户自己反查、词表回传（有月搜索量，skill 默认）",
+    "路线B": "我方自采 amazon.de 联想词建池写文案（省事但无月搜索量，261221DE 走 B）",
+    "不推荐ASIN": "不默认去 amazon.de 实搜、不推荐竞品 ASIN（12-16 用户取消）",
+    "时间窗": "反查默认最近 30 天（趋势另看 90 天），窗口写进词表「反查窗口」列；季节业态（亮片/圣诞/加绒）严禁用全年累计，否则过季词会混进 250 词 [v2.21.7 采纳外部经验帖]",
+    "竞争密度": "合并阶段统计「命中竞品数」＝有多少个反查 ASIN 覆盖该词；并落一列「竞争密度」：≥2 记硬仗词（进标题优先），=1 记空位词（优先进亮点与五点）。merge_reverse.py 自动出这两列 [v2.21.7]",
+    "词级热度门槛": "月搜索量只作排序权重与标记，不作删除条件；要设阈值用 merge_reverse.py --min-vol（默认 0＝关），且只把低量词从「候选表」挪出，「合并词表」仍保留全量。不得用阈值替代补词（与 v2.21.3 词池字节闸同一铁律）",
+    "词表结构": "关键词 / 250词 / 回填关键词 三 sheet；回填关键词 sheet 专供产品表『关键词』列回填",
+    "合规过滤": "违规品牌按整段品牌词组删除，禁单 token 过滤（移除易误杀的 klein/under/balance）；für / mit / for 必须保留在『回填关键词』sheet 与 _gjc.txt，仅在『250词』后台 Search Terms 字节串打包时剔除纯停用词冗余",
+    "打包": "UTF-8 字节整词多格，每格 200-249 字节，ä/ö/ü/ß 各算 2；pack_250_cells.py 支持 --exclude-text（排除标题/亮点已覆盖词根）、--dedup-root（格内零重复词与词根去重满载打包）、--min-bytes（默认整词 200 / --dedup-root 0）与**词池字节闸 --min-pool-bytes（默认 230，不足 exit 3 提示补词，0 格 exit 4；--allow-short 仅用户拍板后放行）**，同时在『250词明细』输出字节利用率；注意 --min-bytes 不是解决「250 词偏少」的手段，词池不足一律先补词（v2.21.3）",
+    "辅助工具CLI": "analyze_keywords.py 支持 --keep-umlauts；merge_reverse.py 兼容中英文表头别名/千分位搜索量/空格字节计算；fill_keywords.py 支持 --base/--clean-dir/--supp-dir/--backup-dir/--map-csv 按表头定位防重复建列；check_250_bytes.py 超限 exit 1",
+    "合并去重": "merge_reverse.py 按「流量占比」优先、同占比再比「月搜索量」去重（无占比数据自然按月搜索量取最大）；支持 --window（默认 30天）、--min-vol（仅移出候选表不删全量）、命中竞品数与竞争密度（≥2 硬仗词，=1 空位词）。"
+  },
+  "文案脚本库": {
+    "_说明": "第 4 步全部内化在 flash/scripts/，口径数值读本文件（lib/copy_rules.py），运行时零外部 skill 依赖；solve_title_hl.py==solve_copy.py、solve_bullets.py 对、validate.py 对、pack_250_cells.py 对已保持字节级一致",
+    "求解": "solve_title_hl.py（标题 68-75 多个高热度主词前置+最多 1 最大卖点，人群词含则前置不含不硬凑，硬禁尺码体系词；亮点 110-125 4-7 逗号短语）、solve_bullets.py（5 条 200-254，--target 228 紧凑求解，稳定版无默认硬 FAIL 意图裁剪）、validate.py（JSON 机器校验，含 SIZE_SYSTEM_RE ERROR 与收敛版意图长尾 WARN/INFO）",
+    "回填": "fill_copy.py（按表头名定位 SKU/父SKU/class_col 并整块写8文案列+关键词/250词，写前备份、写后逐列hash与浮动图锚点签名比对）",
+    "体检": "check_copy_quality.py（文案达标核验+关键词覆盖率 kw_coverage）、audit_official.py（官方合规体检出_audit_result.json，含 EU 高危宣称拦截：无证医疗/杀菌/非材质100%绝对化 BLOCKER、抗菌/环保/第三方认证 WARN、100%材质成分豁免，并修复关键词列 für/mit/for 误报）、gen_audit_report.py（合规体检报告.md/.html），BLOCKER=0 才交付",
+    "共用库": "lib/copy_rules.py（禁词/禁符/复合词边界/find_eu_claim_issues/calc_kw_coverage/锚点签名/单表读写入口）"
+  },
+  "Aplus六图": {
+    "尺寸": "970x600",
+    "执行时机": "整链最后一步（第8步，原第5步后置，用户 2026-12-24 定）：填模板/上传/回修都完成后再做，不卡在 4.6 与 5.5 之间；用户说不做则跳过，不阻塞任何前面步骤；5.5 编号沿用历史叫法",
+    "主用skill": "amazon-aplus-studio（2026-12-24 用户定，唯一 A+ skill；旧 amazon-aplus-image-builder / amazon-a-plus-cn 已删除，备份在项目 .workbuddy/backup/aplus-old-skills-20261224.zip；其有用零件已并入 studio）",
+    "流程": "read_product_table.py --parent <父SKU> → make_plan.py --main-color <主推色> → 备 plates（AI 无字场景底图 + 代理链接 1 裁真实细节 + 每色最小码 代理链接 2 + 可选透明抠图）→ 写 campaign.json → aplus_studio.py 渲染",
+    "模块": "hero 首屏 / trio 2–4 列白卡卖点 / banner 970×300 / colors 2–6 列自适应 / table（尺码表或参数表）；Basic A+ 尺寸",
+    "硬规则": "图内文字一律脚本排（AI 只出无字底图）；产品身份锁每张照抄；无白底参考图不生成真人/实景图；没有的卖点不写；德文逐字核；图内不出现价格/折扣/星级/认证/竞品/中文/emoji",
+    "自检": "970×600 / 970×300、RGB、单张<2MB；_copy_lint.txt 必须 PASS（渲染前自动跑 lint_copy.py：禁用词/绝对化/促销€/中文/emoji，100% 仅材质成分豁免）；场景图与白底并排看颜色结构一致；references/qa.md 八项；每个卖点回产品表有出处",
+    "交付": "01.jpg…0N.jpg + _preview.jpg + A+图内文案.md + 说明.md",
+    "内化能力（原旧包）": "① scripts/lint_copy.py 图内文案机检（源自旧 builder text_lint，扩充欧盟反漂绿 EmpCo 环保/HWG·MDR 医疗与抗菌/折扣划线价促销/第三方认证/竞品平台/€、CJK、emoji，逐处独立判定 100% 仅材质成分豁免；aplus_studio.py 渲染前自动跑写 _copy_lint.txt）；② scripts/finalize.py 去平台水印+按模块裁切；③ 全套渲染脚本已补 Windows 字体回退（ariblk/impact/segoeui/arial/msyh → macOS → Linux）与 OSError 兜底",
+    "已弃": "旧 builder spec_sheet 尺寸标注线 / flood_bg 去白 / 4 layout；旧 cn build_set+generate（需 GPTIMAGE_API_KEY）/ online_link / crop_to_modules —— 均被 studio 覆盖或无用",
+    "_本批": "261221DE 用户决定不做 A+"
+  },
+  "模板填写": {
+    "写入起始行": 7,
+    "填表器": "三套并列：① 童装裤型 fill_template.py + mappings/PANTS.json；② 成人男女装系列 fill_template_adult.py + mappings/ADULT_GLITTER.json（或 ADULT_APPAREL_EXAMPLE.json）；③ 通用非服装跨类目 fill_template_generic.py + mappings/GENERIC_NON_APPAREL_EXAMPLE.json。三套写出后均自动调 lib/assert_filled.py 写后断言",
+    "类目节点自动化": "scripts/suggest_nodes.py（--tpl-dir/--tpl --data-dir/--data --mapping --batch --out --json --top-k）：自动解析空白 .xlsm 的 Gültige Werte 与 Daten durchsuchen + 产品表分类，输出 <批次>_类目节点清单.md（含模板复用分组、Browse Node ID 与置信度）并可做 mapping 缺失/枚举体检",
+    "父子关系": "父子结构一律以产品表『父SKU』列为准（子体行的『自定义父SKU』指向谁就挂谁），不得为消 VAR_DUP 擅自拆大链接：产品表已把子款并入大链接且颜色原值保留后 (颜色,尺码) 无重复时，必须保持大链接并为一个父体；仅当合并后确实存在变体键重复（VAR_DUP）时才可按子款『自定义SKU』前缀拆成独立父体 [用户 2026-12-24 纠正，261223DE PANTS 12父体→10父体]",
+    "父子结构硬断言": {
+      "_用户要求": "用户 2026-12-24「记住了，以后不要出现这种问题」= 不许再出现「产品表已合并大链接、模板却按子款拆分/漏挂」",
+      "脚本": "scripts/assert_parents_match.py --tpl <模板.xlsm> --src <产品表_03_列.xlsx> [--src 第二张 ...]",
+      "判据": "模板 Vorlage 的 父体集合、每个父体下的子体集合 必须与产品表（父SKU 为空=父体；子体挂 自定义父SKU）完全一致——退出码 0 才算过；不一致 exit 1 逐条列「模板缺父体/模板多父体/父体少子体/父体多子体/子体挂错父」",
+      "空壳行豁免": "产品表里 亚马逊德国站颜色 或 尺寸 含逗号的汇总/空壳行（如 尺寸='XS,S,M,L'）不是真实变体，模板本就不填；脚本按同一判据跳过并在输出里报「另有 N 条…汇总空壳行」，不得当差异",
+      "时机": "填模板后（quick 档写后断言必带）、交付前、上线前补检，均必跑；fail 不许交付",
+      "阳性对照": "拿模板副本把任一 Kind 行改成 Eltern + 清 parent_sku（模拟误拆大链接），脚本必须报「模板多父体 + 父体少子体」并 exit 1；261223DE 实测报出 2 条",
+      "实测": "2026-12-24 261223DE 4 份模板全 OK：SKIRT 1父/57子、SWEATER 2父/88子、PANTS 10父/385子、SHIRT 38父/1507子（合计 51 父 / 2037 子 / 2088 行），与交付产品表大链接 0 差异"
+    },
+    "只改表": "Vorlage（zip 级换 xl/worksheets/sheet5.xml，其余部件逐字节复制，禁 openpyxl 整本保存）",
+    "列定位": "按第5行 API 名（带 marketplace 参数，先 re.sub 去掉[...]再匹配）",
+    "合法值": "原样取模板 Gültige Werte，不写自由文本",
+    "Modellname": "逐行取产品表『关键词』列原值，禁止全表填同一值",
+    "Modellnummer": "原 SKU（子体填、父体空）",
+    "Highlight": "填产品表『德语亮点』（Item highlights，≤125 逗号短语），父体子体都填",
+    "Material": "产品表『材质大类(EU Material)』译德语",
+    "Gewebeart": "产品表『纤维成分(EU Fabric)』译德语",
+    "重量单位": "Gramm",
+    "备货时间": "Bearbeitungszeit (DE) / lead_time_to_ship_max_days = 2",
+    "库存": 500,
+    "Immer verfügbarer Bestand": "留空不填",
+    "父体行留空": [
+      "Material",
+      "Größensystem",
+      "Figurtyp",
+      "Größentyp",
+      "bottoms_size整段",
+      "apparel_size整段"
+    ],
+    "父体行必填": [
+      "售价",
+      "含税价",
+      "运费模板",
+      "库存数量",
+      "备货时间",
+      "包装尺寸与重量",
+      "主图与副图"
+    ],
+    "成组属性": "apparel_size.* 同组，父体要么整段不碰要么填全；只填 size_system 报 99022",
+    "变体主题": "必须等于真实差异维度（同款多色多码写 GRÖSSE/FARBE）",
+    "节点": "每款 ≤3，只从 Daten durchsuchen 节点池原样取，宁缺不填错",
+    "尺码映射": {
+      "XS": "XS (x_s)",
+      "S": "S (s)",
+      "M": "M (m)",
+      "L": "L (l)",
+      "XXL": "XXL (xx_l)",
+      "XXXL": "3XL",
+      "XXXXL": "4XL",
+      "XXXXXL": "5XL"
+    },
+    "颜色映射": {
+      "Wein": "Rot",
+      "Khaki": "Beige",
+      "Armeegrün": "Grün",
+      "Marine": "Blau",
+      "Dunkelblau": "Blau",
+      "Dunkelgrau": "Grau",
+      "Schwarz": "Schwarz"
+    },
+    "颜色双槽": "color#1.value 原值 + color#1.standardized_values#1 法定色系",
+    "儿童尺码": "size_class=Alter，size_system=DE/NL/SE/PL，size/size_to=X Jahre，body_type=Regular，height_type 留空(防90248)",
+    "大小写1岁": "1 Jahr（非 1 Jahre）",
+    "枚举合法值": {
+      "rise#1.style": "Mittlere Taille(非 Normaler Bund)",
+      "fit_type": "Weit geschnitten(非 Weit)",
+      "weave_type": "无 Denim，仿牛仔用 Köper"
+    },
+    "电池字段": "PANTS 模板无 batteries_required/batteries_included，服装无电池跳过即可",
+    "Highlight官方口径": "对应 Item highlights 字段，非五点描述"
+  },
+  "级联下拉冲突": {
+    "_来源": "261221DE 实测（用户自改验证上传成功）",
+    "判据": "尺码下拉点开空白 = 值不属于该组前置列算出的候选，是级联冲突不是显示问题",
+    "机制": "Bekleidungsgröße 下拉由 product_type+gender+age_range_description+size_system+size_class 经 VLOOKUP 拼命名范围 + INDIRECT 引用候选",
+    "规则": "月龄 0/3/6/9/12 Monate 只在 Baby/Kleinkind 年龄组下；Kind 下只有 1-18 Jahre",
+    "修法": "月龄尺码→年龄组改 Kleinkind/Baby；岁码→保持 Kind",
+    "预检盲区": "历史盲区（级联冲突 R02b、全服装尺码前缀 99022、90193 size==size_to、list_price<our_price 倒挂、GPSR 双邮箱格式与覆盖率、主图 URL 合法性、父子 variation_theme 一致性）已在 lib/assert_filled.py 与双端同步 precheck_flatfile.py 中自动拦截；平台侧复审/EPR/主图含文字仍不在本地预检范围"
+  },
+  "主图": {
+    "参数": {
+      "mode": "apparel",
+      "general_start_pos": 1,
+      "edge": 0.55,
+      "bg": 0.3,
+      "near": 0.2,
+      "skin": 0.005,
+      "w_edge": 0.65,
+      "w_bg": 0.35,
+      "white_min": 245,
+      "white_maxdiff": 10,
+      "border_ratio": 0.03,
+      "thumb_wb": 256,
+      "thumb_skin": 400,
+      "workers": 20,
+      "timeout": 15,
+      "retries": 2,
+      "sibling_verify": "sample"
+    },
+    "服装类": "纯白底；必须逐行按该行自身的图片集合判定（父体行与子体行、子体之间图片顺序互不相同，禁止只探父体图位套给全部子体）。判据：与边缘连通的纯白区域占比 bg>=0.30 且四边外圈 3% 纯白像素(min>=245且max-min<=10)占比 edge>=0.55（2026-12-26 放宽：edge 0.70→0.55、bg 0.34→0.30。主判仍是「量背景」——bg 只统计与边缘连通的白区，中间白色产品不连通不计入，故不会被白衣服/白鞋抬高；edge 放宽是为容忍模特出画、裤脚贴边、长裤顶角导致边圈非白造成的假阴性，同时保留「场景背景/米色墙」的拦截），near（整图 min>=235 近白像素占比）只作交叉印证：near>=0.20 才进自动档，低于该值的不自动选图、进人工确认清单，不参与硬判——near 不判中性白且不区分主体，会放过米色墙与浅色背景，故不回升为判据；在白底候选中优先选带模特的图（肤色像素占比 skin>=0.005，肤色判据 R∈(110,240),G∈(50,200),B∈(25,175),R>G+15,G>B+5,R-B>25，在 ≤400px 缩略图上计算；含局部模特），带模特者按 skin 从高到低、同分按 edge*0.65+bg*0.35 取最高；无带模特白底图时才回退纯平铺白底图。其余按原顺序放附图位；旧口径「整图近白像素占比>=0.30」已废弃（261223DE 实测会把米色墙/浅色背景图误判为白底）",
+    "非服装类": "不强制纯白底、不计算肤色占比、不按 skin 排序；允许场景背景图。按产品表原图位顺序取主图（默认图位 1，参数 general_start_pos 可改），逐行按该行自身图片集合判定，禁止只探父体图位套给全部子体。脚本只下载起始图位并输出「需人工确认」清单，不自行用像素启发式判定文字/尺码表/微距特写（存疑就问用户并附图）；共同禁止项须人工确认，冲突时列清单给用户，不自行拍板",
+    "共同禁止": "叠加介绍文字/尺寸标注/角标；面料微距、特写、带尺码表图不能当主图",
+    "缓存补算": "凡白底判合格但缓存条目缺 skin 的候选，必须补算肤色后再参与排序（v2.21.2）；skin 与 edge/bg/near 同级属判据必需字段，缓存缺字段即视为未探测，禁止按 0 静默降级——否则模特白底图会被降级成平铺，平铺分支按 score 排序就会选到无人平铺图（261223DE 实测 2 行错选）。补算分两道：①B2 对本轮扫描行的白底候选批量补算；②分类前「末轮补算」兜底——凡该行白底候选里没有一张 skin 达标、且仍有候选缺 skin，补算后再分类（同组 1-Shot 直通行继承的是代表行图位，但各自 URL 是独立副本、skin 仍为空，只靠 B2 会漏）",
+    "报告链接": "主图选择报告必须逐张附图片直达链接（Markdown 链接列）：所选图位表、无纯白底候选表、平铺待复核表、人工确认表都必须能直接点开核验，禁止只给图位号与指标（v2.21.2 固化）",
+    "抽图规则": "填模板前先抽图确认本色白底无字；挑图序号超出该 SKU 图数必须报警，不回落到第1张",
+    "降级": "图像服务器 500 时用父体已下载图实测位次 + 同品类经验兜底，交付说明点名建议人工抽查"
+  },
+  "看图批量化": {
+    "_用户口径2026-12-24": "第 4 步分类/实物核对改为批量下载 1600x1600 高清原图 + 联系表与面料特写集中判读，脚本只备图不自动分类",
+    "脚本": "scripts/batch_image_review.py（--dir 产品表目录 --out <work>/_img_review --positions 1..3 --workers 24 --category-mode auto|apparel|general --closeup-mode auto|fabric|detail|none --cache-dir --retries --min-bytes --verify-cache）",
+    "产物": "联系表_*.jpg（每页 12 父体图位1）、多图位条/<SKU>_strip.jpg、面料特写/<SKU>_p1_closeup.jpg（或非服装 细节特写/；1600 原图等比裁切放大 600x600）、看图判读清单.md、_index.json；支持线程本地 Keep-Alive 连接复用、404 快速失败、指数退避重试与 .part 原子断点缓存",
+    "两阶段用法": "第一轮 --positions 1 快速出联系表过版型；对需判面料/内里的款补 --positions 3 看特写与多图位条",
+    "红线": "脚本不输出分类结论；细条灯芯绒竖纹/细绒面/内里绒毛必须看 1600 原图裁切特写，禁止凭缩略图或联系表缩放图拍板；存疑附原图路径问用户"
+  },
+  "红框终检": {
+    "_用户口径2026-12-24": "full 档与上传前必做；判定口径与逐格 DisplayFormat 版完全一致，只减少 COM 调用次数，不降低标准",
+    "脚本链": "scripts/red_frame_fast.py（编排 + 阳性对照）→ scripts/vendor/red_frame_rules.py（按列提取全部 cfRule，按 priority 升序 + stopIfTrue 复现完整链，相对列转绝对列）→ scripts/vendor/red_frame_batch.ps1（优先级链合成括号嵌套公式一次写入临时副本辅助列批量求值，只对 TRUE 候选 + 阴性抽样格做 DisplayFormat 复核）",
+    "命令": "red_frame_fast.py --dir <上架模板目录> --workers 4 --positive-control --out <红框复核日志.txt>",
+    "验收": "REDCOUNT=0 且 CHECKED_ROWS 覆盖全部数据行；阳性对照清空 2 个已知必填格，期望恰好报出 2 格才 PASS；本批 4 份 2090 行实测 33.5s（原逐格 898s，提速 26.8 倍）",
+    "禁用": "禁止改用多进程并行逐格 COM：WPS 接管的 Excel.Application 是单实例 STA 串行，实测 2 进程 150.8s 反比串行 66s 慢 2.3 倍；red_frame_parallel.py 方案已否决并移除",
+    "兜底": "scripts/vendor/red_frame_check.ps1 逐格版加 -FromRow/-ToRow/-Shard 仅作排查兜底，不作为 full 档默认；只取红框 dxf 规则会漏高优先级非红框规则的拦截（K 列假阳性 58 行），必须复现完整条件格式规则链"
+  },
+  "分流与验收": {
+    "_覆盖12-14": "同表不拆分——一张产品表=一个上架单元，整表统一走手动或模板；判据只用于表与表之间",
+    "手动阈值": "子体行数 ≤6（表与表之间判断；单行单品按手动）",
+    "整表判定": "一张表要填模板就全表所有父体都进模板，不在表内按父体拆两拨",
+    "分流闸门": "4.5 之后出清单问用户确认，确认前不填模板",
+    "填模板检查模式": {
+      "_用户口径2026-12-24": "为了快速，填模板默认走 quick 通道，不阻塞询问；填完末尾提示补检，用户说「补检」时直接对已填文件补跑，不重填",
+      "quick": "默认档：填表 + 写后静态断言（lib/assert_filled.py，含级联/99022/90193/划线价/GPSR/URL/变体主题校验）。跳过红框 COM 与本地预检，产物标「未校验」，不生成预检报告；仅供预览/内部流转，不得直接上传",
+      "standard": "quick + 本地预检（precheck_flatfile.py，vals 缓存）+ 绑定表（约 12–17s，gate.py 并行调度），预检报告与绑定表齐",
+      "full": "standard + 红框 COM 批量公式终检（red_frame_fast.py，含阳性对照，实测 4 份 2090 行 33.5s，原逐格 898s）；完整交付，可上传",
+      "上传前硬门槛": "红线从「填表必做」调整为「上传前必做」：任何要上传的模板必须先补到 full 档，BLOCKER=0 且 REDCOUNT=0（含阳性对照）",
+      "最低护栏": "写后静态断言在所有档位都保留（约 2.5s），不得关闭；它拦住列定位失败、价格错列、GPSR 双邮箱漏填、SKU 重复、99022、枚举外值、VAR_DUP"
+    },
+    "红框": "必填未填，能填的自己填，填不了列清单；红框没清零不进第6步/不得上传；统一用「红框终检」节的 red_frame_fast.py 批量公式全量跑 + 自带阳性对照（REDCOUNT=0 且阳性对照恰好 2 格 PASS）",
+    "本地预检": "precheck_flatfile.py --fail-on-blocker，BLOCKER=0 才可作为上传件交付，报告随模板给",
+    "预检分级": {
+      "BLOCKER": "硬性违规必须改，非0回改",
+      "WARN": "搜索词重复/单复数并存等 Tips，不阻断",
+      "INFO": "提示"
+    },
+    "预检管不到": [
+      "100521 合规复审48h",
+      "100632/100529 EPR注册号",
+      "100581/18027 主图含文字"
+    ],
+    "强制体检报告": "文案回填后按官方文档全面体检，出合规体检报告.md/.html，BLOCKER=0 才交付，不等用户提（12-21 定）",
+    "报错分档": {
+      "100521": "审核中算成功",
+      "18367": "警告",
+      "真修": [
+        "99022",
+        "8560",
+        "13013",
+        "100632"
+      ]
+    },
+    "回修方式": "amazon-flatfile-error-fix/scripts/fix_flatfile_errors.py（含 inlineStr 清理、全服装尺码前缀与路径修复）或逐格改，改完比对行数与差异格数"
+  },
+  "交付占用体检": {
+    "_用户要求2026-12-24": "顺带工程自检（占用体检）——用户「记住了」指的是父子结构那条，见 flash-v2.13「父子结构硬断言」；本项留作交付卫生规则，防交付文件被 WPS 挂着占住",
+    "时机": "交付落盘后、回话前必跑；补检/重写/再交付任何交付文件之前也先跑一次",
+    "脚本": "scripts/check_locks.py --dir <交付目录>（可多次 --dir；可选 --json 存报告）",
+    "判据": "退出码 0 且输出「占用 0；锁文件 0」才算干净；LOCKED=文件被 WPS/Excel 独占打不开，LOCKFILE=目录里有 ~$ 锁文件残留",
+    "检出占用怎么办": "只报告不擅自处理：列出文件名 + 持有窗口 PID/标题（脚本会自动从窗口标题匹配），请用户关掉对应 WPS 窗口/文档后重跑；仅在用户明确说「你关」时，才用 COM Close(SaveChanges=false) 只关那一个工作簿并重跑体检",
+    "禁止": [
+      "杀 wps/et 进程（用户常驻实例里还开着别批文档，如 261210DE ImportSkuMap、261221DE product 表、Downloads 的 product xls）",
+      "关闭非本批/非交付范围的工作簿",
+      "静默重试、强行覆盖、忽略未保存提示",
+      "把占用说成「我的脚本没关」——先查证据再说"
+    ],
+    "归属判断": "别急着认领：先用 GetActiveObject('ket.Application') 枚举 Workbooks 看开着哪些文档，再看 wps 进程 StartTime 与 MainWindowTitle；flash 脚本本身不含 COM 调用，出现交付模板窗口是 WPS 会话里被打开过（用户查看或 WPS 恢复），报告时写清依据",
+    "自开文档": "任何脚本若用 COM 打开工作簿，必须 try/finally 只关闭自己打开的那一个（仅 Close 该 workbook，绝不 Quit 用户常驻实例）；关闭用 SaveChanges=false，交付以磁盘产物为准",
+    "背景": "2026-12-24 261223DE 交付后 PANTS 模板 17:15/17:18 两次被 WPS 打开：停留 ~$ 锁文件、独占被拒；已用 Close(false) 只关该工作簿，30s 未再出现"
+  },
+  "变体合并": {
+    "_用户口径2026-12-25": "跨服装与非服装全品类通用，防止中英文差一字漏并或审图标准过严/漂移",
+    "脚本": "amazon-variation-link-merging/scripts/merge_variation_links.py（按表头名自动定位列，支持 --suggest 两级召回与 --extra 强制合并）",
+    "召回机制": "Tier 1 高置信 = 规范化英文标题一致 OR 规范化中文品名一致（剥离无材质含义括号备注与扩展色词，保留加绒/加厚/薄款）；Tier 2 相似 = 英文实词 Jaccard>=0.45 或中文 bigram>=0.50；两级均自动标注材质品名/成分异同",
+    "三档标准": {
+      "强推荐合并": "核心功能+主体结构/版型+核心材质大类一致，仅颜色/印花/文案/表面微工艺（亮片大小、平斜下摆等）不同",
+      "边缘待确认": "主体结构与材质一致但有次要规格或局部细节差异（如九分 vs 全长、普通 V 领 vs 翻折领），必须列给用户拍板",
+      "明确不合并": "跨核心品类/主体结构不同或核心材质大类不同（如加绒 vs 薄款、金丝绒 vs 平纹针织、圆领 vs V领、阔腿 vs 喇叭 vs 束脚）"
+    },
+    "确认闸门": "第 1 步正式回写合并前，必须先跑 --suggest + 看图核验，输出「强推荐/边缘待确认/明确不并」清单等用户确认后再执行合并"
+  },
+  "工程坑": {
+    "xls陷阱": "ERP 导出的 .xls 实为 xlsx，第0-3步先按字节复制成 .xlsx 放 工作\\_in\\",
+    "第1步不可用run_pipeline": "回写父SKU 是原地改值，pipeline_check 会判 FAIL，单跑",
+    "占位列三步走": "历史流程（build_columns_placeholder.py / drop_placeholder_col.ps1）已由 erp-columns-builder/scripts/build_erp_columns.py --drop-empty-sku-col 统一替代",
+    "合并表": "含浮动缩略图，禁止 openpyxl 整本保存",
+    "归位之后": "不要再回入料目录跑增量，补货新开日期目录",
+    "文件被占用": "立刻上报，不静默重试",
+    "修改标注": "改过的单元格标蓝、关键结论标红",
+    "read_only逐格": "大表别用 ws.cell(r,c) 随机访问，一次 iter_rows(values_only=True) 读成 list",
+    "API名带参数": "先 re.sub(r'\\[[^\\]]*\\]','',api) 再 startswith 匹配"
+  },
+  "_官方来源": {
+    "商品名称要求和指南": "https://sellercentral.amazon.com/help/hub/reference/external/GYTR6SYGFA5E3EQC",
+    "欧洲站标题通用规则（含 Item highlights 125 字符）": "https://sellercentral-europe.amazon.com/help/hub/reference/external/GYYX9DD4VB6XKQRC",
+    "Product bullet point requirements": "https://sellercentral.amazon.com/help/hub/reference/external/GX5L8BF8GLMML6CX",
+    "生效说明": "2026-07-27 起标题≤75 字符 + 新增 Item highlights≤125 字符，两者合计沿用原 200 字符总量"
+  },
+  "跨平台": {
+    "_背景": "用户 2026-12-24 要「打包全链路流程，可跨平台用（豆包/WorkBuddy/Codex/Antigravity），并配小白使用指南」",
+    "便携包": "amazon-de-pipeline-flash-kit/（+ 同名 .zip）；skills/ 内含 flash 与 15 个配套 skill（共 16 个），AGENTS.md 为通用 agent 入口、install.py 负责全平台安装、setup_config.py 负责店铺首次配置、使用指南_小白版.md 与 examples/ 为新手文档与演练包",
+    "依赖": "Python 3.10+；pip install -r requirements.txt（openpyxl Pillow numpy scipy opencv-python-headless）；口径.yaml 是 JSON 兼容写法，用 json 读取（不装 PyYAML）；安装与体检入口 install.py --check / --doctor（支持 --json）",
+    "平台矩阵": {
+      "Windows": "全功能：红框批量公式终检（WPS/Excel COM）、占用体检独占打开、prepare_delivery_dirs.ps1 建目录",
+      "macOS/Linux": "纯 Python 部分可用（写后断言/父子结构/预检/绑定表/文案/A+ 渲染/看图批量化）；红框终检不可用，占用体检退化为读写打开测试（探测不到 Office 共享锁），.ps1 不可用"
+    },
+    "gate退出码": "0=全部 PASS 且可交付；1=有 FAIL；2=其余 PASS 但有跳过项（非 Windows 缺红框，矩阵标 SKIP、报告 skipped/deliverable=false，不可直接上传，须到 Windows 补跑 full）",
+    "红框脚本非Windows": "red_frame_fast.py 直接退出（报错说明依赖 Windows COM），不静默产出假绿",
+    "打包排除": "cache/*.json（按机器生成）、config/口径_flash-v*_备份.yaml、__pycache__、稳定版 amazon-de-pipeline（flash 与它完全隔离、不调它）",
+    "重打包": "按需直接提交到 Git 仓库，GitHub Actions 会自动在 Windows 与 Ubuntu 上运行 install.py --doctor 校验"
+  },
+  "交付门禁": {
+    "_用户要求": "用户 2026-12-24「按你的意思优化，别给我弄出新问题」——把交付前六项硬检查收拢成一条命令，避免漏检和顺序靠人肉",
+    "脚本": "scripts/gate.py --tpl-dir <交付/上架模板> --src-dir <交付> [--batch <批次>] [--tier quick|standard|full] [--jobs N] [--out-dir <报告目录>] [--waitdir <绑定表扫描目录>] [--map <映射.json>] [--skip-red-frame 仅调试]",
+    "检查项": [
+      "写后断言 lib/assert_filled.py（include_skus=True 单次读盘；列定位/价格/划线价倒挂/GPSR双邮箱格式与覆盖率/主图URL合法性/SKU/99022全服装前缀/90193/R02b级联冲突/枚举/variation_theme一致性/VAR_DUP）",
+      "父子结构 assert_parents_match.py（模板父体/子体集合 ↔ 产品表大链接；按 SKU 自动找源表）",
+      "本地预检 vendor/precheck_flatfile.py --fail-on-blocker（与 amazon-flatfile-error-fix 版字节级同步，BLOCKER=0）",
+      "红框批量公式终检 red_frame_fast.py --positive-control（REDCOUNT=0 且阳性对照恰好 2 格 PASS）",
+      "SKU 绑定表 gen_sku_map.py（与 amazon-de-sku-binding-map 版字节级同步，可独立运行；支持多模板一次校验；默认扫 --src-dir，扫待上架须显式 --waitdir）",
+      "占用体检 check_locks.py（读波次结束后执行，防并发自锁竞态；0 占用、0 锁文件）"
+    ],
+    "档位": {
+      "quick": "写后断言 + 父子结构 + 占用体检（并行调度，261224DE 实测 7.8–9.3s）",
+      "standard": "+ 本地预检 + 绑定表（并行调度，261224DE 实测 12.1–17.1s）",
+      "full": "+ 红框含阳性对照（约 45.0s）；上传前必须 full 且 exit 0"
+    },
+    "产物": "out-dir（默认模板目录）：<模板>_预检报告.xlsx、红框复核日志.txt、ImportSkuMap_<批次>_全部_已填.xlsx、交付门禁_<批次>.md 与 .json（逐模板 PASS/FAIL 矩阵 + 明细 + 逐项耗时 + 源表识别）",
+    "只读不改": "gate 只读模板与产品表，绝不改已交付 xlsm；报告/预检/绑定表写 --out-dir",
+    "源表自动识别": "模板 Vorlage 贡献SKU ↔ --src-dir 各产品表『自定义SKU』求交集，覆盖模板全部 SKU 的候选表即源表；识别不到或覆盖不全报 FAIL，可用 --map 显式指定",
+    "退出码": "0=全部 PASS 且可交付上传；1=有 FAIL（逐条列出 检查/模板/原因）；2=其余 PASS 但有跳过项（非 Windows 缺红框，矩阵标 SKIP、skipped/deliverable=false，须到 Windows 补跑 full）",
+    "阴性阳性对照": "阴性：副本清空 1 个 Kind 行 SKU → 写后断言/父子结构/预检 3 项 FAIL、exit 1；阳性：红框清 2 填充格 → got=2 PASS",
+    "实测": "261223DE 4 份 2088 行 full 档 45.0s 全 PASS（绑定表与交付件逐行相同，2088 行 0 未命中）",
+    "绑定表扫描目录教训": "261223DE 待上架目录只剩加文案前旧版，拿它当绑定表源会 保留1310/未命中778；最终版在交付目录 2088/0。gate 默认扫 --src-dir，不默认待上架",
+    "取代": "scripts/flash.py 已过时且无人引用（仍调逐格 red_frame_check.ps1、无档位概念、无新检查），已移到项目 .workbuddy/backup/flash_retired_20261224/ 退役"
+  },
+  "成人系列填表器": {
+    "_背景": "261223DE 批次脚本 build_261223DE_templates.py（491 行一次性脚本）提升为参数化脚本；批次脚本已归档 工作/_归档_批次脚本/",
+    "脚本": "scripts/fill_template_adult.py --profile config/mappings/<系列>.json --data-dir <交付> --tpl-dir <上传模板文件> --out-dir <交付/上架模板> --rowpos <工作/_tmp/white_bg_rows.json> [--type SHIRT,PANTS] [--stats-out stats.json]",
+    "配置": "config/mappings/ADULT_GLITTER.json：common（action/id_type/theme/size_map/fam_map/mat_map）+ types（每类：template、out_name 含 {parents}、sources 可多张表、size_prefix、nodes 单值或按分类、item_type 单值或按分类、lifestyle、style，可选 mat_map / lining_material / split_on_var_dup）+ parent_image_fallback（父体行无白底主图时的图位特例）",
+    "与童装裤型分工": "fill_template.py + PANTS.json 走童装裤结构（audience/class_attr/bottoms_size）；fill_template_adult.py + 系列 profile 走成人女装结构（shirt_size/apparel_size/领型袖长闭合/合规字段）。fill_template.py 的 mapping schema 不适配成人结构，不要硬套",
+    "硬规则": "包装尺寸取父体行、整组一致；颜色原值逐行透传只查色系表；父体尺码组整段留空防 99022；split_on_var_dup 仅当合并后真有 (颜色,尺码) 重复才按子款前缀拆；主图逐行按 rowpos；写完必调 assert_filled",
+    "回归": "261223DE 4 份模板重跑：与原批次脚本输出逐格 0 差异、zip 部件 0 差异（PANTS 与交付件完全相同）；4 份 5.2s（含 4 次写后断言）",
+    "性能教训": "openpyxl read_only 下禁止 ws.cell() 随机访问（4 份模板读表耗到 5 分钟未结束）；一律 iter_rows(values_only=True) 顺序读"
+  },
+  "阶段1一站式": {
+    "脚本": "scripts/run_stage1.py --in-dir <待上架> --out-dir <工作目录> --batch <批次> [--prefix SHOP...] [--ratio --multiplier --tail --freight --freight-table] [--mode suggest|apply] [--extra-map --no-auto-merge --jobs 4 --sim-threshold --tables --report --skip-step3 --no-drop-empty-sku-col --dry-run]（自动读口径.yaml，串联 Prep/Step0/Step1/Step2/Step3 并输出 <批次>_阶段1汇总报告.md）",
+    "单步增强CLI": "inspect_tables.py（--out --summary + DE 风控摘要）；verify_merge.py（--json --strict-risks + 行列锚点校验）；audit_table.py（--out-md + de_risks 缺重量/尺寸/DE价/图/SKU重复/颜色尺码缺失/VAR_DUP）；color_variation_number.py（--dry-run/--verify 可省 --output，修复改前对比）；build_erp_columns.py（默认正则兼容 DE:20%利润价格 与 亚马逊-DE，插列后统一映射 SKU/父SKU/价格列）"
+  },
+  "_变更记录": {
+    "_外置说明": "v2.17–v2.22.1 完整历史记录已外置到包根 CHANGELOG.md，避免每次会话加载冗余日志 Token。",
+    "flash-v2.23-实战提速并行与五项缺陷封板 2026-12-26": [
+      "修复 5 项跨品类全链路实战缺陷：① gate.py index_sources 跳过逗号空壳汇总行 + resolve_sources 改最小贪心集合覆盖，防跨表自定义SKU 撞车误拉无关大表；② PANTS.json 的 Stil 枚举 Cargo/Jogginghose 修正为实核合法值 Sportlich 并补充 5 个童装语义分类键；③ fill_template.py 新增 --mapping 向后兼容参数；④ lib/copy_rules.py UNINCLUDED 正则兼容德语连字符复合裤名（不再误杀 Jungen-Workwear-Hose）；⑤ merge_variation_links.py 新增 --no-auto 开关并在 run_stage1.py 透传 --no-auto-merge。",
+      "落地 3 项高收益提速机制：① 新增 scripts/prep_copy_stage.py 一站式完成写分类列（含锚点断言）、路线 B 并发采集联想词合规过滤、并行 250 词打包与均衡切分片；② run_stage1.py 与 fill_copy.py 支持 --jobs 按表并行调度；③ AGENTS.md 与主 SKILL 更新 6–8 款小分片及联系表粗筛+步 1 顺手建档执行规范。"
+    ],
+    "flash-v2.22.1-十项实测小修封板 2026-12-26": [
+      "修复 _norm_intent_root Büro/buro 跨条去重、compliance_rules 误杀连字符词(t-shirt/v-ausschnitt/a-linie)、merge_variation_links 不加绒误判、suggest_nodes 8 个真实 DE 模板枚举 label、ADULT_APPAREL_EXAMPLE 5 处枚举错值。",
+      "修复 fill_template 逐行取图防 NoneType 崩溃/空图位偏移、fix_flatfile_errors --reuse-parent-image 兼容 inlineStr 防改坏 r/s 属性、fill_copy --strict 写盘前断言。",
+      "重写 amazon-de-sku-binding-map/SKILL.md 对齐真实 CLI；清理 口径.yaml/250-words-backfill/AGENTS 残留旧文字；gate.py 透传 PYTHONUTF8、audit_table 父体空壳不报缺码、check_locks use_last_error=True、red_frame_batch AuxCol 动态防覆盖、install.py 忽略 cache/ 消除本机假 WARN、run_stage1 支持 # 注释剥离。"
+    ],
+    "flash-v2.22-择优合并主图反查字节闸尺码禁词与瘦身 2026-12-26": [
+      "择优合并 v2.21.9 主图交叉印证+肤色补算两道闸、反查竞争密度与流量占比优先去重、250词字节闸与移植性加固；保留 v2.21 两段式满载与稳定版 solve_bullets.py。",
+      "标题硬禁尺码体系词（含 Großen Größen / Big Size / Langgröße(n)）；五点意图长尾收敛词表+词根归一+仅正文 WARN 校验；补齐 D6 评分与核验漏传的 title=t。",
+      "修复 pack_250_cells --allow-short、probe_main_image fail-closed/near 输出、add_batch.ps1 stub 过滤与 openpyxl 探测、install.py 带空格/POSIX 路径检测及全包文档债。",
+      "历史 _变更记录迁至 CHANGELOG.md，本配置瘦身。"
+    ],
+    "flash-v2.21-250词两段式满载230-249B与低字节门禁 2026-12-26": [
+      "新增 250词字节下限=230、clean_st_tokens 两段式满载补词（_st_extra.json）、单/多色统一去色去码及 audit_official/check_copy_quality <230B 告警。"
+    ]
+  }
+}

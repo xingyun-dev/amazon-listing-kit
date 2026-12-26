@@ -1,0 +1,455 @@
+# -*- coding: utf-8 -*-
+"""填表器「写后静态断言」：模板写出的瞬间拦住结构性错误，失败即抛错，不静默放行。
+
+覆盖 10 类返工点：
+  1. 列定位失败（GPSR 第二邮箱 label 匹配失败静默 None）
+  2. 同名 API 取错列（价格写进 B2B 的 our_price）
+  3. 子体 SKU 误写父体自定义SKU / SKU 空或重复
+  4. 父体尺码组半填（99022，覆盖全服装尺码组前缀）
+  5. 尺码区间冲突（90193 size == size_to）与级联下拉冲突（R02b Monate 配 Kind/Erwachsener）
+  6. 划线价倒挂（list_price < our_price）
+  7. 价格 / GPSR 双邮箱缺失或格式非法（含覆盖率统计）
+  8. 主图 URL 非空与合法性（scheme / host / 无空白字符）
+  9. 父子 variation_theme 与实际差异维度一致性及 VAR_DUP
+ 10. 枚举外值、必填字段缺失
+
+用法：
+  from lib.assert_filled import api_col_map, require_col, assert_filled
+  api = api_col_map(rows)                 # 同名 API 一律取第一个
+  col = require_col(api, "item_name", "关键列名")   # 找不到立即抛 KeyError
+  ...
+  assert_filled(out_path)                 # fill_sheet 之后立刻调用
+
+CLI：
+  python scripts/lib/assert_filled.py <模板.xlsm>
+"""
+
+import re
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from urllib.parse import urlparse
+
+try:
+    from openpyxl import load_workbook
+except ImportError:
+    sys.exit("需要 openpyxl")
+
+
+SIZE_GROUP_RE = re.compile(
+    r"^(bottoms|apparel|shirt|skirt|dress|headwear|footwear|outerwear|pants|sock)_size#1\."
+)
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class FilledTemplateError(AssertionError):
+    """写后断言失败，携带全部错误明细。"""
+
+    def __init__(self, errors):
+        self.errors = list(errors)
+        super().__init__("写后断言失败（%d 条）:\n  " % len(self.errors)
+                         + "\n  ".join(str(e) for e in self.errors[:40]))
+
+
+def norm_api(a):
+    """去掉 [marketplace_id=...] / [audience=...] 等方括号参数，供同名 API 识别。"""
+    return re.sub(r"\[[^\]]*\]", "", str(a or "")).strip()
+
+
+def norm_text(v):
+    return re.sub(r"\s+", " ", str(v or "").replace("\xa0", " ")).strip()
+
+
+def _to_float(v):
+    """稳健解析数值（兼容 23.98 / '23,98' / '23.98 EUR' / '€ 23,98'）。"""
+    if v is None or v == "":
+        return None
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    s = str(v).replace("\xa0", " ").replace("EUR", "").replace("€", "").strip()
+    if not s:
+        return None
+    if "," in s and "." not in s:
+        s = s.replace(",", ".")
+    elif "," in s and "." in s:
+        # 欧式千分位 1.234,56 vs 英式 1,234.56
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            s = s.replace(",", "")
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def is_valid_http_url(u):
+    """校验主图 URL：必须为 http(s)、无内部空白、具备有效 host。"""
+    if not u:
+        return False
+    s = str(u).strip()
+    if not s or any(ch.isspace() for ch in s):
+        return False
+    try:
+        p = urlparse(s)
+    except ValueError:
+        return False
+    if p.scheme.lower() not in ("http", "https"):
+        return False
+    host = p.hostname or ""
+    if not host:
+        return False
+    if host == "localhost" or "." in host or ":" in host:
+        return True
+    return False
+
+
+def is_valid_electronic_address(v):
+    """GPSR 联系地址：标准邮箱，或合法 http(s) 电子联系地址。"""
+    if not v:
+        return False
+    s = str(v).strip()
+    return bool(EMAIL_RE.match(s)) or is_valid_http_url(s)
+
+
+def _theme_flags(theme):
+    tu = (theme or "").upper()
+    has_size = ("GRÖSSE" in tu) or ("GROESSE" in tu) or ("SIZE" in tu)
+    has_color = ("FARBE" in tu) or ("COLOR" in tu)
+    return has_size, has_color
+
+
+def api_col_map(rows, header_row=4):
+    """第 5 行 API 名 -> 列号（1-based）。同名 API 用 setdefault 保证取第一个（B2C 在前，B2B 在后）。"""
+    m = {}
+    for c, val in enumerate(rows[header_row], 1):
+        if val is not None and str(val).strip():
+            m.setdefault(norm_api(val), c)
+    return m
+
+
+def label_col_map(rows, header_row=3):
+    """第 4 行 label -> 列号（1-based），同名 label 取第一个。"""
+    m = {}
+    for c, val in enumerate(rows[header_row], 1):
+        if val is not None and str(val).strip():
+            m.setdefault(norm_text(val), c)
+    return m
+
+
+def require_col(api, key, what="", labels=None, label_text=None):
+    """按 API 名定位必需列，找不到立即抛错，绝不返回 None。
+
+    顺序：API 精确 → API 前缀(#/. 边界) → label 精确（用于 GPSR 邮箱等 API 名随模板变化的列）。
+    """
+    if key in api:
+        return api[key]
+    cand = [(c, a) for a, c in api.items()
+            if a.startswith(key + "#") or a.startswith(key + ".")]
+    if cand:
+        return min(cand)[0]
+    if labels and label_text:
+        for lb, c in labels.items():
+            if label_text in lb:
+                return c
+    raise KeyError("模板里找不到必需列 %s%s（已尝试 API=%r / label=%r）"
+                   % (key, "（%s）" % what if what else "", key, label_text))
+
+
+def find_col_hint(api, labels=None, api_sub=None, label_sub=None):
+    """按 API 子串或 label 子串找列，用于多模板兼容字段；找不到返回 None。"""
+    if api_sub:
+        for a, c in api.items():
+            if api_sub in a.lower():
+                return c
+    if labels and label_sub:
+        for lb, c in labels.items():
+            if label_sub in lb.lower():
+                return c
+    return None
+
+
+def assert_filled(path, sheet="Vorlage", label_row=3, api_row=4, first_row=6, include_skus=False):
+    """对填好的模板做写后静态断言；全通过返回统计 dict，任一失败抛 FilledTemplateError。
+
+    行号说明：openpyxl 0-based，label_row=3(第4行)、api_row=4(第5行)、first_row=6(第7行首条数据)。
+    """
+    path = Path(path)
+    wb = load_workbook(path, read_only=True, data_only=True)
+    ws = wb[sheet]
+    rows = list(ws.iter_rows(values_only=True))
+    gv_rows = []
+    for gname in ("Gültige Werte", "Gueltige Werte"):
+        if gname in wb.sheetnames:
+            gv_rows = list(wb[gname].iter_rows(values_only=True))
+            break
+    wb.close()
+
+    api = api_col_map(rows, api_row)
+    labels = label_col_map(rows, label_row)
+    errors = []
+    warnings = []
+
+    # 0) 必需列定位：任一缺失立即抛错（不是静默跳过）
+    try:
+        c_sku = require_col(api, "contribution_sku#1.value", "SKU")
+        c_lvl = require_col(api, "parentage_level#1.value", "父子层级")
+        c_par = require_col(api, "child_parent_sku_relationship#1.parent_sku", "父SKU")
+        c_name = require_col(api, "item_name#1.value", "标题")
+        c_img = require_col(api, "main_product_image_locator#1.media_location", "主图URL")
+        c_price = require_col(api, "purchasable_offer#1.our_price", "售价(ALL)")
+        c_dsa = require_col(api, "dsa_responsible_party_address#1.value", "GPSR责任人邮箱")
+    except KeyError as e:
+        raise FilledTemplateError([str(e)])
+
+    # GPSR 第二邮箱：API 名随模板版本变化，API 子串 + label 双保险
+    c_maker = find_col_hint(api, labels, "gpsr_manufacturer_email_address",
+                            "e-mail-adresse oder elektronische adresse des herstellers")
+    if c_maker is None:
+        raise FilledTemplateError(["找不到 GPSR 第二邮箱列（gpsr_manufacturer_email_address / "
+                                   "E-Mail-Adresse oder elektronische Adresse des Herstellers）"])
+
+    # 价格列：检查原始 API 与 label，同名 API 必须取第一个（ALL），绝不能落到 B2B 列
+    raw_price_api = norm_text(rows[api_row][c_price - 1]) if c_price - 1 < len(rows[api_row]) else ""
+    raw_price_lbl = norm_text(rows[label_row][c_price - 1]) if c_price - 1 < len(rows[label_row]) else ""
+    if "b2b" in raw_price_api.lower() or "b2b" in raw_price_lbl.lower() or "business" in raw_price_lbl.lower():
+        errors.append("价格列定位到 B2B 列: %s | %s" % (raw_price_lbl, raw_price_api))
+
+    # 划线价列（可选存在，存在时校验 list_price >= our_price）
+    c_list_price = next(
+        (c for a, c in api.items() if a.startswith("list_price") and ".currency" not in a),
+        None,
+    )
+
+    # 1) 一次性按列取值缓存
+    last = len(rows)
+
+    def vals(c):
+        return {r: norm_text(rows[r][c - 1]) if c - 1 < len(rows[r]) else ""
+                for r in range(first_row, last)}
+
+    v_sku, v_lvl, v_par = vals(c_sku), vals(c_lvl), vals(c_par)
+    v_name, v_img, v_price = vals(c_name), vals(c_img), vals(c_price)
+    v_dsa, v_maker = vals(c_dsa), vals(c_maker)
+    v_list_price = vals(c_list_price) if c_list_price else {}
+    data_rows = [r for r in range(first_row, last) if v_sku.get(r) or v_lvl.get(r)]
+    parents = [r for r in data_rows if v_lvl.get(r) == "Eltern"]
+    kids = [r for r in data_rows if v_lvl.get(r) == "Kind"]
+    singles = [r for r in data_rows if not v_lvl.get(r) and not v_par.get(r)]
+
+    # 2) SKU 非空唯一、父子层级合法（允许独立单品行：parentage_level 与 parent_sku 皆为空）
+    seen = Counter(v for v in v_sku.values() if v)
+    for r in data_rows:
+        s = v_sku.get(r, "")
+        if not s:
+            errors.append("R%d SKU 为空" % (r + 1))
+        elif seen[s] > 1:
+            errors.append("R%d SKU 重复: %s（%d 行）" % (r + 1, s, seen[s]))
+        lv_val = v_lvl.get(r, "")
+        if lv_val not in ("Eltern", "Kind", ""):
+            errors.append("R%d parentage_level 非法: %r" % (r + 1, lv_val))
+        elif lv_val == "" and v_par.get(r, ""):
+            errors.append("R%d parentage_level 为空但存在父SKU: %r" % (r + 1, v_par.get(r, "")))
+
+    # 3) 父子关系完整
+    pset = {v_sku[r] for r in parents if v_sku.get(r)}
+    kid_of = Counter()
+    for r in kids:
+        p = v_par.get(r, "")
+        if not p or p not in pset:
+            errors.append("R%d 子体父SKU 断裂: %r" % (r + 1, p))
+        kid_of[p] += 1
+    for r in parents:
+        if kid_of.get(v_sku.get(r, ""), 0) == 0:
+            errors.append("R%d 父体无子体: %s" % (r + 1, v_sku.get(r, "")))
+
+    # 4) 必填基础字段 + 价格/双邮箱覆盖率 + 划线价 >= 售价 + 主图 URL 合法性
+    MUST = [("标题", v_name), ("售价", v_price), ("主图URL", v_img),
+            ("GPSR责任人邮箱", v_dsa), ("GPSR第二邮箱", v_maker)]
+    dsa_valid_cnt = 0
+    maker_valid_cnt = 0
+    for r in data_rows:
+        tag = v_sku.get(r, "R%d" % (r + 1))
+        for name, vv in MUST:
+            if not vv.get(r):
+                errors.append("R%d [%s] 必填缺失: %s" % (r + 1, tag, name))
+        # 主图 URL 严格合法性检查
+        im = v_img.get(r, "")
+        if im and not is_valid_http_url(im):
+            errors.append("R%d [%s] 主图URL非法: %r" % (r + 1, tag, im[:80]))
+        # 双邮箱格式与覆盖率统计
+        em_dsa = v_dsa.get(r, "")
+        if em_dsa:
+            if is_valid_electronic_address(em_dsa):
+                dsa_valid_cnt += 1
+            else:
+                errors.append("R%d [%s] GPSR责任人邮箱格式非法: %r" % (r + 1, tag, em_dsa))
+        em_maker = v_maker.get(r, "")
+        if em_maker:
+            if is_valid_electronic_address(em_maker):
+                maker_valid_cnt += 1
+            else:
+                errors.append("R%d [%s] GPSR第二邮箱格式非法: %r" % (r + 1, tag, em_maker))
+        # 划线价 list_price < our_price
+        if c_list_price:
+            lp = _to_float(v_list_price.get(r, ""))
+            op = _to_float(v_price.get(r, ""))
+            if lp is not None and op is not None and lp < op - 1e-6:
+                errors.append("R%d [%s] 划线价倒挂(list_price < our_price): %.2f < %.2f"
+                              % (r + 1, tag, lp, op))
+
+    # 5) 父体尺码组整段留空（防 99022，覆盖全部服装类 *_size#1.* 前缀）
+    size_cols = [(c, a) for a, c in api.items() if SIZE_GROUP_RE.match(a)]
+    for r in parents:
+        for c, a in size_cols:
+            v = norm_text(rows[r][c - 1]) if c - 1 < len(rows[r]) else ""
+            if v:
+                errors.append("R%d 父体尺码组半填(99022): %s = %r" % (r + 1, a, v))
+                break
+
+    # 6) 尺码区间冲突(90193)、级联下拉冲突(R02b)、variation_theme 一致性与同父变体键唯一(VAR_DUP)
+    c_color = find_col_hint(api, labels, "color#1.value")
+    c_size = next((c for a, c in api.items() if a.endswith("#1.size")), None)
+    c_size_to = next((c for a, c in api.items() if a.endswith("#1.size_to")), None)
+    c_age = find_col_hint(api, labels, "age_range_description")
+    c_theme = find_col_hint(api, labels, "variation_theme#1.name") or find_col_hint(api, labels, "variation_theme")
+    v_color = vals(c_color) if c_color else {}
+    v_size = vals(c_size) if c_size else {}
+    v_size_to = vals(c_size_to) if c_size_to else {}
+    v_age = vals(c_age) if c_age else {}
+    v_theme = vals(c_theme) if c_theme else {}
+
+    for r in kids:
+        tag = v_sku.get(r, "R%d" % (r + 1))
+        sv = v_size.get(r, "")
+        tv = v_size_to.get(r, "")
+        av = v_age.get(r, "")
+        if sv and tv and sv == tv:
+            errors.append("R%d [%s] 尺码区间冲突(90193): size 与 size_to 同值 %r" % (r + 1, tag, sv))
+        if c_age and (("Monate" in sv or "Monate" in tv) and av in ("Kind", "Erwachsener")):
+            errors.append("R%d [%s] 级联下拉冲突(R02b): 月龄尺码(%s)配年龄组 %r" % (r + 1, tag, sv or tv, av))
+        elif c_age and (("Jahr" in sv or "Jahr" in tv) and av == "Baby"):
+            warnings.append("R%d [%s] 级联提示(R02b): 岁码(%s)配 Baby 年龄组" % (r + 1, tag, sv or tv))
+
+    # 按父体聚合校验 variation_theme 与真实差异维度
+    parent_row_by_sku = {v_sku[r]: r for r in parents if v_sku.get(r)}
+    kids_by_par = defaultdict(list)
+    for r in kids:
+        kids_by_par[v_par.get(r, "")].append(r)
+
+    if c_color or c_size or c_theme:
+        for psku, krows in kids_by_par.items():
+            if not psku:
+                continue
+            prow = parent_row_by_sku.get(psku)
+            ptheme = v_theme.get(prow, "") if (c_theme and prow is not None) else ""
+            if c_theme and not ptheme and len(krows) >= 2:
+                errors.append("VAR_THEME_EMPTY 父体 %s 有 %d 个子体但 variation_theme 为空" % (psku, len(krows)))
+            if c_theme:
+                for r in krows:
+                    ctheme = v_theme.get(r, "")
+                    if ptheme and ctheme and ctheme != ptheme:
+                        errors.append("R%d [%s] VAR_THEME_MISMATCH 子体主题 %r != 父体 %r"
+                                      % (r + 1, v_sku.get(r, ""), ctheme, ptheme))
+            eff_theme = ptheme or (v_theme.get(krows[0], "") if c_theme else "")
+            if eff_theme:
+                need_size, need_color = _theme_flags(eff_theme)
+            else:
+                need_size, need_color = bool(c_size), bool(c_color)
+
+            if need_size and not c_size:
+                errors.append("VAR_THEME_CONFLICT 父体 %s 主题 %r 含尺码维度但模板缺少尺码列" % (psku, eff_theme))
+            if need_color and not c_color:
+                errors.append("VAR_THEME_CONFLICT 父体 %s 主题 %r 含颜色维度但模板缺少颜色列" % (psku, eff_theme))
+
+            keys = defaultdict(list)
+            uniq_sizes, uniq_colors = set(), set()
+            for r in krows:
+                sv = v_size.get(r, "") if c_size else ""
+                cv = v_color.get(r, "") if c_color else ""
+                if need_size and c_size and not sv:
+                    errors.append("R%d 子体尺码为空（主题 %r）" % (r + 1, eff_theme))
+                if need_color and c_color and not cv:
+                    errors.append("R%d 子体颜色为空（主题 %r）" % (r + 1, eff_theme))
+                if sv:
+                    uniq_sizes.add(sv)
+                if cv:
+                    uniq_colors.add(cv)
+                key = (sv if need_size else "", cv if need_color else "")
+                if key[0] or key[1]:
+                    keys[key].append(r)
+
+            # 单维主题但子体实际在未声明维度上发生分化 → BLOCKER
+            if eff_theme and need_size and not need_color and len(uniq_colors) >= 2:
+                errors.append("VAR_THEME_CONFLICT 父体 %s 主题仅为 %r 但子体存在 %d 种不同颜色"
+                              % (psku, eff_theme, len(uniq_colors)))
+            if eff_theme and need_color and not need_size and len(uniq_sizes) >= 2:
+                errors.append("VAR_THEME_CONFLICT 父体 %s 主题仅为 %r 但子体存在 %d 种不同尺码"
+                              % (psku, eff_theme, len(uniq_sizes)))
+            # 双维主题但子体仅在单一维度上变化（真实批次偶发单色多码，降级为 WARN）
+            if eff_theme and need_size and need_color and len(krows) >= 2:
+                if len(uniq_colors) == 1 and len(uniq_sizes) >= 2:
+                    warnings.append("VAR_THEME_OVERDECLARED 父体 %s 主题 %r 但 %d 个子体仅 1 种颜色"
+                                    % (psku, eff_theme, len(krows)))
+                elif len(uniq_sizes) == 1 and len(uniq_colors) >= 2:
+                    warnings.append("VAR_THEME_OVERDECLARED 父体 %s 主题 %r 但 %d 个子体仅 1 种尺码"
+                                    % (psku, eff_theme, len(krows)))
+
+            for k, rs in keys.items():
+                if len(rs) > 1:
+                    dim_val = tuple(x for x in k if x)
+                    errors.append("VAR_DUP 同父 %s 下变体键重复 %s × %d 行（首见 R%d）"
+                                  % (psku, dim_val, len(rs), rs[0] + 1))
+
+    # 7) 枚举合法（排除价格/数量/关键词/URL 等自由值列）
+    enum = {}
+    for gr in gv_rows:
+        if len(gr) > 1 and gr[1] and "[" in str(gr[1]):
+            key = norm_text(str(gr[1]).split(" - [")[0])
+            s = {norm_text(x) for x in gr[2:] if x is not None}
+            if s:
+                enum.setdefault(key, set()).update(s)
+    SKIP_ENUM = ("Preis", "Mengen", "Suchbegriffe", "URL", "E-Mail", "Kategorie", "Beschreibung")
+    for c, lab in labels.items():
+        ev = enum.get(lab)
+        if not ev or any(k in lab for k in SKIP_ENUM):
+            continue
+        for r in data_rows:
+            v = norm_text(rows[r][c - 1]) if c - 1 < len(rows[r]) else ""
+            if v and v not in ev:
+                errors.append("R%d 枚举外值「%s」= %r" % (r + 1, lab, v))
+
+    if errors:
+        raise FilledTemplateError(errors)
+
+    n_rows = len(data_rows)
+    out = {
+        "file": path.name,
+        "rows": n_rows,
+        "parents": len(parents),
+        "children": len(kids),
+        "singles": len(singles),
+        "price_col": c_price,
+        "maker_mail_col": c_maker,
+        "dsa_mail_col": c_dsa,
+        "gpsr_dsa_coverage": f"{dsa_valid_cnt}/{n_rows} ({(100.0 * dsa_valid_cnt / n_rows) if n_rows else 100.0:.1f}%)",
+        "gpsr_maker_coverage": f"{maker_valid_cnt}/{n_rows} ({(100.0 * maker_valid_cnt / n_rows) if n_rows else 100.0:.1f}%)",
+        "warnings": warnings,
+    }
+    if include_skus:
+        out["skus"] = sorted({v_sku[r] for r in data_rows if v_sku.get(r)})
+    return out
+
+
+if __name__ == "__main__":
+    import json
+    if len(sys.argv) < 2:
+        sys.exit("用法: python assert_filled.py <模板.xlsm> [...]")
+    bad = 0
+    for p in sys.argv[1:]:
+        try:
+            print("[OK]", json.dumps(assert_filled(p), ensure_ascii=False))
+        except FilledTemplateError as e:
+            bad += 1
+            print("[FAIL]", p, "\n ", e)
+    sys.exit(1 if bad else 0)

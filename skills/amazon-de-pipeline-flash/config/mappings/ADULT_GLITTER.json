@@ -1,0 +1,124 @@
+{
+  "_说明": "成人女装系列（亮片系，ADULT_GLITTER）填表配置，配合 scripts/fill_template_adult.py 使用。\n结构/规则来自 261223DE 实测通过的批次脚本（build_261223DE_templates.py），已提升进 flash。\n新系列：复制本文件改名 config/mappings/<系列名>.json，改 types 里的来源表/输出名/节点/品类词/风格，脚本不动。\n（童装裤 PANTS 走另一套 fill_template.py + mappings/PANTS.json，两套互不影响。）",
+  "series": "ADULT_GLITTER",
+  "common": {
+    "action": "Erstellen oder Ersetzen (Vollständige Aktualisierung)",
+    "id_type": "GTIN-Freistellung",
+    "theme": "GRÖSSE/FARBE",
+    "department": "Damen",
+    "target_gender": "Weiblich",
+    "age_range_description": "Erwachsener",
+    "compliance_age_range": "women",
+    "outer_material_rules": [["Samt", "Samt"]],
+    "outer_material_default": "Paillettenbesetzt",
+    "outer_material_fallback": "Synthetik",
+    "special_feature": "funkelnd",
+    "water_resistance_level": "Nicht wasserfest",
+    "special_size_type": "Standard",
+    "fit_type": "Regulär",
+    "care_instructions": "Maschinenwäsche",
+    "pattern": "Einfarbig",
+    "size_system": "DE/NL/SE/PL",
+    "size_class": "Alphanumerisch",
+    "body_type": "Regular",
+    "height_type": "Regular",
+    "size_map": {
+      "XXS": "XXS (xx_s)", "XS": "XS (x_s)", "S": "S (s)", "M": "M (m)",
+      "L": "L (l)", "XL": "XL", "XXL": "XXL (xx_l)", "XXXL": "3XL",
+      "XXXXL": "4XL", "XXXXXL": "5XL"
+    },
+    "fam_map": {
+      "Schwarz": "Schwarz", "Grau": "Grau", "Dunkelgrau": "Grau",
+      "Weiß": "Weiß", "Rot": "Rot", "Wein": "Rot", "Wassermelonenrot": "Rot",
+      "Rosa": "Rosa", "Hot Rosa": "Rosa", "Lila": "Lila", "Deep Lila": "Lila",
+      "Grün": "Grün", "Armeegrün": "Grün", "Minzgrün": "Grün",
+      "Blau": "Blau", "Dunkelblau": "Blau", "Marine": "Blau", "Hellblau": "Blau",
+      "Himmelblau": "Blau", "Gold": "Gold", "RoséGold": "Gold", "Silber": "Silber",
+      "Beige": "Beige", "Khaki": "Beige", "Braun": "Braun", "Kaffee": "Braun",
+      "Gelb": "Gelb"
+    },
+    "mat_map": {
+      "Polyester": "Polyester",
+      "Polyester Blend": "Polyester Mischung",
+      "Polyester Elastane": "Polyester Mischung",
+      "Polycotton Blend": "Polybaumwolle",
+      "Cotton": "Baumwolle"
+    }
+  },
+  "types": {
+    "SHIRT": {
+      "template": "SHIRT.xlsm",
+      "out_name": "上架模板_SHIRT_亮片上衣系_{parents}父体.xlsm",
+      "sources": ["product_大码亮片长袖_03_列.xlsx", "product_网纱拼接长袖_03_列.xlsx", "product_亮片系带背心_03_列.xlsx"],
+      "size_prefix": "shirt_size",
+      "nodes": {
+        "A": "Fashion > Damen > Bekleidung > Tops, T-Shirts & Blusen > Blusen & Tuniken > Blusen (94998717031)",
+        "C": "Fashion > Damen > Bekleidung > Tops, T-Shirts & Blusen > Blusen & Tuniken > Blusen (94998717031)",
+        "B": "Fashion > Damen > Bekleidung > Tops, T-Shirts & Blusen > T-Shirts (1981872031)",
+        "D": "Fashion > Damen > Bekleidung > Tops, T-Shirts & Blusen > Tanktops & Träger-Tops (1981873031)"
+      },
+      "item_type": {"A": "Bluse", "C": "Bluse", "B": "T-Shirt", "D": "Trägershirt / Cami Shirt"},
+      "lifestyle": "Abend",
+      "style": "Glamourös"
+    },
+    "PANTS": {
+      "template": "PANTS.xlsm",
+      "out_name": "上架模板_PANTS_亮片长裤系_{parents}父体.xlsm",
+      "sources": ["product_亮片阔腿裤_03_列.xlsx"],
+      "size_prefix": "bottoms_size",
+      "nodes": "Fashion > Damen > Bekleidung > Hosen (1981874031)",
+      "item_type": "Hose",
+      "lifestyle": "Abend",
+      "style": "Glamourös",
+      "special_feature": null,
+      "mat_map": {
+        "Polyester": "Polyester",
+        "Polyester Blend": "Polyester-Mischung",
+        "Polyester Elastane": "Polyester-Mischung",
+        "Polycotton Blend": "Polybaumwolle",
+        "Cotton": "Baumwolle"
+      },
+      "split_on_var_dup": true
+    },
+    "SKIRT": {
+      "template": "SKIRT.xlsm",
+      "out_name": "上架模板_SKIRT_亮片半身裙_{parents}父体.xlsm",
+      "sources": ["product_亮片半身裙_03_列.xlsx"],
+      "size_prefix": "skirt_size",
+      "nodes": "Fashion > Damen > Bekleidung > Röcke (1981838031)",
+      "item_type": "Rock",
+      "lifestyle": "Abend",
+      "style": "Glamourös",
+      "lining_material": "Polyester",
+      "mat_map": {
+        "Polyester": "Polyester",
+        "Polyester Blend": "Polyester-Mischung",
+        "Polyester Elastane": "Polyester-Mischung",
+        "Polycotton Blend": "Polybaumwolle",
+        "Cotton": "Baumwolle"
+      }
+    },
+    "SWEATER": {
+      "template": "SWEATER.xlsm",
+      "out_name": "上架模板_SWEATER_亮片开衫_{parents}父体.xlsm",
+      "sources": ["product_亮片开衫_03_列.xlsx"],
+      "size_prefix": "apparel_size",
+      "nodes": "Fashion > Damen > Bekleidung > Pullover & Strickjacken > Strickjacken (1981726031)",
+      "item_type": "Strickjacke",
+      "lifestyle": "Abend",
+      "style": "Glam",
+      "special_feature": null,
+      "mat_map": {
+        "Polyester": "Polyester",
+        "Polyester Blend": "Polyester-Mischung",
+        "Polyester Elastane": "Polyester-Mischung",
+        "Polycotton Blend": "Polybaumwolle",
+        "Cotton": "Baumwolle"
+      }
+    }
+  },
+  "parent_image_fallback": {
+    "_说明": "父体行没有可用的白底主图时：改用父体行自身图片集合，取第 N 张（1-based）作图位；同时不再借用代表子体图。261223DE 用户确认：XQM260714001 用图位 3（非纯白底，上传可能触发 100581/18027）",
+    "XQM260714001": 3
+  }
+}

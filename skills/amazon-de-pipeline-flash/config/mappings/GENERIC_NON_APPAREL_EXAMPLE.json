@@ -1,0 +1,54 @@
+{
+  "_说明": "通用非服装类目（家居/厨房/户外/宠物/配件等）填表配置模板，配合 scripts/fill_template_generic.py 使用。\n步骤：拿到官方 .xlsm 后先跑 probe_tpl.py 查真实节点与 Gültige Werte，再复制本文件填入 types 里的模板名/来源表/节点/专属字段，无需改 Python 脚本。",
+  "series": "GENERIC_NON_APPAREL_EXAMPLE",
+  "common": {
+    "action": "Erstellen oder Ersetzen (Vollständige Aktualisierung)",
+    "id_type": "GTIN-Freistellung",
+    "start_pos": 1,
+    "use_color": true,
+    "fulfillment_channel": "Versand durch Händler (Standard)",
+    "shipping_group": "0",
+    "condition_type": "Neu",
+    "dg_hz_regulation": "Nicht zutreffend",
+    "column_map": {},
+    "numeric_columns": [],
+    "fields": {},
+    "parent_fields": {},
+    "child_fields": {},
+    "fam_map": {
+      "Schwarz": "Schwarz", "Weiß": "Weiß", "Weiss": "Weiß", "Grau": "Grau",
+      "Dunkelgrau": "Grau", "Hellgrau": "Grau", "Blau": "Blau", "Dunkelblau": "Blau",
+      "Grün": "Grün", "Rot": "Rot", "Rosa": "Rosa", "Beige": "Beige",
+      "Braun": "Braun", "Gelb": "Gelb", "Orange": "Orange", "Silber": "Silber",
+      "Gold": "Gold", "Lila": "Lila", "Transparent": "Transparent"
+    }
+  },
+  "types": {
+    "HOME_ORGANIZER": {
+      "template": "STORAGE_BAG.xlsm",
+      "out_name": "上架模板_收纳类_{parents}父体.xlsm",
+      "sources": ["product_示例收纳袋_03_列.xlsx"],
+      "theme": "FARBE",
+      "use_color": true,
+      "nodes": "<请替换为 probe_tpl.py 查出的真实节点>",
+      "fields": {
+        "material#1": "Kunststoff"
+      },
+      "column_map": {
+        "item_length_width_height#1.length.value": "长"
+      },
+      "numeric_columns": ["长"],
+      "child_fields": {}
+    },
+    "KITCHEN_TOOL": {
+      "template": "KITCHEN_TOOLS.xlsm",
+      "out_name": "上架模板_厨具单品_{parents}款.xlsm",
+      "sources": ["product_示例厨具_03_列.xlsx"],
+      "theme": "",
+      "use_color": false,
+      "nodes": "<请替换为 probe_tpl.py 查出的真实节点>",
+      "fields": {},
+      "child_fields": {}
+    }
+  }
+}

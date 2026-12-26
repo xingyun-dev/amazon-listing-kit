@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# Runtime template cache (generated locally per machine)
+skills/amazon-de-pipeline-flash/cache/*.json
+!skills/amazon-de-pipeline-flash/cache/README.txt
+
+# Local backups, temp & demo outputs
+*_备份*
+*.bak
+_tmp*/
+_demo_out/
+dist/
+*.zip
+
+# Office lock files
+~$*
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE
+.vscode/
+.idea/

@@ -1,0 +1,39 @@
+{
+  "kit": "amazon-de-pipeline-flash-kit",
+  "flash_version": "flash-v2.23-实战提速并行与五项缺陷封板 2026-12-26",
+  "short_version": "v2.23",
+  "built_at": "2026-12-26 21:46:19",
+  "built_from": "open-source-universal-release",
+  "skills": {
+    "amazon-aplus-studio": 24,
+    "amazon-de-250-words-backfill": 7,
+    "amazon-de-competitor-keywords": 2,
+    "amazon-de-listing-copy-v2": 11,
+    "amazon-de-new-variant-fill": 4,
+    "amazon-de-pipeline-flash": 39,
+    "amazon-de-sku-binding-map": 2,
+    "amazon-flatfile-error-fix": 5,
+    "amazon-variation-color-numbering": 2,
+    "amazon-variation-link-merging": 2,
+    "amazon-white-bg-main-image": 2,
+    "custom-sku-prefix-columns": 2,
+    "erp-columns-builder": 2,
+    "erp-de-markup-pricing": 2,
+    "erp-folder-pipeline": 8,
+    "erp-product-table-patch-log": 5
+  },
+  "skill_count": 16,
+  "file_count": 144,
+  "entrypoints": {
+    "agents": "AGENTS.md（Codex/Antigravity/Cursor/Claude/豆包 等通用入口）",
+    "flash_skill": "skills/amazon-de-pipeline-flash/SKILL.md",
+    "config": "skills/amazon-de-pipeline-flash/config/口径.yaml",
+    "setup_config": "setup_config.py（首次使用中文交互式配置向导）",
+    "guide": "使用指南_小白版.md",
+    "examples": "examples/（100% 脱敏离线演练包与 AI 话术卡）",
+    "erp_template": "templates/初始产品表_标准模板.xlsx（初始产品表标准模板与填写说明）",
+    "installer": "install.py（支持 antigravity/workbuddy/project/claude/codex/cursor/agents）",
+    "gate": "skills/amazon-de-pipeline-flash/scripts/gate.py"
+  },
+  "local_patch": "v2.23 开源跨平台通用版：100% 脱敏、升级 install.py 支持 7 大平台目标、新增 setup_config.py 中文配置向导、内置 examples/ 演练包及 MIT/CI/Issue 模板"
+}
