@@ -9,7 +9,10 @@
   "currency_symbol": "£",
   "currency_symbols": ["GBP", "£"],
   "gpsr_required": false,
-  "price_regex": "(?:UK:20%利润价格|GB:20%利润价格|亚马逊-UK|亚马逊-GB|亚马逊英国站?建议价?)[：:][ \\t]*(?:GBP|£)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:GBP|£)?(?![ \\t]*(?:EUR|USD|JPY|CAD|AUD|€|\\$|¥|￥|円|C\\$|A\\$))",
+  "gpsr_ni_note": "在 Windsor Framework 框架下，通过英国站（amazon.co.uk）向北爱尔兰（XI）配送的商品仍须适用欧盟 GPSR 通用产品安全法规；如向北爱尔兰销售，请同样填写欧盟负责人与制造商合规邮箱。",
+  "currency_decimals": 2,
+  "default_tail": 0.98,
+  "price_regex": "(?:UK:20%利润价格|GB:20%利润价格|亚马逊-UK|亚马逊-GB|亚马逊英国站?建议价?)[：:][ \\t]*(?:GBP|£)?[ \\t]*((?:[\\d]{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)(?![\\d.,]))[ \\t]*(?:GBP|£)?(?![ \\t]*(?:EUR|USD|JPY|CAD|AUD|€|\\$|¥|￥|円|CA\\$|AU\\$|C\\$|A\\$))",
   "color_column_cands": ["亚马逊英国站颜色", "英国站颜色", "颜色", "Colour", "Color", "color", "Farbe"],
   "copy_columns": {
     "title": ["英语标题", "英国站标题", "标题", "Title", "德语标题"],

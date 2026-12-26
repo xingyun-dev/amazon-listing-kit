@@ -9,7 +9,9 @@
   "currency_symbol": "A$",
   "currency_symbols": ["AUD", "AU$", "A$", "$"],
   "gpsr_required": false,
-  "price_regex": "(?:AU:20%利润价格|亚马逊-AU|亚马逊澳大利亚站?建议价?|亚马逊澳洲站?建议价?)[：:][ \\t]*(?:AUD|AU\\$|A\\$|\\$)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:AUD|AU\\$|A\\$|\\$)?(?![ \\t]*(?:EUR|USD|GBP|JPY|CAD|€|£|¥|￥|円|C\\$))",
+  "currency_decimals": 2,
+  "default_tail": 0.98,
+  "price_regex": "(?:AU:20%利润价格|亚马逊-AU|亚马逊澳大利亚站?建议价?|亚马逊澳洲站?建议价?)[：:][ \\t]*(?:AUD|AU\\$|A\\$|\\$)?[ \\t]*((?:[\\d]{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)(?![\\d.,]))[ \\t]*(?:AUD|AU\\$|A\\$|\\$)?(?![ \\t]*(?:EUR|USD|GBP|JPY|CAD|€|£|¥|￥|円|CA\\$|C\\$))",
   "color_column_cands": ["亚马逊澳大利亚站颜色", "亚马逊澳洲站颜色", "澳大利亚站颜色", "澳洲站颜色", "颜色", "Colour", "Color", "color", "Farbe"],
   "copy_columns": {
     "title": ["英语标题", "澳大利亚站标题", "澳洲站标题", "标题", "Title", "德语标题"],

@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """列出上架模板「可能出红框」的列（给 red_frame_check.ps1 -ColsFile 用）。
 

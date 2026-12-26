@@ -1,12 +1,12 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""amazon-de-pipeline-flash-kit 安装器与健康体检（跨平台，纯标准库）。
+"""amazon-listing-kit 安装器与健康体检（跨平台，纯标准库）。
 
 用法：
   python install.py --check                               # 环境自检（Python/依赖/平台能力）
-  python install.py --doctor                              # 全包健康体检（py_compile/口径/JSON/文档断链/环境/跨平台）
+  python install.py --doctor                              # 全包健康体检（py_compile/口径/JSON/文档断链/环境/跨平台/回退正则/legacy 残留）
   python install.py --list                                # 看包里有哪些 skill
-  python install.py --target antigravity [--force]        # 整包安装到 ~/.gemini/config/skills/amazon-de-pipeline-flash-kit
+  python install.py --target antigravity [--force]        # 整包安装到 ~/.gemini/config/skills/amazon-listing-kit
   python install.py --target workbuddy   [--force]        # 装到用户级 ~/.workbuddy/skills（WorkBuddy 直接可用）
   python install.py --target project     [--force]        # 装到当前目录 ./.workbuddy/skills（项目级）
   python install.py --target claude      [--force]        # 装到 ~/.claude/skills（Claude Code）
@@ -17,11 +17,12 @@
   加 --dry-run 只打印将要做的事，不落盘；--doctor 可加 --json 输出结构化结果。
 
 说明：
-  - antigravity 目标：将整个 kit 便携包复制到 ~/.gemini/config/skills/amazon-de-pipeline-flash-kit（保留 AGENTS.md 与单入口路由）。
+  - antigravity 目标：将整个 kit 便携包复制到 ~/.gemini/config/skills/amazon-listing-kit（保留 AGENTS.md 与单入口路由）。
   - workbuddy / project / claude / codex / cursor / agents 目标：把 skills/ 下每个 skill 目录逐个复制到目标目录，已存在则跳过（--force 覆盖）。
-  - dest 目标：把整个 kit（含 AGENTS.md / 使用指南 / examples）复制到 <dest>/amazon-de-pipeline-flash-kit。
+  - dest 目标：把整个 kit（含 AGENTS.md / 使用指南 / examples）复制到 <dest>/amazon-listing-kit。
 """
 import argparse
+import ast
 import json
 import os
 import platform
@@ -34,13 +35,11 @@ import tempfile
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent
+KIT_DIR_NAME = "amazon-listing-kit"
+LEGACY_KIT_DIR_NAME = "amazon-de-pipeline-flash-kit"
 SRC_SKILLS = KIT / "skills"
 FLASH_ROOT = SRC_SKILLS / "amazon-de-pipeline-flash"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "cache")
-EXTERNAL_REFS = {
-    ".workbuddy/build/build_kit.py",
-    "/.workbuddy/build/build_kit.py",
-}
 SKIP_SUBSTRINGS = ("*", "<", ">", "...", "{", "}", "xxx", "示例")
 
 
@@ -362,12 +361,14 @@ def _check_json_and_config():
 def _resolve_doc_ref(ref, doc_path):
     """将文档中的显式脚本/配置路径解析为真实文件路径；返回 None 表示跳过外部/占位引用。"""
     ref = ref.strip().strip("`'\"(),;:[]")
-    if not ref or ref in EXTERNAL_REFS or any(s in ref for s in SKIP_SUBSTRINGS):
+    if not ref or any(s in ref for s in SKIP_SUBSTRINGS):
         return None
     if ref.endswith("/") or ref.startswith(("http://", "https://")):
         return None
-    if ref.startswith("amazon-de-pipeline-flash-kit/"):
-        ref = ref[len("amazon-de-pipeline-flash-kit/"):]
+    for prefix in (f"{KIT_DIR_NAME}/", f"{LEGACY_KIT_DIR_NAME}/"):
+        if ref.startswith(prefix):
+            ref = ref[len(prefix):]
+            break
     if ref.startswith("$S/"):
         return FLASH_ROOT / "scripts" / ref[3:]
     if ref.startswith("skills/"):
@@ -543,7 +544,80 @@ def _check_structure():
         for sd in sorted(SRC_SKILLS.iterdir()):
             if sd.is_dir() and not (sd / "SKILL.md").is_file():
                 issues.append(f"skills/{sd.name} 缺少 SKILL.md")
-    return {"skill_count": len(skill_names), "issues": issues}
+    # 检查是否存在残留 legacy/ 目录（应为 0）
+    legacy_dirs = []
+    for p in sorted(KIT.rglob("legacy")):
+        if not p.is_dir():
+            continue
+        if any(part in (".git", "__pycache__") for part in p.parts):
+            continue
+        legacy_dirs.append(p.relative_to(KIT).as_posix())
+    if legacy_dirs:
+        issues.append("检测到残留 legacy/ 目录: " + ", ".join(legacy_dirs))
+    return {"skill_count": len(skill_names), "legacy_dirs": legacy_dirs, "issues": issues}
+
+
+FALLBACK_SPEC_TARGETS = (
+    "skills/erp-columns-builder/scripts/build_erp_columns.py",
+    "skills/erp-product-table-patch-log/scripts/audit_table.py",
+)
+
+
+def _extract_fallback_site_specs(py_path):
+    """只读 AST 解析脚本顶层 _FALLBACK_SITE_SPECS 字典，不执行目标脚本。"""
+    tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name) and tgt.id == "_FALLBACK_SITE_SPECS":
+                    val = ast.literal_eval(node.value)
+                    if isinstance(val, dict):
+                        return val
+        elif isinstance(node, ast.AnnAssign):
+            if isinstance(node.target, ast.Name) and node.target.id == "_FALLBACK_SITE_SPECS" and node.value is not None:
+                val = ast.literal_eval(node.value)
+                if isinstance(val, dict):
+                    return val
+    return None
+
+
+def _check_fallback_site_specs():
+    """校验 build_erp_columns.py / audit_table.py 的 _FALLBACK_SITE_SPECS 正则是否与 config/sites/*.json 同步。"""
+    sites_dir = FLASH_ROOT / "config" / "sites"
+    expected = {}
+    if sites_dir.is_dir():
+        for sf in sorted(sites_dir.glob("*.json")):
+            try:
+                sdata = json.loads(sf.read_text(encoding="utf-8"))
+                code = str(sdata.get("code", sf.stem)).upper()
+                expected[code] = str(sdata.get("price_regex", ""))
+            except Exception:
+                pass
+    drifted = []
+    checked = 0
+    for rel in FALLBACK_SPEC_TARGETS:
+        p = KIT / rel
+        if not p.is_file():
+            drifted.append({"file": rel, "site": "*", "error": "目标脚本缺失"})
+            continue
+        checked += 1
+        try:
+            specs = _extract_fallback_site_specs(p)
+        except Exception as e:
+            drifted.append({"file": rel, "site": "*", "error": f"AST 解析 _FALLBACK_SITE_SPECS 失败: {e}"})
+            continue
+        if not isinstance(specs, dict):
+            drifted.append({"file": rel, "site": "*", "error": "未找到 _FALLBACK_SITE_SPECS 字典"})
+            continue
+        for code, exp_rx in sorted(expected.items()):
+            entry = specs.get(code)
+            if not isinstance(entry, dict):
+                drifted.append({"file": rel, "site": code, "error": f"缺少站点 {code}"})
+                continue
+            got_rx = str(entry.get("price_regex", ""))
+            if got_rx != exp_rx:
+                drifted.append({"file": rel, "site": code, "error": f"price_regex 与 config/sites/{code}.json 不一致"})
+    return {"total": len(FALLBACK_SPEC_TARGETS), "checked": checked, "sites": len(expected), "drifted": drifted}
 
 
 MIRROR_PAIRS = (
@@ -597,6 +671,7 @@ def run_doctor(as_json=False):
     abs_res = _check_abs_paths()
     struct_res = _check_structure()
     mirror_res = _check_mirrors()
+    fb_res = _check_fallback_site_specs()
 
     ok = (
         py_ok
@@ -607,6 +682,7 @@ def run_doctor(as_json=False):
         and not abs_res["missing"]
         and not struct_res["issues"]
         and not mirror_res["drifted"]
+        and not fb_res["drifted"]
     )
     report = {
         "ok": ok,
@@ -628,13 +704,14 @@ def run_doctor(as_json=False):
         "abs_paths": abs_res,
         "structure": struct_res,
         "mirrors": mirror_res,
+        "fallback_specs": fb_res,
     }
     if as_json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0 if ok else 1
 
     print("== 全包健康体检 (--doctor) ==")
-    print("[1/6] 环境与跨平台能力 :", "PASS" if (py_ok and not missing_deps) else "FAIL")
+    print("[1/7] 环境与跨平台能力 :", "PASS" if (py_ok and not missing_deps) else "FAIL")
     print(f"      Python {report['platform']['python']} | {report['platform']['system']} {report['platform']['release']}")
     if missing_deps:
         print("      缺失依赖:", ", ".join(missing_deps))
@@ -644,12 +721,12 @@ def run_doctor(as_json=False):
     print("      平台能力:", "Windows 全功能（含红框 COM / 独占体检 / .ps1）"
           if os.name == "nt" else "非 Windows（纯 Python 可用；gate full 红框项将 SKIP 返回 2）")
 
-    print(f"[2/6] 脚本语法 py_compile: {'PASS' if not compile_res['errors'] else 'FAIL'} "
+    print(f"[2/7] 脚本语法 py_compile: {'PASS' if not compile_res['errors'] else 'FAIL'} "
           f"({compile_res['ok']}/{compile_res['total']})")
     for e in compile_res["errors"]:
         print(f"      FAIL {e['file']}: {e['error']}")
 
-    print(f"[3/6] JSON 与 口径.yaml  : {'PASS' if not cfg_res['errors'] else 'FAIL'} "
+    print(f"[3/7] JSON 与 口径.yaml  : {'PASS' if not cfg_res['errors'] else 'FAIL'} "
           f"(JSON={cfg_res['json_total']}, sites={cfg_res.get('site_count', 0)}, mappings={cfg_res['mapping_count']}, 版本={cfg_res['cfg_version']})")
     for e in cfg_res["errors"]:
         print(f"      FAIL {e['file']}: {e['error']}")
@@ -657,7 +734,7 @@ def run_doctor(as_json=False):
         print(f"      WARN {w}")
 
     link_ok = not link_res["broken"] and not abs_res["missing"]
-    print(f"[4/6] 文档断链与写死路径 : {'PASS' if link_ok else 'FAIL'} "
+    print(f"[4/7] 文档断链与写死路径 : {'PASS' if link_ok else 'FAIL'} "
           f"(文档={link_res['checked_docs']}, 引用={link_res['checked_refs']}, 断链={len(link_res['broken'])}, "
           f"绝对解释器路径={abs_res['checked']}, 本机不存在={len(abs_res['missing'])})")
     for b in link_res["broken"]:
@@ -666,15 +743,20 @@ def run_doctor(as_json=False):
         print(f"      FAIL {m['doc']}:{m['line']} 写死了本机不存在的解释器 {m['ref']}"
               f"（请改成先用 install.py --check 探测，不要写死其它机器的路径）")
 
-    print(f"[5/6] Skill 结构与锁文件 : {'PASS' if not struct_res['issues'] else 'FAIL'} "
-          f"(skills={struct_res['skill_count']})")
+    print(f"[5/7] Skill 结构与锁文件 : {'PASS' if not struct_res['issues'] else 'FAIL'} "
+          f"(skills={struct_res['skill_count']}, legacy={len(struct_res.get('legacy_dirs', []))})")
     for iss in struct_res["issues"]:
         print(f"      FAIL {iss}")
 
-    print(f"[6/6] 镜像脚本 SHA-256   : {'PASS' if not mirror_res['drifted'] else 'FAIL'} "
+    print(f"[6/7] 镜像脚本 SHA-256   : {'PASS' if not mirror_res['drifted'] else 'FAIL'} "
           f"({mirror_res['ok']}/{mirror_res['total']})")
     for d in mirror_res["drifted"]:
         print(f"      FAIL {d['a']} <-> {d['b']}: {d['error']}")
+
+    print(f"[7/7] 回退站点正则同步   : {'PASS' if not fb_res['drifted'] else 'FAIL'} "
+          f"(scripts={fb_res['checked']}/{fb_res['total']}, sites={fb_res['sites']}, 差异={len(fb_res['drifted'])})")
+    for d in fb_res["drifted"]:
+        print(f"      FAIL {d['file']} [{d['site']}]: {d['error']}")
 
     print("== 总结:", "ALL PASS" if ok else "FAIL（请修复上述条目后重跑）", "==")
     return 0 if ok else 1
@@ -723,7 +805,7 @@ def copy_whole_kit(dst, force, dry):
 
 
 TARGET_SPECS = {
-    "antigravity": ("kit", lambda: Path.home() / ".gemini" / "config" / "skills" / "amazon-de-pipeline-flash-kit", "Antigravity"),
+    "antigravity": ("kit", lambda: Path.home() / ".gemini" / "config" / "skills" / KIT_DIR_NAME, "Antigravity"),
     "workbuddy": ("skills", lambda: Path.home() / ".workbuddy" / "skills", "WorkBuddy"),
     "project": ("skills", lambda: Path.cwd() / ".workbuddy" / "skills", "当前项目 (.workbuddy/skills)"),
     "claude": ("skills", lambda: Path.home() / ".claude" / "skills", "Claude Code"),
@@ -733,10 +815,17 @@ TARGET_SPECS = {
 }
 
 
+def _warn_legacy_dir(dst):
+    legacy_dir = dst.parent / LEGACY_KIT_DIR_NAME
+    if legacy_dir.exists() and legacy_dir.resolve() != dst.resolve():
+        print(f"[提示] 检测到旧目录名: {legacy_dir}")
+        print(f"       新默认目录为 {KIT_DIR_NAME}；确认新目录工作正常后，可自行清理旧目录以避免重复加载。")
+
+
 def main():
-    ap = argparse.ArgumentParser(description="amazon-de-pipeline-flash-kit 全平台安装器与健康体检")
+    ap = argparse.ArgumentParser(description="amazon-listing-kit 全平台安装器与健康体检")
     ap.add_argument("--check", action="store_true", help="环境自检")
-    ap.add_argument("--doctor", action="store_true", help="全包健康体检（py_compile/口径/JSON/文档断链与写死路径/环境/跨平台）")
+    ap.add_argument("--doctor", action="store_true", help="全包健康体检（py_compile/口径/JSON/文档断链与写死路径/环境/跨平台/回退正则/legacy 残留）")
     ap.add_argument("--json", action="store_true", help="配合 --doctor 输出 JSON")
     ap.add_argument("--list", action="store_true", help="列出包内 skill")
     ap.add_argument("--target", choices=tuple(TARGET_SPECS.keys()), default="",
@@ -758,6 +847,7 @@ def main():
         mode, root_fn, label = TARGET_SPECS[a.target]
         root = root_fn()
         if mode == "kit":
+            _warn_legacy_dir(root)
             copy_whole_kit(root, a.force, a.dry_run)
         else:
             if not a.dry_run:
@@ -767,17 +857,18 @@ def main():
         print("  1) 若尚未填写店铺品牌/GPSR邮箱/定价参数，先运行: python setup_config.py")
         print("  2) 新开一个 AI 会话，直接复制下面这句话发送（替换括号路径）：")
         if mode == "kit":
-            print("     「/amazon-de-pipeline-flash-kit 请先读 AGENTS.md，用 flash 版跑这批：<你的批次文件夹路径>」")
+            print(f"     「/{KIT_DIR_NAME} 请先读 AGENTS.md，用 flash 版跑这批：<你的批次文件夹路径>」")
         else:
             print("     「用 flash 版跑这批，批次目录：<你的批次文件夹绝对路径>」")
         print("  （如未立即识别到新 skill，重启一次对应客户端即可）")
         return 0
     if a.dest:
-        dst = Path(a.dest).resolve() / "amazon-de-pipeline-flash-kit"
+        dst = Path(a.dest).resolve() / KIT_DIR_NAME
+        _warn_legacy_dir(dst)
         status = copy_whole_kit(dst, a.force, a.dry_run)
         if status in ("copied", "would-copy"):
             print("下一步：把该文件夹放进你的 agent 工作区，新会话里说：")
-            print("  「读 amazon-de-pipeline-flash-kit/AGENTS.md，然后按它执行：用 flash 版跑这批，批次目录 <路径>」")
+            print(f"  「读 {KIT_DIR_NAME}/AGENTS.md，然后按它执行：用 flash 版跑这批，批次目录 <路径>」")
         return 0
     ap.print_help()
     return 0

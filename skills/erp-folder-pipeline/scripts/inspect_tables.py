@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """清点目录里的 ERP 商品表：SKU / 产品名称 / 产品类型 / 数据行 / 图片张数 / DE 前置风控。
 

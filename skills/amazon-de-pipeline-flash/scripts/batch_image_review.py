@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """看图分类批量化：一次并发下载高清原图 + 生成联系表、多图位条与特写裁图。
 

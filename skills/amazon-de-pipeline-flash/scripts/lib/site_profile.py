@@ -7,6 +7,7 @@
 import copy
 import json
 import re
+import sys
 import unicodedata
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
@@ -89,11 +90,15 @@ def _read_cfg_site(cfg_path: Optional[Path] = None) -> Optional[str]:
             cfg = json.loads(raw)
         except json.JSONDecodeError:
             cfg = json.loads(_strip_json_comments(raw))
-        val = cfg.get("站点")
-        if val is not None and str(val).strip():
-            return str(val).strip()
-    except Exception:
+    except Exception as exc:
+        print(f"[site_profile] 警告：解析 {p} 失败（{exc}），将回退默认站点 {DEFAULT_SITE}", file=sys.stderr)
         return None
+    if not isinstance(cfg, dict):
+        print(f"[site_profile] 警告：{p} 内容不是 JSON 对象，将回退默认站点 {DEFAULT_SITE}", file=sys.stderr)
+        return None
+    val = cfg.get("站点")
+    if val is not None and str(val).strip():
+        return str(val).strip()
     return None
 
 

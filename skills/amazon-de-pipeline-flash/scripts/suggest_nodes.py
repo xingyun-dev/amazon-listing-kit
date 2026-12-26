@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Step 4.6 自动化：类目节点推荐、模板复用分组与 mapping 字段体检。
 
@@ -109,6 +109,9 @@ CATEGORY_RULES = [
         "src_kw": ("背心", "吊带", "无袖", "挂脖", "抹胸", "tanktop", "tank", "trägertop",
                    "trägershirt", "cami", "camisole", "ärmellos", "neckholder", "top",
                    "débardeur", "canotta", "tirantes", "タンクトップ", "キャミソール"),
+        "src_neg": ("table top", "tabletop", "countertop", "counter top", "laptop", "desktop",
+                    "cooktop", "stovetop", "worktop", "vanity top", "benchtop", "roof top",
+                    "bar top", "desk top", "sink top"),
         "node_pos": ("tanktops", "träger-tops", "trägertops", "tops", "tanks", "camisoles",
                      "débardeurs", "canotte", "camisetas sin mangas", "タンクトップ", "キャミソール"),
         "node_neg": ("radfahren", "fußball", "basketball", "unterwäsche", "unterhemden",
@@ -164,6 +167,91 @@ CATEGORY_RULES = [
         "node_neg": ("ski", "snowboard", "radfahren", "fußball", "regen", "arbeit", "schwimm",
                      "cycling", "swim", "safety", "work"),
         "pt_pref": ("COAT", "JACKET", "BLAZER", "OUTERWEAR"),
+    },
+    # ---- 非服装基础品类规则（家居收纳 / 厨房 / 宠物 / 户外 / 3C 配件）----
+    {
+        "name": "家居收纳",
+        "domain": "non_apparel",
+        "src_kw": ("收纳", "收纳盒", "收纳箱", "收纳篮", "收纳袋", "整理箱", "置物架", "挂钩", "衣架",
+                   "storage", "organizer", "organiser", "basket", "bin", "caddy", "rack", "shelf",
+                   "drawer", "aufbewahrung", "aufbewahrungsbox", "regal", "korb", "sortierbox",
+                   "kleiderbügel", "rangement", "boîte", "panier", "organizzatore", "scatola",
+                   "organizador", "caja", "収納", "ボックス", "バスケット"),
+        "src_compound": ("aufbewahrung", "sortierbox", "kleiderbügel", "organizer", "regal", "korb"),
+        "node_pos": ("aufbewahrung", "ordnung", "regale", "körbe", "boxen", "kleiderbügel",
+                     "storage", "organization", "organizers", "baskets", "bins", "shelves", "racks",
+                     "rangement", "organizzatori", "organización", "収納"),
+        "node_neg": ("werkzeug", "garage", "auto", "server", "battery"),
+        "pt_pref": ("HOME_ORGANIZER", "STORAGE_BOX", "STORAGE_BAG", "SHELF", "HOME", "HOME_FURNISHING"),
+    },
+    {
+        "name": "厨房用品",
+        "domain": "non_apparel",
+        "src_kw": ("厨房", "硅胶垫", "台面垫", "餐垫", "隔热垫", "餐具", "烘焙", "保鲜", "砧板",
+                   "kitchen", "countertop", "counter top", "table top", "tabletop", "silicone mat",
+                   "mat", "cutting board", "utensil", "cookware", "bakeware", "spatula", "trivet",
+                   "küche", "küchenutensilien", "backen", "schneidebrett", "silikonmatte",
+                   "kochgeschirr", "geschirr", "topf", "pfanne", "cuisine", "cucina", "cocina",
+                   "キッチン", "台所", "マット"),
+        "src_compound": ("küche", "silikon", "matte", "schneide", "kochgeschirr", "geschirr", "backen"),
+        "node_pos": ("küche", "haushalt & wohnen", "kochgeschirr", "backzubehör", "küchenhelfer",
+                     "geschirr", "unterlagen", "matten", "tischset", "kitchen", "dining",
+                     "cookware", "bakeware", "gadgets", "mats", "cuisine", "cucina", "cocina", "キッチン"),
+        "node_neg": ("kinderspiel", "spielküche", "puppe", "play kitchen", "toy"),
+        "pt_pref": ("KITCHEN", "KITCHEN_TOOLS", "HOME", "COOKWARE", "BAKEWARE"),
+    },
+    {
+        "name": "宠物用品",
+        "domain": "non_apparel",
+        "src_kw": ("宠物", "猫", "狗", "猫玩具", "狗玩具", "猫爬架", "猫砂", "狗绳", "牵引绳", "项圈", "宠物窝",
+                   "pet", "cat", "dog", "puppy", "kitten", "leash", "collar", "scratcher", "litter",
+                   "pet toy", "haustier", "haustiere", "katze", "katzen", "katzenspielzeug",
+                   "hund", "hunde", "hundespielzeug", "spielzeug", "kratzbaum", "leine", "halsband",
+                   "futter", "tierbedarf", "animalerie", "chat", "chien", "animali", "gatto", "cane",
+                   "mascota", "gato", "perro", "ペット", "猫", "犬"),
+        "src_compound": ("katze", "katzen", "hund", "hunde", "spielzeug", "haustier",
+                         "kratzbaum", "tierbedarf", "katzenstreu", "hundebett", "katzenbett"),
+        "node_pos": ("haustier", "tierbedarf", "katzen", "hunde", "katzenspielzeug", "hundespielzeug",
+                     "tiere", "pet", "pets", "pet supplies", "cats", "dogs", "cat toys", "dog toys",
+                     "animalerie", "chats", "chiens", "animali", "gatti", "cani",
+                     "mascotas", "gatos", "perros", "ペット用品", "猫", "犬"),
+        "node_neg": ("kinder", "baby", "kleinkind", "puppe", "lego", "brettspiel",
+                     "kids", "children", "toddler", "board game"),
+        "pt_pref": ("PET_SUPPLIES", "PET_TOY", "PET_BED", "PET_ACCESSORY"),
+    },
+    {
+        "name": "户外/运动/露营",
+        "domain": "non_apparel",
+        "src_kw": ("户外", "露营", "帐篷", "睡袋", "登山", "徒步", "野餐", "背包", "手电", "防潮垫",
+                   "outdoor", "camping", "tent", "sleeping bag", "hiking", "backpack", "picnic",
+                   "lantern", "camp", "rucksack", "zelt", "schlafsack", "wandern", "picknick",
+                   "taschenlampe", "outdoorausrüstung", "randonnée", "campeggio", "senderismo",
+                   "アウトドア", "キャンプ", "テント"),
+        "src_compound": ("camping", "rucksack", "schlafsack", "wandern", "picknick", "taschenlampe"),
+        "node_pos": ("sport & freizeit", "camping", "outdoor", "zelte", "schlafsäcke", "rucksäcke",
+                     "wandern", "picknick", "outdoors", "hiking", "tents", "backpacks",
+                     "randonnée", "campeggio", "senderismo", "アウトドア", "キャンプ"),
+        "node_neg": ("spielzeug", "puppe", "kinderzelt", "toy"),
+        "pt_pref": ("OUTDOOR_RECREATION_PRODUCT", "CAMPING_EQUIPMENT", "SPORTING_GOODS", "BACKPACK"),
+    },
+    {
+        "name": "3C 配件/数码周边",
+        "domain": "non_apparel",
+        "src_kw": ("手机壳", "保护壳", "数据线", "充电器", "充电宝", "支架", "耳机壳", "钢化膜", "转接头", "扩展坞",
+                   "平板壳", "蓝牙", "phone case", "cable", "charger", "charging", "usb", "usb-c",
+                   "adapter", "hub", "stand", "mount", "screen protector", "earbuds", "power bank",
+                   "laptop", "desktop", "handyhülle", "schutzhülle", "ladekabel", "ladegerät",
+                   "netzteil", "halterung", "schutzfolie", "kopfhörer", "coque", "câble", "chargeur",
+                   "custodia", "caricabatterie", "funda", "cargador", "スマホケース", "ケーブル", "充電器"),
+        "src_compound": ("hülle", "kabel", "ladegerät", "netzteil", "halterung", "schutzfolie", "kopfhörer"),
+        "node_pos": ("elektronik", "foto", "handy", "smartphone", "zubehör", "hüllen", "kabel",
+                     "ladegeräte", "adapter", "halterungen", "computer", "cell phones",
+                     "accessories", "cases", "cables", "chargers", "adapters", "stands", "mounts",
+                     "electronics", "high-tech", "téléphonie", "elettronica", "electrónica",
+                     "家電", "スマホ", "アクセサリー"),
+        "node_neg": ("spielzeug", "toy", "bademode"),
+        "pt_pref": ("CELLULAR_PHONE_CASE", "ELECTRONIC_ACCESSORY", "CABLE", "CHARGER",
+                    "WIRELESS_ACCESSORY", "COMPUTER_ADD_ON"),
     },
 ]
 
@@ -408,10 +496,19 @@ def detect_audience(text_low):
 def match_category_rules(text_low):
     hits = []
     for rule in CATEGORY_RULES:
-        matched = [k for k in rule["src_kw"] if _kw_in_text(k, text_low)]
-        if matched:
-            weight = sum(len(k) for k in matched)
-            hits.append((rule, matched, weight))
+        cleaned = text_low
+        for neg_phrase in rule.get("src_neg", ()):
+            cleaned = re.sub(re.escape(neg_phrase.lower()), " ", cleaned)
+        matched = [k for k in rule["src_kw"] if _kw_in_text(k, cleaned)]
+        # 德语复合词子串补充匹配（如 Katzenspielzeug 命中 katze / katzen / spielzeug）
+        compound_hits = [
+            ck for ck in rule.get("src_compound", ())
+            if ck.lower() in cleaned and ck not in matched
+        ]
+        all_matched = matched + compound_hits
+        if all_matched:
+            weight = sum(len(k) for k in all_matched)
+            hits.append((rule, all_matched, weight))
     hits.sort(key=lambda x: (-x[2], -len(x[1])))
     return hits
 
@@ -497,7 +594,7 @@ def score_node(node, tpl, text_low, src_tokens, aud, matched_rules):
         score += 1.5
     if "activewear" in pl and "sport" not in text_low and "fitness" not in text_low:
         score -= 5.0
-    if "bekleidung" in pl and "bekleidung" not in leaf:
+    if (not top_rule or top_rule.get("domain") != "non_apparel") and "bekleidung" in pl and "bekleidung" not in leaf:
         score += 1.0
 
     # 去重理由

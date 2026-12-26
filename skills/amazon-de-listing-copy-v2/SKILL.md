@@ -27,7 +27,7 @@ Apply these unless the user explicitly overrides them. The full rule set lives i
 
 | Field | Constraint |
 |---|---|
-| Title | **≤75 字符，内部 68–75**；公式 = **人群词含则前置（仅当标题本身含 `Damen / Herren / Mädchen / Jungen / Kinder / Baby` 时放开头，不含则不硬凑）[2026-12-25 用户澄清] + 多个真实高热度主关键词（按重要/贴合度前置，逐款核实）+ 最多 1 个最大卖点**；关键词排序按该品类词池真实搜索热度与逐款实物核对结果动态判定，泛化氛围词往后放或舍弃。最大卖点选谁按三步判据（v2.21.5，热度优先）：①该词是否词池真高热度可独立成词的检索词 → ②是否为同类竞品标题普遍缺失的差异点 → ③两者相当时才比类型（结构/版型 > 材质 > 风格）；面料词若为品类核心检索词（Pailletten/Fleece/Samt/Leder/Kaschmir）可靠前，非服装类目不做类型排序。**标题一律不写尺码体系词**（Große Größen / Plus Size / Übergrößen / Kurzgröße，v2.21.6 用户定，脚本硬拦），大码信息改走亮点短语 + 关键词/250 词列。旧「大码 > 领型/袖型/版型/结构 > 面料」固定排序已作废；每款仅 1 个，其余卖点全部移入亮点。同词 ≤2（冠词/介词/连词与品牌名同样受限）；禁 `! $ ? _ { } ^ ¬ ¦`（`~ # < > *` 仅型号/尺寸语境可用）、禁 `&`、禁促销/主观/绝对化用语/限制短语(FSA/HSA)/价格/库存/可单独购买配件/表情/全大写/不适用关键词；实词首字母大写、连词/冠词/少于5字母介词小写、用阿拉伯数字；**父体标题不放颜色与尺码**；不写 cm/克（放专用字段）；只写真实匹配的同义/近义品类词，禁止堆不适用词 |
+| Title | **≤75 字符，内部 68–75**；公式 = **人群词含则前置（仅当标题本身含 `Damen / Herren / Mädchen / Jungen / Kinder / Baby` 时放开头，不含则不硬凑）[2026-12-25 用户澄清] + 多个真实高热度主关键词（按重要/贴合度前置，逐款核实）+ 最多 1 个最大卖点**；关键词排序按该品类词池真实搜索热度与逐款实物核对结果动态判定，泛化氛围词往后放或舍弃。最大卖点选谁按三步判据（热度优先）：①该词是否词池真高热度可独立成词的检索词 → ②是否为同类竞品标题普遍缺失的差异点 → ③两者相当时才比类型（结构/版型 > 材质 > 风格）；面料词若为品类核心检索词（Pailletten/Fleece/Samt/Leder/Kaschmir）可靠前，非服装类目不做类型排序。**标题一律不写尺码体系词**（Große Größen / Plus Size / Übergrößen / Kurzgröße，脚本硬拦），大码信息改走亮点短语 + 关键词/250 词列。旧「大码 > 领型/袖型/版型/结构 > 面料」固定排序已作废；每款仅 1 个，其余卖点全部移入亮点。同词 ≤2（冠词/介词/连词与品牌名同样受限）；禁 `! $ ? _ { } ^ ¬ ¦`（`~ # < > *` 仅型号/尺寸语境可用）、禁 `&`、禁促销/主观/绝对化用语/限制短语(FSA/HSA)/价格/库存/可单独购买配件/表情/全大写/不适用关键词；实词首字母大写、连词/冠词/少于5字母介词小写、用阿拉伯数字；**父体标题不放颜色与尺码**；不写 cm/克（放专用字段）；只写真实匹配的同义/近义品类词，禁止堆不适用词 |
 | Highlight (商品亮点) | **110–125 字符（官方上限 125），4–7 个逗号分隔短语、非完整句**；仅当标题 ≤75 时启用（标题超长报 100476）；承载标题放不下的其余卖点（领型/袖型/版型/材质/工艺/风格/适用场景），**不整句复读标题**，允许与标题主词适度重合；**无「必须以人群词开头」要求**；无句末句号、无装饰标点；`hl_feature` 必须来自核对过的实物图/字段，保暖表述需实物绒面图 + 材质字段双支撑；`Zweiteiliges` 不写 `2-teiliges` |
 | Bullets | 5 条，`<br><br>` 连接（固定 4 处）；**每条 200–254 字符（官方 <255，200 为本链信息量下限）**，合计 1024–1294（含 4 处 `<br><br>`）；每条 = `Header: description`（半角冒号+空格，无【】）；句段式，`; ` 分句，**条内无句号、句末无标点**；首句大写，后续分句按德语正字法小写；单条 `bullet_point` 内不放 `<br>`；一条一个独立信息，顺序按实际卖点定。**禁止在五点重复专用字段：面料成分、护理说明/洗涤保养、原产国**；**禁止引用本 ASIN 未包含的其他商品、竞品对比、主观/性能/对比宣称、特殊符号(™ ® € … † ‡ º ¢ £ ¥ © ± ~ â)、表情、占位文本、ASIN、退款保证、联系方式、全大写、缩写(qty/pkg/w/ /approx.)**；**第 5 条统一写 `Lieferumfang`：只写正面交付 1x 本品 + 按胸围/腰围核对尺码表 + 色差中性提示** |
 | Anti-trap | 不把未提供/未确认的配件写进亮点或 Lieferumfang；品名写「保暖/加绒」不等于实物加绒，须实物图 + 材质字段双支撑 |
@@ -41,7 +41,7 @@ Apply these unless the user explicitly overrides them. The full rule set lives i
 
 ### Step 0 — Input freeze (mandatory)
 
-Read both spreadsheets with the `workbuddy-sheetagent` skill. Before generating anything, restate verbatim: product category, parent SKU list, top keywords with search volume, the full banned-word list, and any risk flags. Do not paraphrase — any rewriting here causes category mismatch downstream.
+Read both spreadsheets with your spreadsheet reading tool (or `openpyxl`). Before generating anything, restate verbatim: product category, parent SKU list, top keywords with search volume, the full banned-word list, and any risk flags. Do not paraphrase — any rewriting here causes category mismatch downstream.
 
 ### Step 1 — Category gate, then pre-classify by real photos
 
@@ -93,7 +93,7 @@ Run `scripts/build_html.py` to produce two self-contained HTML pages with one-cl
 
 ### Step 8 — Write back to the product table
 
-Back up the file first. Then use the `workbuddy-sheetagent` skill (or flash 内化版 `scripts/fill_copy.py`) to write a whole-block range so hidden/filtered rows are not skipped.
+Back up the file first. Then use your spreadsheet editing tool (or built-in `fill_copy.py` in `amazon-de-pipeline-flash/scripts/`) to write a whole-block range so hidden/filtered rows are not skipped.
 
 **Locate columns by header name, never by column letter or column count** (user rule, 2026-12-14): the table gains columns between batches (分类/关键词/250词/五点5), so any hard-coded index silently lands on the wrong column. Resolve each target via the header row first, then write.
 

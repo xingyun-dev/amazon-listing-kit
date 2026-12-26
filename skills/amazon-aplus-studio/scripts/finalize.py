@@ -144,9 +144,9 @@ def main():
     g.add_argument("--module", choices=MODULES)
     g.add_argument("--size", help="WxH")
     ap.add_argument("--out", help="output jpg (default <image>-<W>x<H>.jpg)")
-    ap.add_argument("--watermark", choices=["workbuddy", "none"], default="workbuddy",
-                    help="workbuddy = remove the built-in tool's bottom-right stamp (default); "
-                         "none = skip (API route without platform watermark)")
+    ap.add_argument("--watermark", choices=["workbuddy", "none"], default="none",
+                    help="none = skip (default, API route without platform watermark); "
+                         "workbuddy = remove the built-in tool's bottom-right stamp")
     ap.add_argument("--watermark-box", help="override zone x0,y0,x1,y1 in source pixels")
     ap.add_argument("--wm-dir", choices=["auto", "left", "above", "diag"], default="auto",
                     help="where the repair patch comes from (default auto: best matching neighbour)")

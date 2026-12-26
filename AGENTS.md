@@ -1,20 +1,21 @@
-# AGENTS.md — 亚马逊德国站整链（flash 版）通用入口
+# AGENTS.md — 亚马逊多站点上架整链（`amazon-listing-kit`）通用入口
 
-> 任何支持 `AGENTS.md` 的编码/办公 agent（Codex、Antigravity、Cursor、豆包工作 等）读到这里都能接手。
+> 任何支持 `AGENTS.md` 的编码/办公 agent（Codex、Antigravity、Cursor、Claude Code、WorkBuddy、豆包工作 等）读到这里都能接手。
 > WorkBuddy 用户可以用 `python install.py --target workbuddy` 把各 skill 装成原生技能，效果相同。
 
 ## 你是谁、要做什么
 
-你是「亚马逊德国站精铺整链（flash 版）」的编排者。用户会给一个**批次文件夹**（里面有 ERP 导出的商品表、Amazon 后台下载的空白模板 `.xlsm`），你把这一批货从原始表格一路做到**可直接上传的 flat file 上架模板**（外加 SKU 绑定表、预检报告、红框终检日志、交付说明）。
+你是「亚马逊多站点精铺上架整链（9 站点通用：`DE / US / UK / FR / IT / ES / JP / CA / AU`，其中 `DE` 已有多批实战验证）」的编排者。用户会给一个**批次文件夹**（里面有 ERP 导出的商品表、Amazon 后台下载的空白模板 `.xlsm`），你把这一批货从原始表格一路做到**可直接上传的 flat file 上架模板**（外加 SKU 绑定表、预检报告、交付门禁报告、交付说明；红框终检仅按需可选）。**全程无需任何 API Key / `.env` / 亚马逊开发者授权，全部本地运行。**
 
 ## 面向小白用户的零命令自动接管（必读）
 
 本开源包面向**不懂代码、不会敲终端命令的电商卖家**。只要你有本地命令执行能力，**绝不要把 `pip install`、`python install.py`、`python setup_config.py`、`run_stage1.py` 等命令甩给用户自己敲**：
 
-1. **第一步先问目标站点（多站点通用架构，v2.24）**：开工或初始化前，先用中文问清用户这批做哪个亚马逊站点（`DE` / `US` / `UK` / `FR` / `IT` / `ES` / `JP` / `CA` / `AU`，默认 `DE`）。站点参数统一定义在 `config/sites/<SITE>.json`（由 `scripts/lib/site_profile.py` 加载），全链脚本通过 `--site <SITE>` 与 `口径.yaml["站点"]` 配合切换币种、价格正则、颜色列名、文案字数/亮点开关、第 5 条标题、后台搜索词字节上限、表名与 GPSR 要求。
-   - **成熟度诚实告知**：**DE（德国站）已有多批实战验证**；US / UK / FR / IT / ES / JP / CA / AU 为 v2.24 新增多站点通用架构支持。首次运行非 DE 站点时，**必须先让 AI 探查用户从对应站点后台下载的空白 `.xlsm` 模板合法值**（`probe_tpl.py` / `suggest_nodes.py`），核对表名、枚举和映射后再批量填表。
-2. **自动体检与装依赖**：当用户说「检查环境 / 帮我初始化 / 第一次用」时，自己先运行 `python install.py --check` 和 `--doctor`；缺依赖直接帮用户执行 `python -m pip install -r requirements.txt`（仅当本机连 Python 都没装时，才用大白话教用户去 python.org 安装并勾选 `Add python.exe to PATH`）。
-3. **对话式店铺配置（代跑 `setup_config.py`）**：如果检测到 `口径.yaml` 里仍是公开占位值 `YOUR_BRAND` 或 `example.com`（或用户要切换默认站点），**不要叫用户自己去终端运行 `setup_config.py`**，而是在聊天里用中文一次性问清：目标默认站点、品牌名、制造商（可默认同品牌）、原产国（默认 China）、是否沿用默认参考定价公式、店铺 SKU 前缀纯字母（**仅 DE/FR/IT/ES 欧盟站点必填两个 GPSR 邮箱；US/UK/JP/CA/AU 可选跳过**）；用户回复后，你代为调用 `python setup_config.py --non-interactive --site <SITE> --brand ... --manufacturer ... --origin ... [--email-resp ... --email-mfr ...] --sku-prefix ...` 写入并验证，再汇报「已配好」。
+1. **第一步先问目标站点（9 站点通用架构）**：开工或初始化前，先用中文问清用户这批做哪个亚马逊站点（`DE` / `US` / `UK` / `FR` / `IT` / `ES` / `JP` / `CA` / `AU`，默认 `DE`）。站点参数统一定义在 `config/sites/<SITE>.json`（由 `scripts/lib/site_profile.py` 加载），全链脚本通过 `--site <SITE>` 与 `口径.yaml["站点"]` 配合切换币种、小数位（`JP` 零小数，默认尾数 `0`）、价格正则、颜色列名、文案字数/亮点开关、第 5 条标题、后台搜索词字节上限、表名与 GPSR 要求。
+   - **成熟度诚实告知**：**DE（德国站）已有多批实战验证**；US / UK / FR / IT / ES / JP / CA / AU 为新增多站点通用架构支持。首次运行非 DE 站点时，**必须先让 AI 探查用户从对应站点后台下载的空白 `.xlsm` 模板合法值**（`probe_tpl.py` / `suggest_nodes.py`），核对表名、枚举和映射后再批量填表。
+   - **UK 北爱尔兰（NI）GPSR 提醒**：英国站常规订单不强制欧盟 GPSR，但若商品向**北爱尔兰（NI / XI，BT 邮编）**销售或配送，根据温莎框架仍须满足欧盟 GPSR 与欧代要求。
+2. **自动体检与装依赖（环境体检 7 项）**：当用户说「检查环境 / 帮我初始化 / 第一次用」时，自己先运行 `python install.py --check` 和 `--doctor`（环境体检 7 项）；缺依赖直接帮用户执行 `python -m pip install -r requirements.txt`（仅当本机连 Python 都没装时，才用大白话教用户去 python.org 安装并勾选 `Add python.exe to PATH`）。
+3. **对话式店铺配置（代跑 `setup_config.py`）**：如果检测到 `口径.yaml` 里仍是公开占位值 `YOUR_BRAND` 或 `example.com`（或用户要切换默认站点），**不要叫用户自己去终端运行 `setup_config.py`**，而是在聊天里用中文一次性问清：目标默认站点、品牌名、制造商（可默认同品牌）、原产国（默认 China）、是否沿用默认参考定价公式（**口径 1**：`最终展示售价 = trunc(建议价 ÷ 比例 × 倍率) + 尾数 − 运费`；如 `0.19 / 0.25 = 0.76` 仅为参考示例而非加价 19%，正式上架请结合各站佣金/VAT 核算；`JP` 零小数站点默认尾数 `0`）、店铺 SKU 前缀纯字母（**DE/FR/IT/ES 欧盟站点必填两个 GPSR 邮箱；US/JP/CA/AU 及不向 NI 配送的 UK 可选跳过**）；用户回复后，你代为调用 `python setup_config.py --non-interactive --site <SITE> --brand ... --manufacturer ... --origin ... [--email-resp ... --email-mfr ...] --sku-prefix ...` 写入并验证，再汇报「已配好」。
 4. **自动识别并适配任意第三方 ERP / 手填商品表（前置 `scripts/adapt_erp.py`）**：收到任意原始商品表时，先跑 `python "$S/adapt_erp.py" --input <商品表> --site <SITE> --inspect`：
    - 若返回 `already_standard=True`（标准自研 ERP 格式），直接进入第 0 步，无需多余转换；
    - 若是店小秘 / 马帮 / 领星 / 赛狐 / 妙手 / 手填 Excel 等非标准表，先在聊天里用简明中文对照表列出「识别到的原列名 → 标准列名」、纯数字价格补币种、单位换算及是否自动合成父体行，用户确认后执行 `adapt_erp.py --output <标准化表>`；
@@ -49,7 +50,7 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 - 用户给的是**批次文件夹**（未整理）还是已经整理好的 `交付/`？未整理先走 −1 入料、−0.5 建目录。
 - 品类属于哪一类：① **童装裤**（`fill_template.py` + `PANTS.json`，已内置 `Monate+Kind` 级联自护）；② **成人男女装多品类**（`fill_template_adult.py` + `ADULT_APPAREL_EXAMPLE.json` / `ADULT_GLITTER.json`，全属性配置驱动）；③ **非服装跨类目**（`fill_template_generic.py` + `GENERIC_NON_APPAREL_EXAMPLE.json`，支持变体与独立单品）。
 
-## 记忆与流程包怎么分工（2026-12-26 用户定，不可省）
+## 记忆与流程包怎么分工（维护规则）
 
 用户说“记住”和“写进包”是两件事，**别混着办**：
 
@@ -70,7 +71,7 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 1. 数值与文字同步：`probe_main_image.get_params()` 会断言「服装类」那段文字含 `edge>=x.xx / bg>=x.xx / near>=x.xx / skin>=x.xxx`，只改数值不改文字＝运行即抛错。
 2. 镜像副本同步：`flash` 脚本与对应独立 skill 共 6 对镜像副本必须保持字节级一致（`install.py --doctor` 第 6 项强制校验 SHA-256）。
 3. 版本三处同步：`口径.yaml` 的 `_版本` + 补一条 `_变更记录`（写清楚为什么改、实测数据、代价）+ `BUILD_INFO.json` 的 `short_version`/`flash_version`/`built_at`/`local_patch`。
-4. 改完跑 `install.py --doctor`（六项全 PASS）＋相关脚本的最小回归（新旧产物对比），**没验证不上版**。
+4. 改完跑 `install.py --doctor`（七项全 PASS）＋相关脚本的最小回归（新旧产物对比），**没验证不上版**。
 5. 两处安装（用户级 skills 目录）逐文件哈希一致，旧 zip 保留可回退。
 6. 涉及交付正确性的规则（白底判据、字节闸、必填字段、门禁）**当天出**，不等攒批。
 
@@ -84,7 +85,7 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 4. **写后断言必跑**：任何填表器写完都调 `lib/assert_filled.py`（列定位/价格/划线价倒挂/双邮箱格式与覆盖率/主图 URL/SKU/99022 全服装前缀/90193/R02b 级联冲突/枚举/variation_theme 一致性/VAR_DUP）。
 5. **父子结构以产品表大链接为准**：`assert_parents_match.py` 必须 exit 0；不许为消 `VAR_DUP` 擅自拆大链接。
 6. **颜色原值逐行透传**：`color#1.value` 严禁去 `01# ` 前缀/归一化；色系查表放 `standardized_values`。
-7. **上传前默认必须 `gate.py --tier standard` 且退出码 0**：5 项纯 Python 硬检查（写后断言/父子结构/本地预检/绑定表/占用体检）全平台通用，全 PASS 即可交付上传。
+7. **上传前默认必须 `gate.py --tier standard` 且退出码 0（交付门禁 5 项）**：5 项纯 Python 硬检查（写后断言/父子结构/本地预检/绑定表/占用体检）全平台通用，全 PASS 即可交付上传。
    - **红框终检（`--tier full`）默认为可选按需项**：不要默认主动跑，仅当用户明确要求时才运行；交付时客观提醒用户用 Excel/WPS 打开抽查有无红框（若行数较多或首次跑新品类/新站点，可顺嘴提示一句可按需补跑红框终检）。
 8. **交付目录是唯一出口**，不静默覆盖、被 `~$` 锁住只报告不擅自处理；落盘后跑 `check_locks.py`。
 9. **不重写算法脚本**（看图批量化、文案求解、250词打包、红框、预检、A+ 渲染都在包里，一批一调用、传参即可）；**不要每批新建一次性填表脚本**，品类差异改 `config/mappings/*.json`。
@@ -137,9 +138,9 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 
 ```bash
 "$PY" "$S/gate.py" --tpl-dir "<批次>/交付/上架模板" --src-dir "<批次>/交付" --batch <批次> --tier standard
-# 退出码 0 = 5 项标准检查全部 PASS 可上传（全平台通用）；1 = 有 FAIL（看矩阵与明细 + FIX_HINTS 修复建议）
-# 仅在用户明确要求自动红框终检时加 --tier full（需 Windows WPS/Excel COM；非 Windows 返回退出码 2）
-# 全包健康体检（py_compile + 口径一致性 + 文档断链 + 环境/PS）
+# 退出码 0 = 交付门禁 5 项全部 PASS 可上传（全平台通用）；1 = 有 FAIL（看矩阵与明细 + FIX_HINTS 修复建议）
+# 仅在用户明确要求自动红框终检时加 --tier full（需 Windows WPS/Excel COM；macOS/Linux 自动标 SKIP）
+# 环境体检 7 项（py_compile + 口径一致性 + 文档断链 + 环境/PS + legacy/镜像 + 站点正则同步）
 "$PY" "<本文件夹>/install.py" --doctor
 ```
 
@@ -147,10 +148,10 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 
 ## 解释器与 Shell 环境（每台机器各自确认一次）
 
-- **解释器**：本包不预设任何绝对路径（自 v2.21.9 起移除了旧的写死 conda 路径）。第一次用先跑 `python "<本文件夹>/install.py" --check`，它打印的 `Python : x.xx | <路径>` 里那串路径就是本包各处命令的 `PY`。要求 3.10+，且 `openpyxl` / `Pillow` / `numpy` / `scipy` / `opencv` 五项齐备；缺项它会直接打印 pip 修复命令。凡是 `PY` 指错解释器，第 4 步文案脚本与主图脚本会因缺依赖当场报错。
-- **PowerShell 约定**：Windows 上执行 `.ps1` 用 `powershell`（5.1 可用，本包 6 个 `.ps1` 均保留 UTF-8 BOM、语法 0 错误）；`add_batch.ps1` 已注入 `PYTHONUTF8=1`、支持 `-Python` 显式指定解释器、退出码校验与临时文件清理。`Resolve-Python` 探测优先级：`-Python` 参数 → PATH 里的 `python` → `%USERPROFILE%\.conda\envs\amazon-de-flash\python.exe` → `%LOCALAPPDATA%\Doubao\User Data\sandbox_runtime\bases`（自动排除 `WindowsApps` 假 stub 并验证 `import openpyxl`）。
+- **解释器**：本包不预设任何绝对路径。第一次用先跑 `python "<本文件夹>/install.py" --check`，它打印的 `Python : x.xx | <路径>` 里那串路径就是本包各处命令的 `PY`。要求 3.10+，且 `openpyxl` / `Pillow` / `numpy` / `scipy` / `opencv` 五项齐备；缺项它会直接打印 pip 修复命令。凡是 `PY` 指错解释器，第 4 步文案脚本与主图脚本会因缺依赖当场报错。
+- **PowerShell 约定**：Windows 上执行 `.ps1` 用 `powershell`（5.1 可用，本包 `.ps1` 均保留 UTF-8 BOM、语法 0 错误）；`add_batch.ps1` 已注入 `PYTHONUTF8=1`、支持 `-Python` 显式指定解释器、退出码校验与临时文件清理，并自动探测 PATH 里的 `python`/`python3`（跳过 `WindowsApps` 假 stub 并验证 `import openpyxl`）。
 
-## 提速与省 Token 执行策略（默认启用，v2.23）
+## 提速与省 Token 执行策略（默认启用）
 
 1. **第 4 步前置一站式与小分片并行**：用 `scripts/prep_copy_stage.py` 一条命令完成写 `分类` 列（含锚点校验）、路线 B 采词过滤、并行 250 词打包与切分片；待写大链接 `≥ 12` 款时，按 **6–8 款/片** 并行委派多个轻量模型（`flash`）子代理各自跑通求解与 `validate.py` 后仅回传简短汇总，缩短木桶效应。
 2. **联系表优先 + Step 1 顺手建档（看图隔离出主对话）**：严禁把多张 `.png`/`.jpg` 直接读入主会话；先用只读子代理并行扫 12 格 `联系表_*.jpg` 粗筛淘汰明显不同款，仅对真相似款打开单图/特写，并在 Step 1 核验时同步记录领型/袖长/裤脚/口袋/有无加绒实拍/受众/建议分类，避免 Step 4 重复看图。

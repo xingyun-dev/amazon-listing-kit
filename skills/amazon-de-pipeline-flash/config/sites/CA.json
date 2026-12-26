@@ -9,7 +9,9 @@
   "currency_symbol": "C$",
   "currency_symbols": ["CAD", "CA$", "C$", "$"],
   "gpsr_required": false,
-  "price_regex": "(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \\t]*(?:CAD|CA\\$|C\\$|\\$)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:CAD|CA\\$|C\\$|\\$)?(?![ \\t]*(?:EUR|USD|GBP|JPY|AUD|€|£|¥|￥|円|A\\$))",
+  "currency_decimals": 2,
+  "default_tail": 0.98,
+  "price_regex": "(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \\t]*(?:CAD|CA\\$|C\\$|\\$)?[ \\t]*((?:[\\d]{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)(?![\\d.,]))[ \\t]*(?:CAD|CA\\$|C\\$|\\$)?(?![ \\t]*(?:EUR|USD|GBP|JPY|AUD|€|£|¥|￥|円|AU\\$|A\\$))",
   "color_column_cands": ["亚马逊加拿大站颜色", "加拿大站颜色", "颜色", "Color", "Colour", "color", "Farbe"],
   "copy_columns": {
     "title": ["英语标题", "加拿大站标题", "标题", "Title", "德语标题"],

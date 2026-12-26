@@ -1,15 +1,16 @@
 # 贡献指南（CONTRIBUTING）
 
-感谢关注和改进 `amazon-de-pipeline-flash-kit`！
+感谢关注和改进 `amazon-listing-kit`！
 
 ## 1. 提交前必做（30 秒）
 
 ```bash
 python install.py --doctor
 ```
-确保 `[1/6]` 到 `[6/6]` 全部 **`PASS`**，特别是：
+确保**环境体检 7 项**（`[1/7]` 到 `[7/7]`）全部 **`PASS`**，特别是：
 - **第 4 项**：无文档断链、无写死的本机 Python 绝对路径；
-- **第 6 项**：6 对镜像脚本 SHA-256 字节级一致。
+- **第 6 项**：6 对镜像脚本 SHA-256 字节级一致；
+- **第 7 项**：回退站点正则与 `config/sites/*.json` 同步。
 
 ## 2. 隐私红线（PR 必审）
 
@@ -24,4 +25,4 @@ python install.py --doctor
 
 - **新增品类映射（最推荐）**：复制 `skills/amazon-de-pipeline-flash/config/mappings/ADULT_APPAREL_EXAMPLE.json` 或 `GENERIC_NON_APPAREL_EXAMPLE.json`，核对官方模板 `Gültige Werte` 合法值后提交。
 - **修复德语合规或词规则**：改动 `validate.py` / `solve_bullets.py` / `pack_250_cells.py` 时，记得同步对应的镜像脚本副本并跑通 `install.py --doctor`。
-- **更新文档与示例**：同步修改后在 `README.md` / `使用指南_小白版.md` 验证无断链。
+- **更新文档与示例**：同步修改后在 `README.md` / `使用指南_小白版.md` 验证无断链且保持 0 个非 `text` 命令行代码块。

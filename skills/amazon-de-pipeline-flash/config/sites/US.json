@@ -9,7 +9,9 @@
   "currency_symbol": "$",
   "currency_symbols": ["USD", "US$", "$"],
   "gpsr_required": false,
-  "price_regex": "(?:US:20%利润价格|亚马逊-US|亚马逊美国站?建议价?)[：:][ \\t]*(?:USD|US\\$|\\$)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:USD|US\\$|\\$)?(?![ \\t]*(?:EUR|GBP|JPY|CAD|AUD|€|£|¥|￥|円|C\\$|A\\$))",
+  "currency_decimals": 2,
+  "default_tail": 0.98,
+  "price_regex": "(?:US:20%利润价格|亚马逊-US|亚马逊美国站?建议价?)[：:][ \\t]*(?:USD|US\\$|\\$)?[ \\t]*((?:[\\d]{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)(?![\\d.,]))[ \\t]*(?:USD|US\\$|\\$)?(?![ \\t]*(?:EUR|GBP|JPY|CAD|AUD|€|£|¥|￥|円|CA\\$|AU\\$|C\\$|A\\$))",
   "color_column_cands": ["亚马逊美国站颜色", "美国站颜色", "颜色", "Color", "color", "Farbe"],
   "copy_columns": {
     "title": ["英语标题", "美国站标题", "标题", "Title", "德语标题"],

@@ -58,7 +58,23 @@ BANNED = [
     # 货币符号 / 币种 / 星级
     (r"€|£|\b(?:eur|usd|gbp)\b", "价格货币符号/币种"),
     (r"★|⭐", "星级符号"),
+    # 多语种（EN / FR / IT / ES / JA）违禁宣称
+    (r"(?<![a-zà-öø-ÿœšžÿß])(?:best\s*sellers?|meilleur\s+vendeur|miglior\s+venditore|m[aá]s\s+vendido)(?![a-zà-öø-ÿœšžÿß])|最安値",
+     "多语种绝对化/排名宣称"),
+    (r"(?<![a-zà-öø-ÿœšžÿß])(?:free\s+shipping|free\s+delivery|livraison\s+gratuite|spedizione\s+gratuita|env[ií]o\s+gratis)(?![a-zà-öø-ÿœšžÿß])|送料無料",
+     "多语种免费配送/促销宣称"),
+    (r"(?<![a-zà-öø-ÿœšžÿß])(?:100\s*%\s*guarantee[d]?|100\s*%\s*garantie|garanzia\s+100\s*%|garant[ií]a\s+100\s*%)(?![a-zà-öø-ÿœšžÿß])|100\s*%\s*保証|１００％保証",
+     "多语种100%保证宣称"),
+    (r"(?<![a-zà-öø-ÿœšžÿß])(?:cure[sd]?|curing|back\s+pain|fda[\s\-]?approved|antibacterial|antimicrobial|"
+     r"antibact[eé]rien(?:ne|s)?|antibatterico|antibacteriano)(?![a-zà-öø-ÿœšžÿß])|医療用|肩こり解消|腰痛解消|抗菌|殺菌|除菌",
+     "多语种医疗/抗菌/杀菌无证宣称"),
+    (r"(?<![a-zà-öø-ÿœšžÿß])(?:eco[\s\-]?friendly|organic|[eé]cologique(?:s)?|ecologico|ecol[oó]gico)(?![a-zà-öø-ÿœšžÿß])|エコフレンドリー|オーガニック",
+     "多语种环保/有机无证宣称"),
 ]
+_SITE_TO_LANG = {
+    "DE": "de", "US": "en", "UK": "en", "GB": "en", "CA": "en", "AU": "en",
+    "FR": "fr", "IT": "it", "ES": "es", "JP": "ja",
+}
 CJK = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
 EMOJI = re.compile(r"[\U0001F300-\U0001FAFF\u2700-\u27BF]")
 MATERIAL_OK = re.compile(
@@ -90,7 +106,8 @@ def collect_text(obj, out, path=""):
         out.append((path, s))
 
 
-def lint_campaign(cfg: dict):
+def lint_campaign(cfg: dict, lang: str = "de"):
+    is_ja = str(lang or "de").strip().lower().startswith("ja")
     texts = []
     collect_text({k: v for k, v in cfg.items() if k != "modules"}, texts)
     collect_text(cfg.get("modules", []), texts)
@@ -109,9 +126,10 @@ def lint_campaign(cfg: dict):
                     "绝对化用语：100%（需检测报告；材质成分如 100% Polyester/Baumwolle 不受限）",
                     hm.group(0),
                 ))
-        mcjk = CJK.search(s)
-        if mcjk:
-            hits.append((path, s, "含中日韩字符", mcjk.group(0)))
+        if not is_ja:
+            mcjk = CJK.search(s)
+            if mcjk:
+                hits.append((path, s, "含中日韩字符", mcjk.group(0)))
         em = EMOJI.search(s)
         if em:
             hits.append((path, s, "含 emoji/符号", em.group(0)))
@@ -124,16 +142,16 @@ def lint_campaign(cfg: dict):
     return texts, uniq
 
 
-def report(cfg: dict):
-    texts, hits = lint_campaign(cfg)
-    lines = [f"# A+ 图内文案机检 · {len(texts)} 条文案 · 命中 {len(hits)} 条"]
+def report(cfg: dict, lang: str = "de"):
+    texts, hits = lint_campaign(cfg, lang=lang)
+    lines = [f"# A+ 图内文案机检（lang={lang}）· {len(texts)} 条文案 · 命中 {len(hits)} 条"]
     if not hits:
-        lines.append("RESULT: PASS（无禁用词/绝对化/环保医疗无证宣称/促销/中文/emoji）")
-        lines.append("注：机检只拦硬性违规，不能替代人工逐字读德文拼写与事实核对（references/qa.md 第 5、8 项）。")
+        lines.append("RESULT: PASS（无禁用词/绝对化/环保医疗无证宣称/促销/非法字符/emoji）")
+        lines.append("注：机检只拦硬性违规，不能替代人工逐字核对拼写与事实（references/qa.md 第 5、8 项）。")
     else:
         for path, s, why, tok in hits:
             lines.append(f"  [HIT] {path or 'root'}: {why}  ← {tok!r}  原文：{s[:80]}")
-        lines.append("RESULT: FAIL —— 按 de-copy.md 改写后重跑")
+        lines.append("RESULT: FAIL —— 按对应站点文案规范改写后重跑")
     return "\n".join(lines), len(hits)
 
 
@@ -143,12 +161,15 @@ def main(argv=None):
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
-    ap = argparse.ArgumentParser(description="A+ 图内德语合规文案机检")
+    ap = argparse.ArgumentParser(description="A+ 图内多站点合规文案机检（默认 DE）")
     ap.add_argument("campaign")
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU）")
+    ap.add_argument("--lang", default=None, help="语言代码（de/en/fr/it/es/ja，覆盖 --site 推导）")
     ap.add_argument("--out", default=None, help="另存报告的目录")
     a = ap.parse_args(argv)
+    eff_lang = (a.lang or (_SITE_TO_LANG.get(a.site.strip().upper(), "de") if a.site else "de")).lower()
     cfg = json.loads(Path(a.campaign).read_text(encoding="utf-8"))
-    text, n = report(cfg)
+    text, n = report(cfg, lang=eff_lang)
     print(text)
     if a.out:
         p = Path(a.out)

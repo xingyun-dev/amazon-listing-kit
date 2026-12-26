@@ -23,12 +23,14 @@ from lib.copy_rules import (
 )
 
 
-def load_pool(pool_dir):
+def load_pool(pool_dir, language="de"):
     """<cls>_gjc.txt + <cls>_250词.xlsx → {cls: (words, cells)}
-    优先按表名读取 '250词' Sheet，并跳过表头行（避免多 Sheet 词池把表头/关键词误填进后台搜索词）。"""
+    优先按表名读取 '250词' Sheet，并跳过表头行（避免多 Sheet 词池把表头/关键词误填进后台搜索词）。
+    当 language == "ja" 时保留合法日文汉字，仅跳过明确中文表头关键词与首行明显表头。"""
     import re
     import openpyxl as ox
     cjk_re = re.compile(r"[\u4e00-\u9fff]")
+    is_ja = str(language or "de").strip().lower().startswith("ja")
     pools = {}
     for p in sorted(glob.glob(os.path.join(pool_dir, "*_gjc.txt"))):
         cls = os.path.basename(p).replace("_gjc.txt", "")
@@ -39,13 +41,17 @@ def load_pool(pool_dir):
         if os.path.exists(x):
             wb = ox.load_workbook(x, read_only=True)
             ws = wb["250词"] if "250词" in wb.sheetnames else wb[wb.sheetnames[0]]
-            for r in ws.iter_rows(min_col=1, max_col=1, values_only=True):
+            for row_idx, r in enumerate(ws.iter_rows(min_col=1, max_col=1, values_only=True)):
                 if r[0] in (None, ""):
                     continue
                 s = str(r[0]).strip()
                 sl = s.lower()
                 if (not s or "250词" in s or "字节" in s or "关键词" in s
-                        or "<=249" in sl or "bytes" in sl or cjk_re.search(s)):
+                        or "<=249" in sl or "<=500" in sl or "bytes" in sl):
+                    continue
+                if row_idx == 0 and sl in ("search terms", "search_terms", "st", "keyword", "keywords", "词串", "検索キーワード"):
+                    continue
+                if not is_ja and cjk_re.search(s):
                     continue
                 cells.append(s)
             wb.close()
@@ -82,7 +88,7 @@ def main():
     ap.add_argument("--bullets-json", required=True, help="五点 JSON（list of {sku,bullets,b1..b5}）")
     ap.add_argument("--pool-dir", default="", help="词池目录；给了才回填 关键词/250词")
     ap.add_argument("--extra-st-json", default="", help="可选：高相关后台 250词 扩展词库 JSON（默认自动读词池下 _st_extra.json）")
-    ap.add_argument("--min-st-bytes", type=int, default=None, help="可选：强制断言每款 250词 UTF-8 字节 >= 此值（--strict 时默认 230，传 0 关闭）")
+    ap.add_argument("--min-st-bytes", type=int, default=None, help="可选：强制断言每款 250词 UTF-8 字节 >= 此值（--strict 时按站点动态默认 DE=230 / JP=400，传 0 关闭）")
     ap.add_argument("--class-col", default="分类", help="分类列名")
     ap.add_argument("--pattern", default="product_*_03_列.xlsx")
     ap.add_argument("--exclude", default="_备份_")
@@ -95,6 +101,7 @@ def main():
 
     spec = get_site_copy_spec(a.site)
     site_code = spec["code"]
+    lang = spec["language"]
     title_lo, title_max = spec["title_lo"], spec["title_hi"]
     hl_enabled = spec["highlight_enabled"]
     hl_lo, hl_max = spec["hl_lo"], spec["hl_hi"]
@@ -108,7 +115,7 @@ def main():
         bul_out = {x["sku"]: x for x in json.load(fh)}
     if set(copy_out) != set(bul_out):
         raise SystemExit("copy-json 与 bullets-json 的 SKU 集合不一致")
-    pools = load_pool(a.pool_dir) if a.pool_dir else {}
+    pools = load_pool(a.pool_dir, language=lang) if a.pool_dir else {}
     extra_st = load_extra_st(a.pool_dir, a.extra_st_json) if pools else {}
     default_copy_cols = spec["copy_cols"]
     target_cols = default_copy_cols + (KW_COLS if pools else [])
@@ -253,7 +260,8 @@ def main():
                     max_bytes=b250_max,
                     strip_colors_sizes=True,
                     extra_words=extra_words,
-                    target_min_bytes=a.min_st_bytes or b250_lo,
+                    target_min_bytes=(b250_lo if a.min_st_bytes is None else a.min_st_bytes),
+                    language=lang,
                 )
             for r in rows:
                 kw = c250 = None
@@ -265,7 +273,7 @@ def main():
                         raise SystemExit(f"{name} row {r}: 未知分类 {cls!r}")
                     words, cells = pools[cls]
                     if cls not in clean_words_by_cls:
-                        cw = [w for w in words if is_clean_model_kw(w, multi_color=is_multi_color)]
+                        cw = [w for w in words if is_clean_model_kw(w, multi_color=is_multi_color, language=lang)]
                         clean_words_by_cls[cls] = cw or words
                     kw_pool = clean_words_by_cls[cls]
                     i = cls_counter[cls]

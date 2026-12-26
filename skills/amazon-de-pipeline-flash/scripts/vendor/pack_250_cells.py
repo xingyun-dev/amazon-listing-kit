@@ -444,15 +444,31 @@ def pack_with_adaptive_anchors(terms, anchors, limit=LIMIT, min_cell_bytes=DEFAU
 
 
 COLOR_FILTER_RE = re.compile(
-    r"(?<![a-zäöüß])("
+    r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])("
+    # DE
     r"schwarz(?:e|er|es|en|em)?|weiß(?:e|er|es|en|em)?|weiss(?:e|er|es|en|em)?|"
     r"silber(?:ne|ner|nes|nen|nem|farben\w*)?|gold(?:ene|ener|enes|enen|enem|farben\w*)?|"
     r"rot(?:e|er|es|en|em)?|blau(?:e|er|es|en|em)?|grün(?:e|er|es|en|em)?|"
     r"gruen(?:e|er|es|en|em)?|grau(?:e|er|es|en|em)?|braun(?:e|er|es|en|em)?|"
     r"rosé\w*|rosa|pink|lila|beige|champagner|kupferfarben\w*|bronzen\w*|"
     r"anthrazit\w*|türkis\w*|tuerkis\w*|bordeaux\w*|orange|"
-    r"marineblau\w*|dunkelblau\w*|hellblau\w*|weinrot\w*|dunkelrot\w*|dunkelgrün\w*"
-    r")(?![a-zäöüß])",
+    r"marineblau\w*|dunkelblau\w*|hellblau\w*|weinrot\w*|dunkelrot\w*|dunkelgrün\w*|"
+    # EN
+    r"black|white|red|blue|green|grey|gray|brown|yellow|purple|navy|silver|gold|"
+    r"maroon|burgundy|khaki|olive|teal|coral|"
+    # FR
+    r"noir(?:e|es|s)?|blanc(?:he|hes|s)?|rouge(?:s)?|bleu(?:e|es|s)?|vert(?:e|es|s)?|"
+    r"gris(?:e|es)?|marron|jaune(?:s)?|violet(?:te|tes|s)?|dor[eé](?:e|es|s)?|argent[eé](?:e|es|s)?|"
+    # IT
+    r"ner[oaie]|bianc[oa]|bianch[ei]|ross[oaie]|blu|verd[ei]|grigi[oaie]|marron[ei]|"
+    r"giall[oaie]|viola|arancion[ei]|argent[oa]|dorat[oaie]|"
+    # ES
+    r"negr[oa]s?|blanc[oa]s?|roj[oa]s?|azul(?:es)?|verdes?|grises?|marr[oó]n|"
+    r"amarill[oa]s?|morad[oa]s?|rosad[oa]s?|naranjas?|platead[oa]s?|dorad[oa]s?"
+    r")(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+    # JA
+    r"|(?:ブラック|ホワイト|レッド|ブルー|グリーン|グレー|ブラウン|イエロー|パープル|"
+    r"ネイビー|ベージュ|ピンク|オレンジ|シルバー|ゴールド|黒|白|赤|青|緑|茶|黄|紫|紺|灰)",
     re.I,
 )
 BARE_SIZE_RE = re.compile(r"^(?:3[2468]|4[02468]|5[02468]|60|xxs|xs|s|m|l|xl|xxl|xxxl|2xl|3xl|4xl|5xl|6xl)$", re.I)
@@ -608,11 +624,15 @@ def note_lines(n_terms, cells, short_cells, leftover, dropped_anchors, anchors, 
     hi = max(c["bytes"] for c in cells) if cells else 0
     max_b = LIMIT - 1
     avg_util = (sum(c["bytes"] for c in cells) / (len(cells) * max_b) * 100) if cells else 0.0
+    byte_note = "ä/ö/ü/ß 各占 2 字节" if _LANG == "de" else ("日文汉字/假名多占 3 字节" if _LANG == "ja" else "多字节字符按 UTF-8 实际字节计")
+    kw_title = ("250 词打包口径（关键词表保留 für/mit/for，后台 ST 剔除停用词省字节）"
+                if _LANG == "de" else f"后台搜索词打包口径（{_SITE_CODE} / ≤{max_b} 字节）")
     lines = [
-        ("250 词打包口径（关键词表保留 für/mit/for，后台 ST 剔除停用词省字节）", None),
+        (kw_title, None),
         ("打包模式", mode_desc),
-        ("关键词表口径", "回填关键词 sheet 与 `_gjc.txt` 严格保留德/英高频介词 für / mit / for（对齐 config/口径.yaml）。"),
-        ("后台 ST 口径", "250词 sheet 每格 UTF-8 字节严格 < 250（即 ≤249，ä/ö/ü/ß 各占 2 字节），自动剔除 pure stopword 冗余（der/die/das/und/für/mit/for 等）。"),
+        ("关键词表口径", "回填关键词 sheet 与 `_gjc.txt` 严格保留德/英高频介词 für / mit / for（对齐 config/口径.yaml）。"
+         if _LANG == "de" else f"回填关键词 sheet 与 `_gjc.txt` 保留原词，仅在生成后台搜索词时剔除 {_SITE_CODE} 站点停用词。"),
+        ("后台 ST 口径", f"250词 sheet 每格 UTF-8 字节严格 < {LIMIT}（即 ≤{max_b}，{byte_note}），自动剔除 pure stopword 冗余。"),
         ("本包规模", "词条 %d → 250词 %d 格（每格 %d–%d 字节，均值利用率 %.1f%%），锚词 %d 个：%s" % (
             n_terms, len(cells), lo, hi, avg_util, len(anchors), " / ".join(anchors) if anchors else "自动")),
     ]
@@ -627,6 +647,15 @@ def note_lines(n_terms, cells, short_cells, leftover, dropped_anchors, anchors, 
     return lines
 
 
+def _default_byte_thresholds(max_st_bytes):
+    """按站点 search_term_max_bytes 动态联动默认单格下限与词池字节闸。"""
+    if max_st_bytes >= 500:
+        return 400, 420
+    if max_st_bytes <= 249:
+        return DEFAULT_MIN_CELL_BYTES, MIN_POOL_BYTES
+    return max(100, int(max_st_bytes * 0.80)), max(120, int(max_st_bytes * 0.85))
+
+
 def main():
     global LIMIT, ST_STOPWORDS, STOPWORDS, _LANG, _SITE_CODE
     ap = argparse.ArgumentParser(description="后台搜索词整词多格 + 词级规范化 + 可选词根去重打包（按站点上限，DE=249 / JP=500）")
@@ -638,16 +667,16 @@ def main():
     ap.add_argument("--exclude-text", action="append", default=[],
                     help="可选（可重复）：前台已覆盖文案文本或 .txt/.json/.csv 路径，用于剔除重复词根")
     ap.add_argument("--dedup-root", action="store_true",
-                    help="启用高密度词根去重打包（每格零重复词、零重复单复数词根、逼近 249 UTF-8 字节）")
+                    help="启用高密度词根去重打包（每格零重复词、零重复单复数词根、逼近站点字节上限）")
     ap.add_argument("--strip-colors-sizes", action="store_true",
                     help="在后台 250词 中自动剔除具体颜色词与裸欧码数字（不影响 回填关键词 与 _gjc.txt）")
     ap.add_argument("--min-bytes", type=int, default=None,
-                    help="删短格字节下限（默认：整词模式 200；--dedup-root 或 --allow-short 模式 0）。"
+                    help="删短格字节下限（默认随站点动态联动：DE 整词 200 / JP 400；--dedup-root 或 --allow-short 为 0）。"
                          "注意：词池不足请补词（见 --min-pool-bytes）")
-    ap.add_argument("--min-pool-bytes", type=int, default=MIN_POOL_BYTES,
-                    help="词池字节闸：打包后实际可入格字节低于此值直接退出并提示补词（默认 230，0=关闭）")
+    ap.add_argument("--min-pool-bytes", type=int, default=None,
+                    help="词池字节闸：打包后实际可入格字节低于此值直接退出并提示补词（默认随站点动态联动：DE=230 / JP=420，0=关闭）")
     ap.add_argument("--allow-short", action="store_true",
-                    help="用户已拍板接受不足 230 字节的短格时放行字节闸（默认模式同时将删短格下限降为 0 并写入说明页）")
+                    help="用户已拍板接受低于字节闸的短格时放行字节闸（默认模式同时将删短格下限降为 0 并写入说明页）")
     args = ap.parse_args()
 
     prof = _load_site_profile(args.site)
@@ -655,6 +684,8 @@ def main():
     _LANG = prof.get("language", "de")
     max_st_bytes = int(prof.get("search_term_max_bytes", 249))
     LIMIT = max_st_bytes + 1
+    default_min_cell, default_min_pool = _default_byte_thresholds(max_st_bytes)
+    min_pool_bytes = default_min_pool if args.min_pool_bytes is None else args.min_pool_bytes
     if _SITE_CODE != "DE" and prof.get("stopwords"):
         ST_STOPWORDS = {str(x).lower() for x in prof["stopwords"]}
         STOPWORDS = set(ST_STOPWORDS)
@@ -672,13 +703,13 @@ def main():
         excl_roots |= er
 
     min_bytes = (args.min_bytes if args.min_bytes is not None
-                 else (0 if (args.dedup_root or args.allow_short) else DEFAULT_MIN_CELL_BYTES))
+                 else (0 if (args.dedup_root or args.allow_short) else default_min_cell))
     extra_notes = []
     if excl_roots:
         extra_notes.append(("排除词根数", "%d 个（来源 --exclude-text）" % len(excl_roots)))
 
     if args.dedup_root:
-        mode_desc = "高密度词根去重模式（--dedup-root）：格内零重复词、零重复单复数词根、空隙回填逼近 249 字节。"
+        mode_desc = f"高密度词根去重模式（--dedup-root）：格内零重复词、零重复词根、空隙回填逼近 {max_st_bytes} 字节。"
         cells, short_cells, stats = pack_dedup_root(
             terms, excl_roots=excl_roots, limit=LIMIT, min_cell_bytes=min_bytes,
             strip_colors_sizes=args.strip_colors_sizes,
@@ -720,17 +751,17 @@ def main():
         c["nwords"] = len(c["words"])
         c["util"] = "%.1f%%" % (c["bytes"] / (LIMIT - 1) * 100.0)
 
-    # 词池字节闸（v2.22：修复默认 --allow-short 仍 exit 4 与多短格取 sum 报差 0 字节的矛盾）
+    # 词池字节闸（v2.22：按站点 max_st_bytes 动态联动）
     pool_bytes = sum(c["bytes"] for c in cells)
-    if args.min_pool_bytes and pool_bytes < args.min_pool_bytes:
+    if min_pool_bytes and pool_bytes < min_pool_bytes:
         eff_bytes = pool_bytes or (max(_blen(c["text"]) for c in short_cells) if short_cells else 0)
-        gap = max(0, args.min_pool_bytes - eff_bytes)
+        gap = max(0, min_pool_bytes - eff_bytes)
         pool_toks = [t.get("st_kw") or t["kw"] for t in (terms if args.dedup_root else st_terms)]
         avg_w = (sum(_blen(x) for x in pool_toks) / len(pool_toks)) if pool_toks else 9.0
         need_words = max(1, math.ceil(gap / max(1.0, avg_w))) if gap else 0
         if not args.allow_short:
-            print("词池字节闸未过：可入格 %d 字节 < 口径下限 %d 字节（每格目标满载 230–249）" % (
-                pool_bytes, args.min_pool_bytes))
+            print("词池字节闸未过：可入格 %d 字节 < 口径下限 %d 字节（每格目标满载 %d–%d）" % (
+                pool_bytes, min_pool_bytes, min_pool_bytes, max_st_bytes))
             print("  词条 %d 个（平均 %.1f 字节/词）| 单格最多可填 %d 字节，差 %d 字节，约需再补 %d 个关键词" % (
                 len(pool_toks), avg_w, eff_bytes, gap, need_words))
             if short_cells:
@@ -742,15 +773,15 @@ def main():
             raise SystemExit(3)
         extra_notes.append(("词池字节闸", "人工放行：可入格 %d / 单格最多 %d 字节 < 口径下限 %d 字节"
                                           "（差 %d，约 %d 词），用户已拍板接受短格" % (
-                                              pool_bytes, eff_bytes, args.min_pool_bytes, gap, need_words)))
+                                              pool_bytes, eff_bytes, min_pool_bytes, gap, need_words)))
     if not cells:
         print("0 格：250 词表为空，不得回填后台 Search Terms、不得作为上传件交付（词池必须先补到 ≥%d 字节）"
-              % (args.min_pool_bytes or MIN_POOL_BYTES))
+              % (min_pool_bytes or default_min_pool))
         raise SystemExit(4)
-    thin = [c for c in cells if _blen(c["text"]) < DEFAULT_MIN_CELL_BYTES]
+    thin = [c for c in cells if _blen(c["text"]) < default_min_cell]
     if thin and not (args.allow_short and len(cells) == 1):
-        print("提示：末格偏短 %s 字节（<200）——词池够但分布不均，补 3–5 个长尾词可把它填满" % (
-            [_blen(c["text"]) for c in thin]))
+        print("提示：末格偏短 %s 字节（<%d）——词池够但分布不均，补 3–5 个长尾词可把它填满" % (
+            [_blen(c["text"]) for c in thin], default_min_cell))
 
     wb = openpyxl.Workbook()
     ws0 = wb.active

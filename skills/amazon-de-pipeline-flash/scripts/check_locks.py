@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """交付占用体检（flash v2.12，2026-12-24 用户要求：交付文件不许再被挂着占住）。
 

@@ -62,19 +62,84 @@ PARENT_CANDS = ("父SKU", "父 SKU", "Parent SKU", "父体SKU")
 SKU_HEADS = ("自定义SKU前缀", "自定义SKU", "自定义父SKU")
 PRICE_HEADS = ("DE:20%利润价格", "售价(含运费)", "运费", "最终展示售价")
 # 兼容旧版「DE:20%利润价格：16.98 EUR」与新版「亚马逊-DE：16.98 EUR」两种 ERP 建议价格式
-DEFAULT_RE = r"(?:DE:20%利润价格|亚马逊-DE)[：:]\s*([\d.]+)\s*EUR"
+DEFAULT_RE = r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"
+
+_PRICE_CURRENCY_RE = re.compile(
+    r"(?:CA\$|AU\$|US\$|C\$|A\$|EUR|USD|GBP|JPY|CAD|AUD|€|\$|£|¥|￥|円)",
+    re.I,
+)
+_PRICE_TOKEN_RE = re.compile(r"-?(?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,])")
 
 _FALLBACK_SITE_SPECS = {
-    "DE": {"code": "DE", "currency": "EUR", "price_regex": r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))"},
-    "US": {"code": "US", "currency": "USD", "price_regex": r"(?:US:20%利润价格|亚马逊-US|亚马逊美国站?建议价?)[：:][ \t]*(?:USD|US\$|\$)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:USD|US\$|\$)?(?![ \t]*(?:EUR|GBP|JPY|CAD|AUD|€|£|¥|￥|円|C\$|A\$))"},
-    "UK": {"code": "UK", "currency": "GBP", "price_regex": r"(?:UK:20%利润价格|亚马逊-UK|亚马逊英国站?建议价?)[：:][ \t]*(?:GBP|£)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:GBP|£)?(?![ \t]*(?:EUR|USD|JPY|CAD|AUD|€|\$|¥|￥|円|C\$|A\$))"},
-    "FR": {"code": "FR", "currency": "EUR", "price_regex": r"(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))"},
-    "IT": {"code": "IT", "currency": "EUR", "price_regex": r"(?:IT:20%利润价格|亚马逊-IT|亚马逊意大利站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))"},
-    "ES": {"code": "ES", "currency": "EUR", "price_regex": r"(?:ES:20%利润价格|亚马逊-ES|亚马逊西班牙站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|C\$|A\$))"},
-    "JP": {"code": "JP", "currency": "JPY", "price_regex": r"(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \t]*(?:JPY|¥|￥)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:JPY|¥|￥|円)?(?![ \t]*(?:EUR|USD|GBP|CAD|AUD|€|\$|£|C\$|A\$))"},
-    "CA": {"code": "CA", "currency": "CAD", "price_regex": r"(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \t]*(?:CAD|C\$|\$)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:CAD|C\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|AUD|€|£|¥|￥|円|A\$))"},
-    "AU": {"code": "AU", "currency": "AUD", "price_regex": r"(?:AU:20%利润价格|亚马逊-AU|亚马逊澳洲站?建议价?|亚马逊澳大利亚站?建议价?)[：:][ \t]*(?:AUD|A\$|\$)?[ \t]*([\d]+(?:\.[\d]+)?)(?![\d.])[ \t]*(?:AUD|A\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|CAD|€|£|¥|￥|円|C\$))"},
+    "DE": {"code": "DE", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "US": {"code": "US", "currency": "USD", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:US:20%利润价格|亚马逊-US|亚马逊美国站?建议价?)[：:][ \t]*(?:USD|US\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:USD|US\$|\$)?(?![ \t]*(?:EUR|GBP|JPY|CAD|AUD|€|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "UK": {"code": "UK", "currency": "GBP", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:UK:20%利润价格|GB:20%利润价格|亚马逊-UK|亚马逊-GB|亚马逊英国站?建议价?)[：:][ \t]*(?:GBP|£)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:GBP|£)?(?![ \t]*(?:EUR|USD|JPY|CAD|AUD|€|\$|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "FR": {"code": "FR", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "IT": {"code": "IT", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:IT:20%利润价格|亚马逊-IT|亚马逊意大利站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "ES": {"code": "ES", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:ES:20%利润价格|亚马逊-ES|亚马逊西班牙站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "JP": {"code": "JP", "currency": "JPY", "currency_decimals": 0, "default_tail": 0, "price_regex": r"(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \t]*(?:JPY|¥|￥)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:JPY|¥|￥|円)?(?![ \t]*(?:EUR|USD|GBP|CAD|AUD|€|\$|£|CA\$|AU\$|C\$|A\$))"},
+    "CA": {"code": "CA", "currency": "CAD", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \t]*(?:CAD|CA\$|C\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:CAD|CA\$|C\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|AUD|€|£|¥|￥|円|AU\$|A\$))"},
+    "AU": {"code": "AU", "currency": "AUD", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:AU:20%利润价格|亚马逊-AU|亚马逊澳大利亚站?建议价?|亚马逊澳洲站?建议价?)[：:][ \t]*(?:AUD|AU\$|A\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:AUD|AU\$|A\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|CAD|€|£|¥|￥|円|CA\$|C\$))"},
 }
+
+
+def parse_price_number(s, currency="", currency_decimals=2, european_thousands=None, warn=False):
+    """统一解析欧/英式千分位与小数价格字符串为 float。
+
+    支持：1,980 -> 1980.0；1,299.00 -> 1299.0；19,99 -> 19.99；
+          1.299,00 -> 1299.0；19,99 € -> 19.99；1.299 -> 1299.0（仅当
+          currency_decimals==0 或欧式千分位规则启用时，不误伤普通小数 19.99）。
+    """
+    if s is None or isinstance(s, bool):
+        return None
+    if isinstance(s, (int, float)):
+        val = float(s)
+    else:
+        raw = str(s).strip().replace("\xa0", " ")
+        if not raw:
+            return None
+        cleaned = _PRICE_CURRENCY_RE.sub("", raw).replace(" ", "")
+        m = _PRICE_TOKEN_RE.search(cleaned)
+        if not m:
+            return None
+        tok = m.group(0)
+        cur_up = str(currency or "").strip().upper()
+        use_eu_thousands = (
+            european_thousands
+            if european_thousands is not None
+            else (int(currency_decimals) == 0 or cur_up == "EUR")
+        )
+        if "," in tok and "." in tok:
+            if tok.rfind(",") > tok.rfind("."):
+                tok = tok.replace(".", "").replace(",", ".")
+            else:
+                tok = tok.replace(",", "")
+        elif "," in tok:
+            if tok.count(",") > 1 or re.match(r"^-?\d{1,3},\d{3}$", tok):
+                tok = tok.replace(",", "")
+            elif re.match(r"^-?\d+,\d{1,2}$", tok):
+                tok = tok.replace(",", ".")
+            else:
+                tok = tok.replace(",", "")
+        elif "." in tok:
+            if tok.count(".") > 1:
+                tok = tok.replace(".", "")
+            elif use_eu_thousands and re.match(r"^-?\d{1,3}\.\d{3}$", tok):
+                tok = tok.replace(".", "")
+        try:
+            val = float(tok)
+        except ValueError:
+            return None
+    if warn:
+        cur_up = str(currency or "").strip().upper()
+        threshold = 100.0 if cur_up == "JPY" or int(currency_decimals) == 0 else 1.0
+        if val < threshold:
+            print(
+                f"[警告] 解析价格偏低：{s!r} -> {val}（币种 {cur_up or '默认'} 合理阈值 >= {threshold:g}），"
+                "请核对千分位/小数点或币种格式。",
+                file=sys.stderr,
+            )
+    return val
 
 
 def _load_site_profile(site=None):
@@ -258,6 +323,7 @@ def main():
     prof = _load_site_profile(a.site)
     site_code = prof["code"]
     currency = prof.get("currency", "EUR")
+    currency_decimals = int(prof.get("currency_decimals", 0 if currency == "JPY" else 2))
     price_regex = a.regex if a.regex is not None else prof["price_regex"]
     price_heads = (f"{site_code}:20%利润价格", "售价(含运费)", "运费", "最终展示售价")
 
@@ -274,6 +340,13 @@ def main():
         sys.exit("定价参数不全：--ratio、--multiplier、--tail 必须同时给，风险是猜错口径。")
     if do_price and a.freight is None and not a.freight_table:
         sys.exit("缺少运费：需要统一 --freight，或按 SKU 的 --freight-table。")
+    effective_tail = a.tail
+    if do_price and currency_decimals == 0 and not float(effective_tail).is_integer():
+        print(
+            f"[警告] 站点 {site_code}（{currency}）为零小数币种，非整数尾数 {effective_tail} 已自动归 0。",
+            file=sys.stderr,
+        )
+        effective_tail = 0.0
 
     fmap = {}
     if a.freight_table:
@@ -446,10 +519,12 @@ def main():
 
     # 填值（插列后全部原列坐标统一经 mapping_ins 映射，避免非标准列序读错列）
     rows, marked, missing, unmatched = [], 0, [], []
+    seen_custom_skus = {}
     pat = re.compile(price_regex, re.I)
     sku_i_final = mapping_ins(sku_i_work)
     par_i_final = mapping_ins(par_i_work) if par_i_work is not None else None
     price_col_final = mapping_ins(pi_work) if do_price else None
+    num_fmt = "0" if currency_decimals == 0 else "0." + "0" * currency_decimals
     for r in range(2, n_row + 1):
         sku = ws.cell(r, sku_i_final).value
         if sku is None or str(sku).strip() == "":
@@ -467,6 +542,7 @@ def main():
                 stripped_par = (_strip_brand_letters(par) or par) if par else ""
                 custom_sku = pfx + low + stripped_sku
                 custom_par = pfx + low + stripped_par if par else pfx
+            seen_custom_skus.setdefault(custom_sku, []).append(sku)
             for k, v in enumerate((pfx, custom_sku, custom_par)):
                 cell = ws.cell(r, start + k, v)
                 ref = ws.cell(r, par_i_final)
@@ -483,22 +559,43 @@ def main():
         if not m:
             missing.append(sku)
             continue
-        de = float(m.group(1))
+        de = parse_price_number(m.group(1), currency=currency, currency_decimals=currency_decimals, warn=True)
+        if de is None:
+            missing.append(sku)
+            continue
         freight = fmap.get(sku, a.freight)
         if fmap and sku not in fmap and a.freight is None:
             unmatched.append(sku)
             continue
         raw = de / a.ratio * a.multiplier
-        base = math.floor(raw) if raw >= 0 else math.ceil(raw)
-        sale = round(base + a.tail, 2)
-        final = round(sale - freight, 2)
+        base = math.trunc(raw)
+        if currency_decimals == 0:
+            de_out = int(round(de))
+            sale = int(round(base + effective_tail))
+            freight_out = int(round(freight)) if float(freight).is_integer() else freight
+            final = int(round(sale - freight))
+        else:
+            de_out = de
+            sale = round(base + effective_tail, currency_decimals)
+            freight_out = freight
+            final = round(sale - freight, currency_decimals)
         start = blocks[pi_work + 1][0]
-        for k, v in enumerate((de, sale, freight, final)):
+        for k, v in enumerate((de_out, sale, freight_out, final)):
             cell = ws.cell(r, start + k, v)
             ref = ws.cell(r, price_col_final)
             cell.font, cell.border, cell.alignment = copy(ref.font), copy(ref.border), copy(ref.alignment)
-            cell.number_format = "0.00"
-        rows.append((sku, de, round(raw, 4), base, sale, final))
+            cell.number_format = num_fmt
+        rows.append((sku, de_out, round(raw, 4), base, sale, final))
+
+    if do_sku:
+        collisions = {k: v for k, v in seen_custom_skus.items() if len(v) > 1}
+        if collisions:
+            lines = ["[错误] 检测到自定义SKU 全局碰撞，已中止写入（请改用 --sku-mode keep 或人工处理冲突 SKU）："]
+            for c_sku, raw_list in collisions.items():
+                lines.append(f"  - {c_sku} <- 原始 SKU: {raw_list}")
+            print("\n".join(lines), file=sys.stderr)
+            wb.close()
+            sys.exit(1)
 
     out_dir = os.path.dirname(os.path.abspath(a.output))
     if out_dir:

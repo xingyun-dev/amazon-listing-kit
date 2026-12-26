@@ -31,6 +31,61 @@ MAKER_EMAIL_LABEL_SUBS = (
     "adresse électronique du fabricant", "indirizzo e-mail o elettronico del produttore",
     "correo electrónico del fabricante",
 )
+_YES_BY_SITE = {
+    "DE": ("Ja", "Yes", "True", "Wahr"),
+    "FR": ("Oui", "Yes", "True", "Vrai"),
+    "IT": ("Sì", "Si", "Yes", "True"),
+    "ES": ("Sí", "Si", "Yes", "True"),
+    "JP": ("はい", "Yes", "True"),
+}
+_NO_BY_SITE = {
+    "DE": ("Nein", "No", "False", "Falsch"),
+    "FR": ("Non", "No", "False", "Faux"),
+    "IT": ("No", "False"),
+    "ES": ("No", "False"),
+    "JP": ("いいえ", "No", "False"),
+}
+_ALL_YES = ("Ja", "Oui", "Sì", "Si", "Sí", "はい", "Yes", "True", "Wahr", "Vrai")
+_ALL_NO = ("Nein", "Non", "No", "いいえ", "False", "Falsch", "Faux")
+
+
+def _resolve_bool_enum(tpl, col, site_code, truthy):
+    table = _YES_BY_SITE if truthy else _NO_BY_SITE
+    all_cands = _ALL_YES if truthy else _ALL_NO
+    prefs = table.get(site_code, ("Yes", "True") if truthy else ("No", "False"))
+    if col is not None:
+        lab = tpl.label.get(col, "")
+        vs = tpl.valid.get(lab)
+        if vs:
+            for cand in prefs:
+                if cand in vs:
+                    return cand
+            vs_low = {str(x).strip().lower(): x for x in vs}
+            for cand in prefs + all_cands:
+                hit = vs_low.get(cand.lower())
+                if hit is not None:
+                    return hit
+            return None
+    return prefs[0]
+
+
+def _resolve_localized_enum(tpl, col, site_code, candidates, de_default):
+    if col is None:
+        return None
+    if site_code == "DE":
+        return de_default
+    lab = tpl.label.get(col, "")
+    vs = tpl.valid.get(lab)
+    if vs:
+        for cand in candidates:
+            if cand in vs:
+                return cand
+        vs_low = {str(x).strip().lower(): x for x in vs}
+        for cand in candidates:
+            hit = vs_low.get(cand.lower())
+            if hit is not None:
+                return hit
+    return None
 
 
 def load_mapping(product_type, mapping_path=""):
@@ -241,6 +296,27 @@ def main():
             return
         put(row, col, value, tag)
 
+    def put_site(row, prefix, value, tag):
+        if site_code == "DE":
+            put(row, C(prefix), value, tag)
+        else:
+            col = C_opt(prefix)
+            if col is None or value in (None, ""):
+                return
+            lab = tpl.label.get(col)
+            vs = tpl.valid.get(lab) if lab else None
+            if vs and str(value) not in vs:
+                return
+            put(row, col, value, tag)
+
+    def put_local_enum(row, prefix, candidates, de_default, tag):
+        col = C(prefix) if site_code == "DE" else C_opt(prefix)
+        if col is None:
+            return
+        val = _resolve_localized_enum(tpl, col, site_code, candidates, de_default)
+        if val is not None:
+            put(row, col, val, tag)
+
     def profile(parent):
         title = g_first(parent, title_cands)
         aud = None
@@ -280,40 +356,55 @@ def main():
         for i, b in enumerate(prof["bullets"], 1):
             put(row, C("bullet_point#%d" % i), b, "bullet%d" % i)
         put(row, C("generic_keyword"), kw250, "kw250")
-        put(row, C("lifestyle"), "Lässig", "lifestyle")
-        put(row, C("department"), aud["dept"], "dept")
-        put(row, C("target_gender"), aud["gender"], "gender")
-        put(row, C("age_range_description"), aud["age_range"], "age")
-        put(row, C("fabric_type"), fabric, "fabric")
-        put(row, C("item_type_name"), mp["item_type_name"], "itemtype")
-        put(row, C("special_size_type"), mp["special_size_type"], "spezsize")
-        put(row, C("fit_type"), prof["attr"]["fit"], "fit")
-        put(row, C("care_instructions"), "Maschinenwäsche", "care")
-        if prof["pattern"]: put(row, C("pattern"), prof["pattern"], "pattern")
-        put(row, C("apparel_fabric_stretch"), "Mittlere Elastizität", "stretch")
-        put(row, C("closure#1.type#1"), prof["attr"]["clo"], "closure")
-        put(row, C("outer#1.material#1"), mp["outer_by_class"][prof["cls"]], "outer")
-        put(row, C("special_feature#1"), "Atmungsaktiv", "sf1")
-        put(row, C("water_resistance_level"), "Nicht wasserfest", "water")
-        put(row, C("pants_form_type"), prof["attr"]["form"], "formtype")
-        put(row, C("style"), prof["attr"]["style"], "style")
-        put(row, C("front_style"), prof["attr"]["front"], "front")
-        put(row, C("leg#1.style"), prof["attr"]["leg"], "leg")
-        put(row, C("weave_type"), prof["attr"]["weave"], "weave")
-        put(row, C("pocket_description"), prof["attr"]["pocket"], "pocket")
-        put(row, C("has_pockets"), "Ja", "haspocket")
-        put(row, C("number_of_pockets"), 2, "npocket")
-        put(row, C("rise#1.style"), mp["size"]["rise"], "rise")
+        put_local_enum(row, "lifestyle", ("Casual", "Décontracté", "Lässig", "カジュアル"), "Lässig", "lifestyle")
+        put_site(row, "department", aud["dept"], "dept")
+        put_site(row, "target_gender", aud["gender"], "gender")
+        put_site(row, "age_range_description", aud["age_range"], "age")
+        put_site(row, "fabric_type", fabric, "fabric")
+        put_site(row, "item_type_name", mp["item_type_name"], "itemtype")
+        put_site(row, "special_size_type", mp["special_size_type"], "spezsize")
+        put_site(row, "fit_type", prof["attr"]["fit"], "fit")
+        put_local_enum(row, "care_instructions",
+                       ("Machine Wash", "Lavage en machine", "Lavabile in lavatrice", "Lavar a máquina", "Maschinenwäsche", "洗濯機洗い可"),
+                       "Maschinenwäsche", "care")
+        if prof["pattern"]:
+            put_site(row, "pattern", prof["pattern"], "pattern")
+        put_local_enum(row, "apparel_fabric_stretch",
+                       ("Medium Stretch", "Stretch moyen", "Elasticità media", "Elasticidad media", "Mittlere Elastizität"),
+                       "Mittlere Elastizität", "stretch")
+        put_site(row, "closure#1.type#1", prof["attr"]["clo"], "closure")
+        put_site(row, "outer#1.material#1", mp["outer_by_class"][prof["cls"]], "outer")
+        put_local_enum(row, "special_feature#1",
+                       ("Breathable", "Respirant", "Traspirante", "Transpirable", "Atmungsaktiv", "通気性"),
+                       "Atmungsaktiv", "sf1")
+        put_local_enum(row, "water_resistance_level",
+                       ("Not Water Resistant", "Non résistant à l'eau", "Non resistente all'acqua", "No resistente al agua", "Nicht wasserfest", "非防水"),
+                       "Nicht wasserfest", "water")
+        put_site(row, "pants_form_type", prof["attr"]["form"], "formtype")
+        put_site(row, "style", prof["attr"]["style"], "style")
+        put_site(row, "front_style", prof["attr"]["front"], "front")
+        put_site(row, "leg#1.style", prof["attr"]["leg"], "leg")
+        put_site(row, "weave_type", prof["attr"]["weave"], "weave")
+        put_site(row, "pocket_description", prof["attr"]["pocket"], "pocket")
+        col_hp = C("has_pockets") if site_code == "DE" else C_opt("has_pockets")
+        put_opt(row, col_hp, _resolve_bool_enum(tpl, col_hp, site_code, True), "haspocket")
+        put_site(row, "number_of_pockets", 2, "npocket")
+        put_site(row, "rise#1.style", mp["size"]["rise"], "rise")
         put(row, C("number_of_items"), 1, "nitems")
-        put(row, C("item_package_quantity"), 1, "npkg")
-        put(row, C("gift_options#1.can_be_messaged"), "Nein", "gift1")
-        put(row, C("gift_options#1.can_be_wrapped"), "Nein", "gift2")
+        put_site(row, "item_package_quantity", 1, "npkg")
+        col_g1 = C("gift_options#1.can_be_messaged") if site_code == "DE" else C_opt("gift_options#1.can_be_messaged")
+        col_g2 = C("gift_options#1.can_be_wrapped") if site_code == "DE" else C_opt("gift_options#1.can_be_wrapped")
+        put_opt(row, col_g1, _resolve_bool_enum(tpl, col_g1, site_code, False), "gift1")
+        put_opt(row, col_g2, _resolve_bool_enum(tpl, col_g2, site_code, False), "gift2")
         put(row, C("condition_type"), COND, "cond")
         put(row, C("country_of_origin"), ORIGIN, "origin")
-        put_opt(row, C_opt("is_this_product_subject_to_buyer_age_restrictions"), "Nein" if site_code == "DE" else None, "agelimit")
+        col_age_lim = C_opt("is_this_product_subject_to_buyer_age_restrictions")
+        if col_age_lim is not None and site_code == "DE":
+            put_opt(row, col_age_lim, _resolve_bool_enum(tpl, col_age_lim, site_code, False), "agelimit")
         if gpsr_req:
             put_opt(row, C_opt("dsa_responsible_party_address"), MAIL, "dsa")
-            put_opt(row, C_opt("gpsr_safety_attestation"), "Ja" if site_code == "DE" else "Yes", "gpsr")
+            att_col = C_opt("gpsr_safety_attestation")
+            put_opt(row, att_col, _resolve_bool_enum(tpl, att_col, site_code, True), "gpsr")
             maker_col = C_opt("gpsr_manufacturer_reference")
             if maker_col is None:
                 for lb, col_idx in tpl.by_label.items():

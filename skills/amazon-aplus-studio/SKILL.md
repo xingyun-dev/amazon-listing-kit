@@ -96,7 +96,7 @@ python scripts/aplus_studio.py campaign.json --out "D:\...\成品_v14"
 - 每个卖点都有产品表出处；表格数字与 profile 逐项一致；无编造（身高区间、洗涤温度、后袋…）
 - 场景图与白底主图并排看：颜色/结构/口袋一致
 - 八项外观 rubric（商品崩坏/人脸/手/肢体/文字/光影/边缘/合规）见 `references/qa.md`
-- AI 场景底图若带平台水印（内置生图工具底部「AI生成 WORKBUDDY」），先 `python scripts/finalize.py raw.png --module header --out plates/xxx.jpg` 去水印并按 970×600 裁切（`--watermark none` 用于无平台水印的 API 路线；也支持 `--size 1464x600` 等 Premium 尺寸）
+- AI 场景底图默认无水印直接按尺寸裁切（`finalize.py` 默认 `--watermark none`）：`python scripts/finalize.py raw.png --module header --out plates/xxx.jpg`（仅当原始素材自带底部水印条时才显式传对应参数；也支持 `--size 1464x600` 等 Premium 尺寸）
 - 交付：全部 jpg + `_preview.jpg`（一次给全组）+ `A+图内文案.md` + `说明.md`；回复三行 QA（产品身份 ✔/✘ · 平台规格 ✔/✘ · 文字拼写 ✔/✘）+ 模块↔卖点↔文件对应表
 
 ## 文案规则（德语，通用）
@@ -119,7 +119,7 @@ python scripts/aplus_studio.py campaign.json --out "D:\...\成品_v14"
 - 一套图只用主推色出外景；其他颜色只在 colors 模块出现
 - 多父体：每个父体独立 profile → plan → campaign → 成品目录
 - 用户否决清单与服装实例细节见 `references/outdoor-5-module.md` 第 7 节
-- 写含 `C:\Users\...\AppData\Local\...` 的脚本/文件时注意本机 Write 工具可能把路径改写，写完 `Test-Path` 校验一下
+- 写含本机绝对路径的脚本/配置时尽量改用相对路径，写完后用文件存在性检查校验一下
 
 ## 参考文件
 

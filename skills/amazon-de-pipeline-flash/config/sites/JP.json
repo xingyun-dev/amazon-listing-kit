@@ -9,7 +9,9 @@
   "currency_symbol": "¥",
   "currency_symbols": ["JPY", "¥", "￥", "円"],
   "gpsr_required": false,
-  "price_regex": "(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \\t]*(?:JPY|¥|￥)?[ \\t]*([\\d]+(?:\\.[\\d]+)?)(?![\\d.])[ \\t]*(?:JPY|¥|￥|円)?(?![ \\t]*(?:EUR|USD|GBP|CAD|AUD|€|\\$|£|C\\$|A\\$))",
+  "currency_decimals": 0,
+  "default_tail": 0,
+  "price_regex": "(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \\t]*(?:JPY|¥|￥)?[ \\t]*((?:[\\d]{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)(?![\\d.,]))[ \\t]*(?:JPY|¥|￥|円)?(?![ \\t]*(?:EUR|USD|GBP|CAD|AUD|€|\\$|£|CA\\$|AU\\$|C\\$|A\\$))",
   "color_column_cands": ["亚马逊日本站颜色", "日本站颜色", "颜色", "カラー", "色", "Color", "color", "Farbe"],
   "copy_columns": {
     "title": ["日语标题", "日本站标题", "标题", "商品名", "Title", "德语标题"],

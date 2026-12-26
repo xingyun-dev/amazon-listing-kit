@@ -80,20 +80,32 @@ BANNED = [
 CLAIMS = ["garantiert", "garantieren", "garantie", "maximal", "maximale", "maximalen", "maximaler",
           "hochwertig", "hochwertige", "hochwertiger", "hochwertiges", "langlebig", "langlebige",
           "langlebiger", "ideal", "ideale", "idealer", "stets", "perfekt", "perfekte", "perfekter",
-          "absolut", "bestseller", "testsieger", "nr. 1", "nr.1", "nummer 1", "unschlagbar",
-          "beste", "bester", "besten"]
-CLAIM_RE = re.compile(r"(?<!\w)(" + "|".join(re.escape(x) for x in sorted(set(CLAIMS), key=len, reverse=True)) + r")(?!\w)", re.I)
+          "absolut", "bestseller", "best seller", "free shipping", "testsieger", "nr. 1", "nr.1",
+          "nummer 1", "unschlagbar", "beste", "bester", "besten",
+          "livraison gratuite", "meilleur vendeur", "spedizione gratuita", "miglior venditore",
+          "envío gratis", "envio gratis", "más vendido", "mas vendido"]
+CLAIM_RE = re.compile(
+    r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])(" + "|".join(re.escape(x) for x in sorted(set(CLAIMS), key=len, reverse=True)) + r")(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])"
+    r"|(?:送料無料|最安値)",
+    re.I,
+)
 
-# 欧盟高危医疗/杀菌/非材质 100% 绝对化宣称
+# 欧盟及多语种高危医疗/杀菌/环保/非材质 100% 绝对化宣称
 MATERIAL_NOUNS = (
     r"(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide|"
     r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen)"
 )
+_LAT_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+_LAT_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
 EU_MEDICAL_RE = re.compile(
-    r"(?<![a-zäöüß])(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
+    _LAT_L + r"(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
     r"therapeutisch\w*|medizinisch\w*|arthrose|rheuma\w*|durchblutung\w*|"
     r"entzündungshemmend\w*|entzuendungshemmend\w*|neurodermitis|ekzem\w*|orthopädisch\w*|"
-    r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*)(?![a-zäöüß])",
+    r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*|"
+    r"cure[sd]?|curing|back\s+pain|fda[\s\-]?approved|antibacterial|antimicrobial|"
+    r"antibact[eé]rien(?:ne|s)?|eco[\s\-]?friendly|organic|[eé]cologique(?:s)?|"
+    r"100\s*%\s*guarantee[d]?|100\s*%\s*garantie|garanzia\s+100\s*%|garant[ií]a\s+100\s*%)" + _LAT_R
+    + r"|(?:医療用|肩こり解消|腰痛解消|抗菌|殺菌|除菌|100\s*%\s*保証|１００％保証)",
     re.I,
 )
 EU_ABS_100_RE = re.compile(r"100\s*%(?!\s*" + MATERIAL_NOUNS + r"\b)", re.I)

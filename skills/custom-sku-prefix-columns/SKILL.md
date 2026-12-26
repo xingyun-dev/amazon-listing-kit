@@ -5,7 +5,7 @@ description: 单组入口——只给 ERP 产品表加「自定义SKU前缀 / �
 
 # 自定义 SKU 三列（单组入口）
 
-本 Skill 只是 `erp-columns-builder` 的单组入口，**脚本统一走 builder 的 `build_erp_columns.py`**，不要再调用本目录 `legacy/` 下的旧脚本（历史版本，已停用，逻辑与引擎不一致）。
+本 Skill 只是 `erp-columns-builder` 的单组入口，**脚本统一走 builder 的 `build_erp_columns.py`**（旧版脚本已移除，避免逻辑与引擎不一致）。
 
 ## 1. 先问前缀（不可跳过）
 

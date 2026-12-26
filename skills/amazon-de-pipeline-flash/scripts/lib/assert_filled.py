@@ -335,7 +335,9 @@ def assert_filled(path, sheet=None, label_row=3, api_row=4, first_row=6, include
             errors.append("R%d 父体无子体: %s" % (r + 1, v_sku.get(r, "")))
 
     # 4) 必填基础字段 + 价格/双邮箱覆盖率 + 划线价 >= 售价 + 主图 URL 合法性
-    MUST = [("标题", v_name), ("售价", v_price), ("主图URL", v_img)]
+    # 非 DE 站点：Parent 行空 our_price / list_price 降级为 WARN（仅 Child 与单品行强校验）
+    parent_set = set(parents)
+    MUST = [("标题", v_name), ("主图URL", v_img)]
     if gpsr_req:
         MUST.extend([("GPSR责任人邮箱", v_dsa), ("GPSR第二邮箱", v_maker)])
     dsa_valid_cnt = 0
@@ -345,6 +347,11 @@ def assert_filled(path, sheet=None, label_row=3, api_row=4, first_row=6, include
         for name, vv in MUST:
             if not vv.get(r):
                 errors.append("R%d [%s] 必填缺失: %s" % (r + 1, tag, name))
+        if not v_price.get(r):
+            if site_code != "DE" and r in parent_set:
+                warnings.append("R%d [%s] 父体行售价为空（%s 站骨架行豁免）" % (r + 1, tag, site_code))
+            else:
+                errors.append("R%d [%s] 必填缺失: 售价" % (r + 1, tag))
         # 主图 URL 严格合法性检查
         im = v_img.get(r, "")
         if im and not is_valid_http_url(im):

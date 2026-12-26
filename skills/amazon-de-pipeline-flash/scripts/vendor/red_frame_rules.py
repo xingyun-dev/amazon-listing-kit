@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """提取上架模板条件格式完整规则链，供 red_frame_batch.ps1 批量求值。
 

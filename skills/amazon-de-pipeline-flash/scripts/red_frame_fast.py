@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """上架模板红框终检（批量公式求值版，替代红框 COM 逐格 15 分钟）。
 

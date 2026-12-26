@@ -1,15 +1,13 @@
 # amazon-de-pipeline-flash 使用说明
 
 ## 这是什么
-亚马逊 DE 整链的**完全独立**加速版。**彻底隔离**：只读写自己的 `config/`、`scripts/`、`scripts/vendor/`、`cache/`，运行时不读取、不调用任何外部 skill 目录的文件；不改稳定版脚本、不碰旧批次产物。脚本一批一调用、探查跨批缓存、大表单次读取，更快更省 token。全链 14 节点见 `SKILL.md`；所有数值/边界/硬规则以 `config/口径.yaml` 为唯一权威（当前 **flash-v2.23**）。
+亚马逊多站点整链（9 站点通用，DE 德国站已多批实战验证）的**完全独立**加速版。**彻底隔离**：只读写自己的 `config/`、`scripts/`、`scripts/vendor/`、`cache/`，运行时不读取、不调用任何外部 skill 目录的文件；不改稳定版脚本、不碰旧批次产物。脚本一批一调用、探查跨批缓存、大表单次读取，更快更省 token。全链 14 节点见 `SKILL.md`；所有数值/边界/硬规则以 `config/口径.yaml` 为唯一权威。
 
-> **跨平台便携包**：`amazon-de-pipeline-flash-kit/`（+ zip）——内含本 skill 与 15 个配套 skill、`AGENTS.md` 通用入口、`install.py`、`setup_config.py`、`使用指南_小白版.md` 与 `examples/` 演练包，可拿到 Antigravity / Cursor / Claude Code / Codex / WorkBuddy / 豆包 等平台用。非 Windows 上 `gate.py` 红框项标 `SKIP` 并返回退出码 2（不可上传，须到 Windows 补 full）。
+> **跨平台便携包**：`amazon-listing-kit/`（+ zip）——内含本 skill 与 15 个配套 skill、`AGENTS.md` 通用入口、`install.py`、`setup_config.py`、`使用指南_小白版.md` 与 `examples/` 演练包，可拿到 Antigravity / Cursor / Claude Code / Codex / WorkBuddy / 豆包 等平台用。**默认 `standard` 档（交付门禁 5 项，纯 Python）在 Windows / macOS / Linux 全平台均可跑通并直接交付上传**；`full` 红框终检仅用户明确要求时在 Windows 上按需可选。
 
-## 最近一次全链实测（261223DE 亮片女装，2026-12-24）
-- 4 份模板 2088 行（51 父 / 2037 子）：SHIRT 1545、PANTS 395、SKIRT 58、SWEATER 90。
-- 交付门禁 `python scripts/gate.py --tpl-dir <交付/上架模板> --src-dir <交付> --batch 261223DE`（full 档）：**全部 PASS，45s**——写后断言 4/4、父子结构 4/4、预检 BLOCKER 0 ×4、红框 REDCOUNT 0 + 阳性对照 PASS（2 格）、绑定表 2088 行 0 未命中、占用体检 0 占用 0 锁文件。
-- 成人系列填表器 `fill_template_adult.py` + `ADULT_GLITTER.json`：重跑 4 份模板，与原批次脚本输出**逐格 0 差异 / zip 部件 0 差异**（PANTS 与交付件完全一致）。
-- 看图 `batch_image_review.py`、文案/回填/合规（`audit_official.py` 等）、250 词打包（`pack_250_cells.py`）、红框 `red_frame_fast.py`（898s → 33s）均在本批实测。
+## 典型全链回归参考（成人服装 4 模板示例）
+- 4 份模板（SHIRT / PANTS / SKIRT / SWEATER，2088 行：51 父 / 2037 子）：交付门禁 `python scripts/gate.py --tpl-dir <交付/上架模板> --src-dir <交付> --batch <批次> --tier standard` 全部 PASS（约 12–17s）；按需补跑 `--tier full`（Windows WPS/Excel 红框终检含阳性对照）约 45s 全部 PASS。
+- 成人系列填表器 `fill_template_adult.py`、看图 `batch_image_review.py`、文案/回填/合规（`audit_official.py` 等）、250 词打包（`pack_250_cells.py`）、红框 `red_frame_fast.py` 均已完成端到端实测。
 
 ## 下一批上手
 1. 读 `config/口径.yaml`（唯一权威，脚本自动 load）。
@@ -22,26 +20,27 @@
    - 三者写出后都自动跑写后断言 `lib/assert_filled.py`（已内置级联 `R02b` / `99022` / `90193` / 划线价倒挂 / GPSR 双邮箱格式与覆盖率 / 主图 URL / 变体主题一致性校验）。
 5. 交付门禁（一条命令收口，支持 `--jobs` 并行）：
    ```bash
-   python scripts/gate.py --tpl-dir <交付/上架模板> --src-dir <交付> --batch <批次> [--tier quick|standard|full] [--jobs N]
+   python scripts/gate.py --tpl-dir <交付/上架模板> --src-dir <交付> --batch <批次> --tier standard [--jobs N]
    ```
-   quick ≈ 7.8–9.3s（写后断言 + 父子结构 + 占用）；standard ≈ 12.1–17.1s（+ 预检 + 绑定表）；**full ≈ 45s（+ 红框含阳性对照），上传前必须 full 且 exit 0**。产出 `交付门禁_<批次>.md/.json` 矩阵（逐模板 PASS/FAIL + 耗时 + `FIX_HINTS`），模板本体只读不改；`--out-dir` 可把报告/预检/绑定表写到别处（默认与模板同目录）。
-6. 上传回修走独立 skill `amazon-flatfile-error-fix`；A+ 六图（可选，最后做）走 `amazon-aplus-studio`。
+   quick ≈ 7.8–9.3s（写后断言 + 父子结构 + 占用，仅调试预览）；**standard ≈ 12.1–17.1s（默认可上传：交付门禁 5 项，纯 Python 全平台通用）**；full ≈ 45s（可选增强：+ Windows 红框终检含阳性对照，仅用户明确要求时运行）。产出 `交付门禁_<批次>.md/.json` 矩阵（逐模板 PASS/FAIL + 耗时 + `FIX_HINTS`），模板本体只读不改；`--out-dir` 可把报告/预检/绑定表写到别处（默认与模板同目录）。
+6. 上传回修走独立 skill `amazon-flatfile-error-fix`；A+ 图（可选，最后做）走 `amazon-aplus-studio`。
 
 ## 三杠杆
 1. **配置唯一权威** `config/口径.yaml`：品牌/定价/库存/GPSR 双邮箱/字符上限/检查档位/交付门禁全在这里，脚本只 load 不写死。
-2. **参数化脚本库** `scripts/`：探查、看图、文案求解/回填/体检、两套填表器、绑定表、红框批量公式终检、父子结构断言、占用体检、交付门禁。**不再每批新建 fill/verify/map 脚本**（261223DE 的批次脚本已归档到批次目录 `工作/_归档_批次脚本/`，逻辑已并入 `fill_template_adult.py`）。
+2. **参数化脚本库** `scripts/`：探查、看图、文案求解/回填/体检、三套填表器、绑定表、红框批量公式终检（可选）、父子结构断言、占用体检、交付门禁。**不再每批新建 fill/verify/map 脚本**。
 3. **探查缓存** `cache/`：模板结构/合法值/节点池一次探查跨批复用；子探查只回一行摘要。
 
 ## 目录
 ```
-config/口径.yaml                                 唯一权威配置（flash-v2.22.1）
+config/口径.yaml                                 唯一权威配置
+config/sites/*.json                               9 站点独立配置（DE/US/UK/FR/IT/ES/JP/CA/AU）
 config/mappings/PANTS.json                        童装裤型品类映射（fill_template.py）
 config/mappings/ADULT_GLITTER.json                成人女装系列配置（fill_template_adult.py）
 config/mappings/ADULT_APPAREL_EXAMPLE.json        通用成人服装配置示例（fill_template_adult.py）
 config/mappings/GENERIC_NON_APPAREL_EXAMPLE.json  通用非服装配置示例（fill_template_generic.py）
 scripts/run_stage1.py                阶段 1 一站式（Step 0→3 串联 + 汇总报告）
 scripts/suggest_nodes.py             Step 4.6 自动化类目节点清单与 mapping 体检
-scripts/gate.py                      ★ 交付门禁：并行跑 6 项硬检查，出 PASS/FAIL 矩阵 + FIX_HINTS
+scripts/gate.py                      ★ 交付门禁：并行跑默认 5 项硬检查（--tier full 可选加红框），出 PASS/FAIL 矩阵 + FIX_HINTS
 scripts/fill_template.py             填模板 · 童装裤型（PANTS 映射）
 scripts/fill_template_adult.py       填模板 · 成人男女装系列（系列 profile 驱动）
 scripts/fill_template_generic.py     填模板 · 通用非服装跨类目（支持独立单品）
@@ -63,6 +62,6 @@ cache/                               探查缓存 JSON
 
 ## 边界与红线
 - 运行时零外部文件依赖；稳定版整链 `amazon-de-pipeline` 一步都不调；入料/体检/加列/文案/A+ 只调各自独立单项 skill。
-- 红线不砍：上传前 `gate.py --tier full` 全 PASS（写后断言 / 父子结构 / 预检 BLOCKER=0 / 红框 REDCOUNT=0 + 阳性对照 / 绑定表 0 未命中 / 占用 0）；实物核对存疑就问；颜色原值透传不剥前缀；主图逐行判定；父子结构以产品表大链接为准。
+- 红线不砍：上传前 `gate.py --tier standard` 全 PASS（交付门禁 5 项：写后断言 / 父子结构 / 预检 BLOCKER=0 / 绑定表 0 未命中 / 占用 0；红框终检 `--tier full` 为按需可选增强项）；实物核对存疑就问；颜色原值透传不剥前缀；主图逐行判定；父子结构以产品表大链接为准。
 - 交付文件写完回话前跑 `check_locks.py`——被 WPS 挂着只报告（文件名 + 窗口 PID/标题），不擅自关文档/杀进程。
 - 预检盲区：级联属性冲突（月龄配 Kind 年龄组下拉空白）、100521 合规复审、EPR 注册号、主图含文字，绿灯不等于能传，见口径。

@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """按内容给 ERP 商品表改名：只改 product_ 后缀部分。
 

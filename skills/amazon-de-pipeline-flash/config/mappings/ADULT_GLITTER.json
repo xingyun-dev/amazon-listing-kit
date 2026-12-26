@@ -1,5 +1,5 @@
 {
-  "_说明": "成人女装系列（亮片系，ADULT_GLITTER）填表配置，配合 scripts/fill_template_adult.py 使用。\n结构/规则来自 261223DE 实测通过的批次脚本（build_261223DE_templates.py），已提升进 flash。\n新系列：复制本文件改名 config/mappings/<系列名>.json，改 types 里的来源表/输出名/节点/品类词/风格，脚本不动。\n（童装裤 PANTS 走另一套 fill_template.py + mappings/PANTS.json，两套互不影响。）",
+  "_说明": "成人女装系列（亮片系，ADULT_GLITTER）填表配置，配合 scripts/fill_template_adult.py 使用。\n结构/规则来自历史实测通过的批次脚本，已提升进 flash。\n新系列：复制本文件改名 config/mappings/<系列名>.json，改 types 里的来源表/输出名/节点/品类词/风格，脚本不动。\n（童装裤 PANTS 走另一套 fill_template.py + mappings/PANTS.json，两套互不影响。）",
   "series": "ADULT_GLITTER",
   "common": {
     "action": "Erstellen oder Ersetzen (Vollständige Aktualisierung)",
@@ -118,7 +118,7 @@
     }
   },
   "parent_image_fallback": {
-    "_说明": "父体行没有可用的白底主图时：改用父体行自身图片集合，取第 N 张（1-based）作图位；同时不再借用代表子体图。261223DE 用户确认：XQM260714001 用图位 3（非纯白底，上传可能触发 100581/18027）",
-    "XQM260714001": 3
+    "_说明": "父体行没有可用的白底主图时：改用父体行自身图片集合，取第 N 张（1-based）作图位；同时不再借用代表子体图。若非纯白底，上传可能触发 100581/18027，使用前请按本批父SKU 确认。",
+    "DEMO_PARENT_01": 3
   }
 }

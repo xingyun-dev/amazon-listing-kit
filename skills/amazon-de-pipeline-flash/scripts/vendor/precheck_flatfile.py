@@ -75,15 +75,59 @@ MAKER_EMAIL_LABEL_HINTS = (
     "correo electrónico del fabricante",
 )
 CHECK_ENUM_LABELS = (
+    # DE
     "Abstammungsgrad", "Größenklassifizierung", "Bekleidungsgröße",
     "Größentyp", "Größensystem des Artikels", "Farbzuordnung",
     "Variationsthemabezeichnung", "Artikelzustand", "Art der Produkt-ID",
+    "Altersgruppe (Beschreibung)", "Altersbereich", "Zielgeschlecht", "Abteilungsname",
+    # EN (US / UK / CA / AU)
     "Parentage Level", "Parentage", "Apparel Size Class", "Apparel Size",
-    "Apparel Size Body Type", "Apparel Size System", "Color Map", "Colour Map",
-    "Variation Theme", "Variation Theme Name", "Condition Type", "Item Condition", "Product ID Type",
-    "Niveau de parenté", "Type de condition", "Livello di parentela", "Tipo di condizione",
-    "Nivel de jerarquía", "Estado del artículo",
+    "Apparel Size Body Type", "Apparel Size System", "Size System", "Size Class",
+    "Color Map", "Colour Map", "Variation Theme", "Variation Theme Name",
+    "Condition Type", "Item Condition", "Product ID Type", "External Product ID Type",
+    "Age Range Description", "Target Gender", "Department Name", "Relationship Type",
+    # FR
+    "Niveau de parenté", "Type de condition", "État de l'article",
+    "Thème de variation", "Nom du thème de variation", "Type d'ID produit",
+    "Catégorie de taille", "Système de taille", "Correspondance couleur",
+    "Couleur standardisée", "Tranche d'âge", "Genre cible", "Département",
+    # IT
+    "Livello di parentela", "Tipo di condizione", "Condizione articolo",
+    "Tema della variazione", "Nome tema variazione", "Tipo di ID prodotto",
+    "Classe di taglia", "Sistema taglie", "Mappa colore", "Colore standardizzato",
+    "Fascia d'età", "Genere di destinazione", "Reparto",
+    # ES
+    "Nivel de jerarquía", "Nivel de parentesco", "Estado del artículo",
+    "Tipo de condición", "Tema de variación", "Nombre del tema de variación",
+    "Tipo de ID de producto", "Clase de talla", "Sistema de tallas",
+    "Mapa de color", "Color estandarizado", "Rango de edad", "Género objetivo", "Departamento",
+    # JP
+    "親子レベル", "バリエーションテーマ", "バリエーションテーマ名",
+    "コンディション", "商品のコンディション", "商品IDタイプ",
+    "サイズクラス", "サイズシステム", "カラーマップ", "対象年齢", "対象性別", "部門",
 )
+
+_MONTH_SIZE_RE = re.compile(
+    r"(?<![a-zäöüßàâéèêîïôùûçñáíóú])(?:monate|monat|months|month|mois|mesi|mese|meses|mes)(?![a-zäöüßàâéèêîïôùûçñáíóú])"
+    r"|ヶ月|か月|カ月",
+    re.I,
+)
+_YEAR_SIZE_RE = re.compile(
+    r"(?<![a-zäöüßàâéèêîïôùûçñáíóú])(?:jahre|jahr|years|year|ans|anni|anno|años|año)(?![a-zäöüßàâéèêîïôùûçñáíóú])"
+    r"|歳|才",
+    re.I,
+)
+_OLDER_AGE_TOKENS = {
+    "kind", "erwachsener", "erwachsene",
+    "kid", "kids", "child", "children", "adult", "adults",
+    "enfant", "adulte",
+    "bambino", "bambina", "adulto",
+    "niño", "niña", "nino", "nina",
+    "キッズ", "子供", "子ども", "大人", "成人",
+}
+_BABY_AGE_TOKENS = {
+    "baby", "bébé", "bebe", "neonato", "bebé", "ベビー", "乳児", "赤ちゃん",
+}
 
 
 def _get_site_code(explicit=None):
@@ -421,7 +465,7 @@ def main():
                 add("BLOCKER", "90193", "尺码区间冲突：size 与 size_to 同值",
                     r + 1, sku.get(r, ""), f"{vs[r]}", "清空 size_to（单尺码商品区间上限留空）")
 
-    # R02b CASCADE_AGE_SIZE 月龄尺码与年龄组级联下拉冲突
+    # R02b CASCADE_AGE_SIZE 月龄尺码与年龄组级联下拉冲突（多语种 DE/EN/FR/IT/ES/JP）
     if c_size is not None and c_age is not None:
         vs = t.vals(c_size)
         vt = t.vals(c_to) if c_to is not None else {}
@@ -430,12 +474,16 @@ def main():
             sv = vs.get(r) or ""
             tv = vt.get(r) or ""
             av = va.get(r) or ""
-            if ("Monate" in sv or "Monate" in tv) and av in ("Kind", "Erwachsener"):
-                add("BLOCKER", "R02b", "级联下拉冲突：月龄尺码(Monate)配年龄组 Kind/Erwachsener 会导致下拉空白",
-                    r + 1, sku.get(r, ""), f"{sv or tv} / {av}", "将月龄子体行 age_range_description 改为 Kleinkind 或 Baby")
-            elif ("Jahr" in sv or "Jahr" in tv) and av == "Baby":
-                add("WARN", "R02b", "级联提示：岁码(Jahr/Jahre)配 Baby 年龄组可能下拉冲突",
-                    r + 1, sku.get(r, ""), f"{sv or tv} / {av}", "核对是否应为 Kind")
+            av_low = av.strip().lower()
+            size_joined = f"{sv} {tv}".strip()
+            has_month = bool(_MONTH_SIZE_RE.search(size_joined))
+            has_year = bool(_YEAR_SIZE_RE.search(size_joined))
+            if has_month and av_low in _OLDER_AGE_TOKENS:
+                add("BLOCKER", "R02b", "级联下拉冲突：月龄尺码配大龄/成人年龄组会导致下拉空白",
+                    r + 1, sku.get(r, ""), f"{sv or tv} / {av}", "将月龄子体行 age_range_description 改为婴儿/幼儿值（如 Kleinkind / Baby / Toddler / Infant）")
+            elif has_year and av_low in _BABY_AGE_TOKENS:
+                add("WARN", "R02b", "级联提示：岁码配 Baby 年龄组可能下拉冲突",
+                    r + 1, sku.get(r, ""), f"{sv or tv} / {av}", "核对是否应改为儿童/幼儿值（如 Kind / Kids / Toddler）")
 
     # R03/R04 SKU 空 / 重复
     seen = Counter(v for v in sku.values() if v)
@@ -575,8 +623,12 @@ def main():
         for r in data_rows:
             v = cv_map.get(r, "")
             if not v:
-                add("BLOCKER", "MUST_EMPTY", f"必填缺失：{name}（{t.label[c]}）",
-                    r + 1, sku.get(r, ""), "", "补值")
+                if name.startswith("价格(") and site_code != "DE" and r in parent_set:
+                    add("WARN", "PARENT_PRICE_EMPTY", f"父体行售价为空（{site_code} 站骨架行豁免）",
+                        r + 1, sku.get(r, ""), "", "仅子体与单品行强校验价格")
+                else:
+                    add("BLOCKER", "MUST_EMPTY", f"必填缺失：{name}（{t.label[c]}）",
+                        r + 1, sku.get(r, ""), "", "补值")
             elif name == "主图URL" and not is_valid_http_url(v):
                 add("BLOCKER", "IMG_URL", "主图 URL 非法（需合法 http(s) 链接、有效域名且无空白）",
                     r + 1, sku.get(r, ""), v[:80], "改为可访问的合法图片链接")
@@ -617,7 +669,7 @@ def main():
     c_bul = t.cols("bullet_point")
     for r in kids:
         if vn.get(r) and len(vn[r]) > 200:
-            add("WARN", "TITLE_LEN", "标题超 200 字符（DE 站上限）", r + 1, sku.get(r, ""), f"{len(vn[r])}", "精简到 200 内")
+            add("WARN", "TITLE_LEN", f"标题超 200 字符（{site_code} 站官方上限）", r + 1, sku.get(r, ""), f"{len(vn[r])}", "精简到 200 内")
         for bi in c_bul:
             bv = t.vals(bi).get(r, "")
             if len(bv) > 500:
@@ -709,7 +761,7 @@ def main():
     RULES = [
         ("99022", "BLOCKER", "父体行尺码组（bottoms/apparel/shirt/skirt/dress 等 *_size#1.*）只填了一部分。父体是骨架行，整组必须留空。", "99022"),
         ("90193", "BLOCKER", "size 与 size_to 同值：单尺码商品区间上限应留空。", "90193"),
-        ("R02b", "BLOCKER/WARN", "级联下拉冲突：月龄(Monate)配 Kind/Erwachsener 阻断；岁码(Jahr/Jahre)配 Baby 告警。", "级联冲突"),
+        ("R02b", "BLOCKER/WARN", "级联下拉冲突：月龄尺码（Monate/months/mois/mesi/meses/ヶ月）配大龄/成人年龄组阻断；岁码配 Baby/Bébé/ベビー 告警。", "级联冲突"),
         ("SKU_EMPTY/SKU_DUP", "BLOCKER", "SKU 空或全表重复，上传会互相覆盖/失败。", "—"),
         ("PAR_EMPTY/PAR_MISS/NO_CHILD", "BLOCKER", "父子关系断裂：子体指向的父 SKU 不在本表，或父体没有子体。", "8016/变体失败"),
         ("VAR_THEME_*/VAR_DUP", "BLOCKER/WARN", "variation_theme 为空/父子不一致/未声明实际分化维度或变体键重复；双维主题仅单维变化出 WARN。", "变体合并失败"),

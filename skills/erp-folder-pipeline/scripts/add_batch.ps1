@@ -35,14 +35,11 @@ $SkillDir = $PSScriptRoot
 function Resolve-Python([string]$p) {
     $cands = New-Object System.Collections.Generic.List[string]
     if ($p) { $cands.Add($p) }
-    $cmdPy = Get-Command python -ErrorAction SilentlyContinue
-    if ($cmdPy -and $cmdPy.Source) { $cands.Add($cmdPy.Source) }
-    $condaPy = Join-Path $env:USERPROFILE '.conda\envs\amazon-de-flash\python.exe'
-    if (Test-Path -LiteralPath $condaPy) { $cands.Add($condaPy) }
-    $bases = Join-Path $env:LOCALAPPDATA 'Doubao\User Data\sandbox_runtime\bases'
-    if (Test-Path -LiteralPath $bases) {
-        $hits = Get-ChildItem -LiteralPath $bases -Filter python.exe -Recurse -ErrorAction SilentlyContinue
-        foreach ($h in $hits) { $cands.Add($h.FullName) }
+    foreach ($cmdName in @('python', 'python3')) {
+        $cmds = Get-Command $cmdName -All -ErrorAction SilentlyContinue
+        foreach ($cmdPy in $cmds) {
+            if ($cmdPy -and $cmdPy.Source) { $cands.Add($cmdPy.Source) }
+        }
     }
     $fallbackPy = $null
     $seen = @{}

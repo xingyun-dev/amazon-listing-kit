@@ -16,7 +16,7 @@
     ],
     "配置目录": "config/sites",
     "加载模块": "scripts/lib/site_profile.py",
-    "说明": "DE 为经多批实战验证的默认站点；US/UK/FR/IT/ES/JP/CA/AU 为多站点通用架构支持（首次跑非 DE 站点需先探查官方空白 .xlsm 合法值与表名）。GPSR 仅对 EU 站点（DE/FR/IT/ES）强制要求。"
+    "说明": "DE 为经多批实战验证的默认站点；US/UK/FR/IT/ES/JP/CA/AU 为多站点通用架构支持（首次跑非 DE 站点需先探查官方空白 .xlsm 合法值与表名）。GPSR 对 EU 站点（DE/FR/IT/ES）强制要求；UK 在 Windsor Framework 下向北爱尔兰（XI）配送的商品仍须适用欧盟 GPSR。"
   },
   "规则维护": {
     "_用户口径2026-12-26": "说「记一下」＝只写长期记忆、不动包；说「写进流程包」＝直接改包并 bump 小版本；说「攒着一起出」＝攒 3–5 条再出一个小版本。详见包根 AGENTS.md「记忆与流程包怎么分工」",
@@ -61,8 +61,9 @@
       "运费",
       "最终展示售价"
     ],
+    "公式": "最终展示售价 = trunc(建议价 ÷ 比例 × 倍率) + 尾数 − 运费",
     "模板价格": "purchasable_offer[ALL].our_price 取产品表『最终展示售价』列，list_price 写划线价",
-    "_参考说明": "以上 0.25 / 0.19 / 0.98 / 0 为公开示例参考公式（DE建议价 ÷ 0.25 × 0.19 截断 + 0.98），首次使用可运行 python setup_config.py 改为自己店铺的定价参数"
+    "_参考说明": "以上 0.25 / 0.19 / 0.98 / 0 为公开示例参考参数，采用口径 1 公式：最终展示售价 = trunc(建议价 ÷ 比例 × 倍率) + 尾数 − 运费。注意 0.19 ÷ 0.25 = 0.76 仅为历史参考系数（并非加价 19%），且 JP 等零小数币种默认尾数为 0；首次使用请运行 python setup_config.py 按各站点 VAT、平台佣金、头尾程运费与目标毛利自行设置。"
   },
   "表格结构": {
     "原始列数": 60,
@@ -183,7 +184,7 @@
   "Aplus六图": {
     "尺寸": "970x600",
     "执行时机": "整链最后一步（第8步，原第5步后置，用户 2026-12-24 定）：填模板/上传/回修都完成后再做，不卡在 4.6 与 5.5 之间；用户说不做则跳过，不阻塞任何前面步骤；5.5 编号沿用历史叫法",
-    "主用skill": "amazon-aplus-studio（2026-12-24 用户定，唯一 A+ skill；旧 amazon-aplus-image-builder / amazon-a-plus-cn 已删除，备份在项目 .workbuddy/backup/aplus-old-skills-20261224.zip；其有用零件已并入 studio）",
+    "主用skill": "amazon-aplus-studio（唯一 A+ skill；旧 amazon-aplus-image-builder / amazon-a-plus-cn 已移除，其有用零件已并入 studio）",
     "流程": "read_product_table.py --parent <父SKU> → make_plan.py --main-color <主推色> → 备 plates（AI 无字场景底图 + 代理链接 1 裁真实细节 + 每色最小码 代理链接 2 + 可选透明抠图）→ 写 campaign.json → aplus_studio.py 渲染",
     "模块": "hero 首屏 / trio 2–4 列白卡卖点 / banner 970×300 / colors 2–6 列自适应 / table（尺码表或参数表）；Basic A+ 尺寸",
     "硬规则": "图内文字一律脚本排（AI 只出无字底图）；产品身份锁每张照抄；无白底参考图不生成真人/实景图；没有的卖点不写；德文逐字核；图内不出现价格/折扣/星级/认证/竞品/中文/emoji",
@@ -362,17 +363,17 @@
     "_用户要求2026-12-24": "顺带工程自检（占用体检）——用户「记住了」指的是父子结构那条，见 flash-v2.13「父子结构硬断言」；本项留作交付卫生规则，防交付文件被 WPS 挂着占住",
     "时机": "交付落盘后、回话前必跑；补检/重写/再交付任何交付文件之前也先跑一次",
     "脚本": "scripts/check_locks.py --dir <交付目录>（可多次 --dir；可选 --json 存报告）",
-    "判据": "退出码 0 且输出「占用 0；锁文件 0」才算干净；LOCKED=文件被 WPS/Excel 独占打不开，LOCKFILE=目录里有 ~$ 锁文件残留",
-    "检出占用怎么办": "只报告不擅自处理：列出文件名 + 持有窗口 PID/标题（脚本会自动从窗口标题匹配），请用户关掉对应 WPS 窗口/文档后重跑；仅在用户明确说「你关」时，才用 COM Close(SaveChanges=false) 只关那一个工作簿并重跑体检",
+    "判据": "退出码 0 且输出「占用 0；锁文件 0」才算干净；LOCKED=文件被 Excel/WPS 独占打不开，LOCKFILE=目录里有 ~$ 锁文件残留",
+    "检出占用怎么办": "只报告不擅自处理：列出文件名 + 持有窗口 PID/标题（脚本会自动从窗口标题匹配），请用户关掉对应办公软件窗口/文档后重跑；仅在用户明确要求代关时，才用 COM Close(SaveChanges=false) 只关那一个工作簿并重跑体检",
     "禁止": [
-      "杀 wps/et 进程（用户常驻实例里还开着别批文档，如 261210DE ImportSkuMap、261221DE product 表、Downloads 的 product xls）",
+      "强杀常驻 Excel/WPS 进程（可能同时打开其他工作簿，存在丢改风险）",
       "关闭非本批/非交付范围的工作簿",
       "静默重试、强行覆盖、忽略未保存提示",
       "把占用说成「我的脚本没关」——先查证据再说"
     ],
-    "归属判断": "别急着认领：先用 GetActiveObject('ket.Application') 枚举 Workbooks 看开着哪些文档，再看 wps 进程 StartTime 与 MainWindowTitle；flash 脚本本身不含 COM 调用，出现交付模板窗口是 WPS 会话里被打开过（用户查看或 WPS 恢复），报告时写清依据",
+    "归属判断": "别急着认领：先通过 COM 枚举活动 Workbooks 看开着哪些文档，再看进程 StartTime 与 MainWindowTitle；flash 脚本本身不含 COM 调用，出现占用通常是外部查看或会话恢复所致，报告时写清依据",
     "自开文档": "任何脚本若用 COM 打开工作簿，必须 try/finally 只关闭自己打开的那一个（仅 Close 该 workbook，绝不 Quit 用户常驻实例）；关闭用 SaveChanges=false，交付以磁盘产物为准",
-    "背景": "2026-12-24 261223DE 交付后 PANTS 模板 17:15/17:18 两次被 WPS 打开：停留 ~$ 锁文件、独占被拒；已用 Close(false) 只关该工作簿，30s 未再出现"
+    "背景": "交付文件被桌面办公软件打开时会留下 ~$ 锁文件并拒绝独占写入，交付前运行占用体检可提前发现并避免静默失败"
   },
   "变体合并": {
     "_用户口径2026-12-25": "跨服装与非服装全品类通用，防止中英文差一字漏并或审图标准过严/漂移",
@@ -404,7 +405,7 @@
   },
   "跨平台": {
     "_背景": "用户 2026-12-24 要「打包全链路流程，可跨平台用（豆包/WorkBuddy/Codex/Antigravity），并配小白使用指南」",
-    "便携包": "amazon-de-pipeline-flash-kit/（+ 同名 .zip）；skills/ 内含 flash 与 15 个配套 skill（共 16 个），AGENTS.md 为通用 agent 入口、install.py 负责全平台安装、setup_config.py 负责店铺首次配置、使用指南_小白版.md 与 examples/ 为新手文档与演练包",
+    "便携包": "amazon-listing-kit/（+ 同名 .zip）；skills/ 内含 flash 与 15 个配套 skill（共 16 个），AGENTS.md 为通用 agent 入口、install.py 负责全平台安装、setup_config.py 负责店铺首次配置、使用指南_小白版.md 与 examples/ 为新手文档与演练包",
     "依赖": "Python 3.10+；pip install -r requirements.txt（openpyxl Pillow numpy scipy opencv-python-headless）；口径.yaml 是 JSON 兼容写法，用 json 读取（不装 PyYAML）；安装与体检入口 install.py --check / --doctor（支持 --json）",
     "平台矩阵": {
       "Windows": "全功能：红框批量公式终检（WPS/Excel COM）、占用体检独占打开、prepare_delivery_dirs.ps1 建目录",
@@ -438,7 +439,7 @@
     "阴性阳性对照": "阴性：副本清空 1 个 Kind 行 SKU → 写后断言/父子结构/预检 3 项 FAIL、exit 1；阳性：红框清 2 填充格 → got=2 PASS",
     "实测": "261223DE 4 份 2088 行 full 档 45.0s 全 PASS（绑定表与交付件逐行相同，2088 行 0 未命中）",
     "绑定表扫描目录教训": "261223DE 待上架目录只剩加文案前旧版，拿它当绑定表源会 保留1310/未命中778；最终版在交付目录 2088/0。gate 默认扫 --src-dir，不默认待上架",
-    "取代": "scripts/flash.py 已过时且无人引用（仍调逐格 red_frame_check.ps1、无档位概念、无新检查），已移到项目 .workbuddy/backup/flash_retired_20261224/ 退役"
+    "取代": "scripts/flash.py 已过时且无人引用（仍调逐格 red_frame_check.ps1、无档位概念、无新检查），已退役移除"
   },
   "成人系列填表器": {
     "_背景": "261223DE 批次脚本 build_261223DE_templates.py（491 行一次性脚本）提升为参数化脚本；批次脚本已归档 工作/_归档_批次脚本/",

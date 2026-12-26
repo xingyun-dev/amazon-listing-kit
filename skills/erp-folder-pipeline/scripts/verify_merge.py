@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """校验合并表是否与源表逐行等价（数据、每行图片张数与列锚点、行高），并附带 DE 运营风控摘要。
 

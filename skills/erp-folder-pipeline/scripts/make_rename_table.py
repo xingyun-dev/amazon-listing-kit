@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """生成「文件名修改对照表.xlsx」：原文件名 ↔ 现文件名 ↔ 所属合并表 ↔ 存放位置。
 

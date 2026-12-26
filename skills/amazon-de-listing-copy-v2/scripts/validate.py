@@ -66,41 +66,62 @@ BANNED = [
 
 PROMO = ["kostenlos", "kostenlose", "kostenloser", "gratis", "rabatt", "sale", "angebot",
          "aktion", "günstig", "billig", "versandkostenfrei", "qualitätsgarantie",
-         "bestseller", "hot item", "testsieger", "nr. 1", "nr.1", "nummer 1", "top-qualität",
-         "perfekt", "unschlagbar", "neuheit", "neues produkt", "neu angekommen",
-         "exklusiv", "reduziert", "beste", "besten", "bester"]
+         "bestseller", "best seller", "free shipping", "hot item", "testsieger", "nr. 1", "nr.1",
+         "nummer 1", "top-qualität", "perfekt", "unschlagbar", "neuheit", "neues produkt",
+         "neu angekommen", "exklusiv", "reduziert", "beste", "besten", "bester",
+         "livraison gratuite", "meilleur vendeur", "spedizione gratuita", "miglior venditore",
+         "envío gratis", "envio gratis", "más vendido", "mas vendido"]
 
 CLAIMS = ["garantiert", "garantieren", "garantie", "maximal", "maximale", "maximalen", "maximaler",
           "hochwertig", "hochwertige", "hochwertiger", "hochwertiges", "langlebig", "langlebige",
           "langlebiger", "ideal", "ideale", "idealer", "stets", "perfekt", "perfekte", "perfekter",
           "absolut", "bestseller", "testsieger", "nr. 1", "nr.1", "nummer 1", "unschlagbar",
           "beste", "bester", "besten"]
-PROMO_RE = re.compile(r"(?<!\w)(" + "|".join(re.escape(x) for x in sorted(set(PROMO + CLAIMS), key=len, reverse=True)) + r")(?!\w)", re.I)
+PROMO_RE = re.compile(
+    r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])(" + "|".join(re.escape(x) for x in sorted(set(PROMO + CLAIMS), key=len, reverse=True)) + r")(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])"
+    r"|(?:送料無料|最安値)",
+    re.I,
+)
 
-# 欧盟高危宣称（无证医疗/杀菌/非材质 100% 为错误；抗菌/环保/第三方认证为警告）
+# 欧盟及多语种高危宣称（无证医疗/杀菌/100%保证/非材质 100% 为错误；抗菌/环保/有机/第三方认证为警告）
 MATERIAL_NOUNS = (
     r"(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide|"
     r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen)"
 )
+_LAT_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+_LAT_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
 EU_MEDICAL_RE = re.compile(
-    r"(?<![a-zäöüß])(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
+    _LAT_L + r"(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
     r"therapeutisch\w*|medizinisch\w*|arthrose|rheuma\w*|durchblutung\w*|"
     r"entzündungshemmend\w*|entzuendungshemmend\w*|neurodermitis|ekzem\w*|orthopädisch\w*|"
-    r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*)(?![a-zäöüß])",
+    r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*|"
+    r"cure[sd]?|curing|back\s+pain|fda[\s\-]?approved|"
+    r"100\s*%\s*guarantee[d]?|100\s*%\s*garantie|garanzia\s+100\s*%|garant[ií]a\s+100\s*%)" + _LAT_R
+    + r"|(?:医療用|肩こり解消|腰痛解消|殺菌|除菌|100\s*%\s*保証|１００％保証)",
     re.I,
 )
 EU_WARN_RE = re.compile(
-    r"(?<![a-zäöüß])(antibakteriell\w*|antimikrobiell\w*|hypoallergen\w*|"
+    _LAT_L + r"(antibakteriell\w*|antimikrobiell\w*|hypoallergen\w*|"
     r"umweltfreundlich\w*|klimaneutral\w*|co2[\s\-]?neutral\w*|nachhaltig\w*|"
     r"ökologisch\w*|oekologisch\w*|biologisch\s+abbaubar|schadstofffrei\w*|"
     r"oeko[\s\-]?tex|ökotex|gots|bluesign|fair[\s\-]?trade|tüv[\s\-]?geprüft\w*|"
-    r"ce[\s\-]?zertifiziert\w*|dermatologisch\s+getestet|klinisch\s+getestet)(?![a-zäöüß])",
+    r"ce[\s\-]?zertifiziert\w*|dermatologisch\s+getestet|klinisch\s+getestet|"
+    r"antibacterial|antimicrobial|eco[\s\-]?friendly|organic|"
+    r"antibact[eé]rien(?:ne|s)?|[eé]cologique(?:s)?|"
+    r"antibatterico|ecologico|antibacteriano|ecol[oó]gico)" + _LAT_R
+    + r"|(?:抗菌|エコフレンドリー|オーガニック)",
+    re.I,
+)
+EU_CERT_RE = re.compile(
+    _LAT_L + r"(oeko[\s\-]?tex|ökotex|gots|bluesign|fair[\s\-]?trade|tüv[\s\-]?geprüft\w*|"
+    r"tuv[\s\-]?geprueft\w*|ce[\s\-]?zertifiziert\w*|ce[\s\-]?geprüft\w*)" + _LAT_R,
     re.I,
 )
 EU_ABS_100_RE = re.compile(r"100\s*%(?!\s*" + MATERIAL_NOUNS + r"\b)", re.I)
 
 BAD_CHARS = set("!$?_{}^¬¦~#<>*™®©€…†‡¢£¥±")
-CAPS_OK = {"XL", "XXL", "XXXL", "XS", "2XL", "3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "USA"}
+CAPS_OK = {"XL", "XXL", "XXXL", "XS", "2XL", "3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "USA",
+           "USB", "LED", "UV", "UPF", "SPF", "HD", "PVC", "TPU", "ABS"}
 FUNC_WORDS = {"mit", "für", "und", "oder", "der", "die", "das", "den", "dem", "des",
               "ein", "eine", "einen", "einem", "einer", "aus", "von", "bei", "am", "im",
               "in", "an", "auf", "zu", "zum", "zur", "the", "and", "or", "for", "with", "of"}
@@ -114,6 +135,11 @@ DEDICATED_FIELD_RE = re.compile(
     r"\b(waschen|waschbar|bügeln|buegeln|trocknen|bleichen|reinigung|pflege|pflegehinweis|waschanleitung|"
     r"30°|40°|zusammensetzung|materialzusammensetzung|fasergehalt|herkunftsland|hergestellt in|ursprungsland|made in|"
     r"\d+\s*%\s*(polyester|elasthan|baumwolle|viskose|polyamid|acryl|wolle|seide))\b", re.I)
+EN_DEDICATED_FIELD_RE = re.compile(
+    r"\b(machine\s+wash\w*|hand\s+wash\w*|dry\s+clean\w*|tumble\s+dry|do\s+not\s+bleach|"
+    r"\d+\s*%\s*(?:cotton|polyester|silk|wool|linen|viscose|elastane|nylon|spandex|rayon|acrylic))\b",
+    re.I,
+)
 UNINCLUDED_RE = re.compile(r"\b(nicht im lieferumfang|abgebildete\w*|nicht enthalten|sind nicht dabei|ohne\s+\w+\s+nicht)\b", re.I)
 SENTENCE_VERBS = re.compile(r"\b(ist|sind|bleibt|lässt|lassen|wirkt|zeigt|passt|sitzt|fällt|beträgt|kann|hat)\b", re.I)
 BAD_HL_PUNCT = set("!?_;:|~#<>.")
@@ -205,10 +231,13 @@ def official_issues(s, check_title_style=True):
     mo_med = EU_MEDICAL_RE.search(s)
     if mo_med:
         issues.append("eu-medical:" + mo_med.group(0))
+    cert_spans = [(mc.start(), mc.end()) for mc in EU_CERT_RE.finditer(s)]
     if EU_ABS_100_RE.search(s):
         issues.append("abs-100%")
-    for m in re.finditer(r"[A-Za-zÄÖÜäöüß]+", s):
+    for m in re.finditer(r"[A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß]+", s):
         w = m.group(0)
+        if any(cs <= m.start() and m.end() <= ce for cs, ce in cert_spans):
+            continue
         if len(w) >= 3 and w.isupper() and w not in CAPS_OK:
             issues.append("allcaps:" + w)
     if check_title_style:
@@ -625,6 +654,9 @@ def main():
             m = DEDICATED_FIELD_RE.search(part)
             if m:
                 errors.append(f"{sku} bullet {i} repeats dedicated field: {m.group(0)}")
+            me = EN_DEDICATED_FIELD_RE.search(part)
+            if me:
+                warnings.append(f"{sku} bullet {i} may repeat dedicated field (care/material): {me.group(0)}")
             m = UNINCLUDED_RE.search(part)
             if m:
                 errors.append(f"{sku} bullet {i} names unincluded item: {m.group(0)}")

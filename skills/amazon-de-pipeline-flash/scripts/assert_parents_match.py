@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """模板 ↔ 产品表 父子结构一致性断言（flash v2.13，2026-12-24 用户要求。
 

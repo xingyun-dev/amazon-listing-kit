@@ -67,7 +67,7 @@ add("低俗或侮辱", [
     "penis", "muschi", "dumm",
 ])
 
-# 4) 医疗 / 功效 / 抗菌 / 安全类宣称（欧盟 BPR/MDR 高危）
+# 4) 医疗 / 功效 / 抗菌 / 安全类宣称（欧盟 BPR/MDR 及多站点高危）
 add("医疗功效宣称", [
     "heilend", "heilt", "heilung", "schmerzfrei", "schmerzlindernd", "therapie",
     "therapeutisch", "medizinisch", "arthrose", "rheuma", "durchblutung",
@@ -75,6 +75,11 @@ add("医疗功效宣称", [
     "antimikrobiell", "keimfrei", "bakterienabtötend", "entzündungshemmend",
     "entzuendungshemmend", "neurodermitis", "ekzem", "orthopädisch", "orthopaedisch",
     "hypoallergen",
+    # EN / FR / IT / ES / JA
+    "cure", "cures", "curing", "back pain", "fda approved", "fda-approved",
+    "antibacterial", "antimicrobial", "antibactérien", "antibactérienne",
+    "antibatterico", "antibacteriano",
+    "医療用", "肩こり解消", "腰痛解消", "抗菌", "殺菌", "除菌",
 ])
 
 # 4b) 环保 / 绿洗 / 第三方认证高危宣称（EU Green Claims / 无证认证）
@@ -82,8 +87,9 @@ add("环保或认证高危宣称", [
     "oeko-tex", "oekotex", "ökotex", "gots", "bluesign", "fair trade", "tüv-geprüft",
     "tuv-geprueft", "ce-geprüft", "ce-zertifiziert", "fsc-zertifiziert",
     "klimaneutral", "co2-neutral", "co2 neutral", "umweltfreundlich", "biologisch abbaubar",
-    "schadstofffrei", "chemiefrei", "eco-friendly", "dermatologisch getestet",
+    "schadstofffrei", "chemiefrei", "eco-friendly", "organic", "dermatologisch getestet",
     "klinisch getestet", "bio-zertifiziert", "100% bio", "100 % bio", "nachhaltig",
+    "écologique", "ecologique", "ecologico", "ecológico", "エコフレンドリー", "オーガニック",
 ])
 
 # 5) 绝对化 / 排名 / 测试宣称
@@ -92,6 +98,11 @@ add("绝对化或排名", [
     "testsieg", "test", "günstigste", "billigste", "ultimativer", "perfekt", "weltbeste",
     "unschlagbar", "100%", "100 %", "garantiert", "lebenslange garantie", "geld zurück",
     "geld-zurück",
+    # EN / FR / IT / ES / JA
+    "best seller", "bestseller", "100% guarantee", "100% guaranteed",
+    "meilleur vendeur", "100% garantie", "miglior venditore", "garanzia 100%",
+    "más vendido", "mas vendido", "garantía 100%", "garantia 100%",
+    "最安値", "100%保証", "100% 保証", "１００％保証",
 ])
 
 # 6) 促销 / 价格 / 免费 / 库存紧迫
@@ -99,6 +110,9 @@ add("促销价格词", [
     "gratis", "kostenlos", "gutschein", "rabatt", "sale", "angebot", "ausverkauf",
     "black friday", "cyber monday", "prime day", "aktion", "sparen", "preis",
     "preisfehler", "fehlerpreis", "schnäppchen", "schnaeppchen",
+    # EN / FR / IT / ES / JA
+    "free shipping", "free delivery", "livraison gratuite", "spedizione gratuita",
+    "envío gratis", "envio gratis", "送料無料",
 ])
 
 # 7) 平台 / 渠道 / 站外导流
@@ -137,8 +151,10 @@ wie wir zur the and by for i like of on or to with you your have haves was were 
 # 11) 单词/词组长度上限：超长长尾在后台搜索词里只占额度，不带来转化
 MAX_PHRASE_LEN = 60
 
-# 允许字符（德语字母、数字、空格与常见连接符；% 仅用于材质成分，其余 100% 由规则拦截）
-ALLOWED_CHARS = re.compile(r"^[a-zäöüß0-9 &/\-.,+×*()'’%]+$")
+# 允许字符（拉丁字母含重音符号、数字、空格与常见连接符；% 仅用于材质成分，其余 100% 由规则拦截）
+ALLOWED_CHARS = re.compile(r"^[a-zà-öø-ÿœšžÿß0-9 &/\-.,+×*()'’%]+$")
+ALLOWED_CHARS_JA = re.compile(r"^[a-zà-öø-ÿœšžÿß0-9\u3040-\u30ff\u4e00-\u9fffー・ &/\-.,+×*()'’%]+$")
+_CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 
 
 _MATERIAL_PCT_RE = re.compile(
@@ -148,30 +164,39 @@ _MATERIAL_PCT_RE = re.compile(
 )
 
 
-def check(phrase):
-    """返回剔除原因；None 表示通过。"""
+def check(phrase, language=None):
+    """返回剔除原因；None 表示通过。支持可选 language（de/en/fr/it/es/ja）。"""
     p = str(phrase or "").strip()
     if not p:
         return "无有效字符"
     low = p.lower()
     if len(p) > MAX_PHRASE_LEN:
         return "超长（>60 字符）"
-    if not ALLOWED_CHARS.match(low):
-        return "含中文/乱码/非法字符"
+    # 优先匹配违禁规则，确保即使未显式传 language="ja" 也能精准报出日文/多语种违规原因
     for reason, w in RULES:
         if w in ("100%", "100 %"):
             if _MATERIAL_PCT_RE.search(low):
                 return reason
             continue
-        pat = r"(?<![a-zäöüß0-9])" + re.escape(w) + r"(?![a-zäöüß0-9])"
-        if re.search(pat, low):
-            return reason
+        if _CJK_RE.search(w):
+            if w in low:
+                return reason
+        else:
+            pat = r"(?<![a-zà-öø-ÿœšžÿß0-9])" + re.escape(w) + r"(?![a-zà-öø-ÿœšžÿß0-9])"
+            if re.search(pat, low):
+                return reason
+    is_ja = str(language or "").strip().lower().startswith("ja")
+    allowed = ALLOWED_CHARS_JA if is_ja else ALLOWED_CHARS
+    if not allowed.match(low):
+        return "含中文/乱码/非法字符"
     # 保留连字符服装合成词（t-shirt / v-ausschnitt / v-neck / a-linie / u-ausschnitt 等）整体不拆碎
-    tokens = [t.strip("-") for t in re.split(r"[^a-zäöüß0-9\-]+", low) if t.strip("-")]
+    tokens = [t.strip("-") for t in re.split(r"[^a-zà-öø-ÿœšžÿß0-9\u3040-\u30ff\u4e00-\u9fffー\-]+", low) if t.strip("-")]
     if not tokens:
         return "无有效字符"
+    if is_ja:
+        return None
     def _is_stray_letter(tok):
-        if re.fullmatch(r"[a-zäöüß]-[a-zäöüß]{2,}", tok):
+        if re.fullmatch(r"[a-zà-öø-ÿœšžÿß]-[a-zà-öø-ÿœšžÿß]{2,}", tok):
             return False
         parts = [p for p in tok.split("-") if p]
         return any(len(p) == 1 and p.isalpha() and p not in ("x", "s", "m", "l") for p in parts)

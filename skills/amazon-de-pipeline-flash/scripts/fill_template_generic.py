@@ -46,6 +46,33 @@ MAKER_EMAIL_LABEL_SUBS = (
     "adresse électronique du fabricant", "indirizzo e-mail o elettronico del produttore",
     "correo electrónico del fabricante",
 )
+_YES_BY_SITE = {
+    "DE": ("Ja", "Yes", "True", "Wahr"),
+    "FR": ("Oui", "Yes", "True", "Vrai"),
+    "IT": ("Sì", "Si", "Yes", "True"),
+    "ES": ("Sí", "Si", "Yes", "True"),
+    "JP": ("はい", "Yes", "True"),
+}
+_ALL_YES = ("Ja", "Oui", "Sì", "Si", "Sí", "はい", "Yes", "True", "Wahr", "Vrai")
+
+
+def _resolve_yes_value(tpl, col, site_code):
+    """先按模板 Valid Values 匹配肯定值；无枚举表时按站点语言兜底（DE Ja / FR Oui / IT Sì / ES Sí / EN Yes）。"""
+    prefs = _YES_BY_SITE.get(site_code, ("Yes", "True"))
+    if col is not None:
+        lab = tpl.label.get(col, "")
+        vs = tpl.valid.get(lab)
+        if vs:
+            for cand in prefs:
+                if cand in vs:
+                    return cand
+            vs_low = {str(x).strip().lower(): x for x in vs}
+            for cand in prefs + _ALL_YES:
+                hit = vs_low.get(cand.lower())
+                if hit is not None:
+                    return hit
+            return None
+    return prefs[0]
 
 
 def num(v):
@@ -250,7 +277,10 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
         put(row, C("country_of_origin#1.value"), ORIGIN)
         if gpsr_req:
             put(row, C("dsa_responsible_party_address#1.value"), MAIL)
-            put(row, C("gpsr_safety_attestation#1.value"), "Ja" if site_code == "DE" else "Yes")
+            att_col = C("gpsr_safety_attestation#1.value")
+            att_val = _resolve_yes_value(tpl, att_col, site_code)
+            if att_col is not None and att_val is not None:
+                put(row, att_col, att_val, tag="gpsr_safety_attestation")
             maker_col = (resolve_col("gpsr_manufacturer_reference#1.gpsr_manufacturer_email_address")
                          or resolve_col("gpsr_manufacturer_email_address"))
             if maker_col is None:

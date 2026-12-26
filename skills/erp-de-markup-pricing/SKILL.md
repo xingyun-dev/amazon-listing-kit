@@ -5,7 +5,7 @@ description: 单组入口——从 ERP 产品表「亚马逊建议价」提取�
 
 # DE 报价提取与倍率 + 尾数定价（单组入口）
 
-本 Skill 只是 `erp-columns-builder` 的单组入口，**脚本统一走 builder 的 `build_erp_columns.py`**；本目录 `legacy/` 下的旧脚本已停用。
+本 Skill 只是 `erp-columns-builder` 的单组入口，**脚本统一走 builder 的 `build_erp_columns.py`**（旧版脚本已移除）。
 
 ## 1. 参数口径（默认值已定，先确认再用）
 

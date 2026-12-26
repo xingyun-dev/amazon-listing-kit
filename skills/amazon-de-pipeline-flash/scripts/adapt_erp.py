@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """万能第三方 ERP 产品表自动适配转换器（adapt_erp.py）。
 
@@ -27,12 +27,18 @@ import json
 import os
 import re
 import sys
+import zipfile
 from collections import OrderedDict
 from pathlib import Path
 
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+
+try:
+    from openpyxl.drawing.image import Image as XLImage
+except Exception:  # pragma: no cover
+    XLImage = None
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -171,8 +177,18 @@ EXTRA_IMG_PATTERNS = {
 }
 
 UNIT_CLEAN_RE = re.compile(r"[\s_\-()（）]+")
-NUM_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
-URL_SPLIT_RE = re.compile(r"[\n\r,;|]+")
+NUM_RE = re.compile(r"-?(?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,])")
+CURRENCY_STRIP_RE = re.compile(
+    r"(?:CA\$|AU\$|US\$|C\$|A\$|EUR|USD|GBP|JPY|CAD|AUD|€|\$|£|¥|￥|円)",
+    re.I,
+)
+INLINE_UNIT_RE = re.compile(
+    r"(?<![A-Za-z])(kg|千克|公斤|lbs?|磅|oz|盎司|mm|毫米|cm|厘米|inches|inch|英寸|in|g|克|m|米)(?![A-Za-z])",
+    re.I,
+)
+URL_SPLIT_RE = re.compile(r"[\n\r;|]+|,(?=\s*https?://)", re.I)
+SCI_EAN_RE = re.compile(r"^\s*\d+(?:\.\d+)?[eE]\+?\d+\s*$")
+EAN_HEADER_RE = re.compile(r"(?:^|[^a-z])(?:ean|gtin|upc|isbn|barcode)(?:$|[^a-z])|条码|条形码", re.I)
 
 
 def _norm_key(s) -> str:
@@ -183,32 +199,77 @@ def _is_empty(v) -> bool:
     return v is None or str(v).strip() == ""
 
 
-def _parse_float(v):
+def _parse_value_and_unit(v) -> tuple[float | None, str]:
+    """剥离币种符号/代码与空格，解析欧/英式千分位小数，并顺手提取格内单位后缀。"""
     if v is None or isinstance(v, bool):
-        return None
+        return None, ""
     if isinstance(v, (int, float)):
-        return float(v)
-    s = str(v).strip().replace("\xa0", " ").replace(" ", "")
-    if not s:
-        return None
-    # 兼容欧式 19,34 与千分位 1,299.00
-    if "," in s and "." in s:
-        if s.rfind(",") > s.rfind("."):
-            s = s.replace(".", "").replace(",", ".")
-        else:
-            s = s.replace(",", "")
-    elif "," in s:
-        if re.match(r"^-?\d+,\d{1,2}$", s):
-            s = s.replace(",", ".")
-        else:
-            s = s.replace(",", "")
+        return float(v), ""
+    raw = str(v).strip().replace("\xa0", " ")
+    if not raw:
+        return None, ""
+    cleaned = CURRENCY_STRIP_RE.sub("", raw)
+    unit = ""
+    um = INLINE_UNIT_RE.search(cleaned)
+    if um:
+        unit = um.group(1).lower()
+    s = cleaned.replace(" ", "")
     m = NUM_RE.search(s)
     if not m:
-        return None
+        return None, unit
+    tok = m.group(0)
+    # 兼容欧式 19,99 / 1.299,00 与英式千分位 1,980 / 1,299.00
+    if "," in tok and "." in tok:
+        if tok.rfind(",") > tok.rfind("."):
+            tok = tok.replace(".", "").replace(",", ".")
+        else:
+            tok = tok.replace(",", "")
+    elif "," in tok:
+        if tok.count(",") > 1 or re.match(r"^-?\d{1,3},\d{3}$", tok):
+            tok = tok.replace(",", "")
+        elif re.match(r"^-?\d+,\d{1,2}$", tok):
+            tok = tok.replace(",", ".")
+        else:
+            tok = tok.replace(",", "")
+    elif "." in tok:
+        if tok.count(".") > 1:
+            tok = tok.replace(".", "")
     try:
-        return float(m.group(0))
+        return float(tok), unit
     except ValueError:
-        return None
+        return None, unit
+
+
+def _parse_float(v, return_unit: bool = False):
+    num, unit = _parse_value_and_unit(v)
+    if return_unit:
+        return num, unit
+    return num
+
+
+def _inline_unit_factor(unit: str, kind: str) -> tuple[float, str]:
+    u = str(unit or "").strip().lower()
+    if not u:
+        return 1.0, ""
+    if kind == "weight":
+        if u in ("kg", "千克", "公斤"):
+            return 1000.0, "kg->g(×1000)"
+        if u in ("lb", "lbs", "磅"):
+            return 453.59237, "lb->g(×453.59)"
+        if u in ("oz", "盎司"):
+            return 28.34952, "oz->g(×28.35)"
+        if u in ("g", "克"):
+            return 1.0, "g"
+    elif kind == "dim":
+        if u in ("cm", "厘米"):
+            return 1.0, "cm"
+        if u in ("mm", "毫米"):
+            return 0.1, "mm->cm(÷10)"
+        if u in ("m", "米"):
+            return 100.0, "m->cm(×100)"
+        if u in ("in", "inch", "inches", "英寸"):
+            return 2.54, "in->cm(×2.54)"
+    return 1.0, ""
 
 
 def _detect_unit_factor(header_name: str, kind: str) -> tuple[float, str]:
@@ -222,15 +283,81 @@ def _detect_unit_factor(header_name: str, kind: str) -> tuple[float, str]:
             return 28.34952, "oz->g(×28.35)"
         return 1.0, ""
     if kind == "dim":
-        if any(tok in low for tok in ("mm", "毫米")):
+        # 先判 cm/厘米/mm/毫米，再判独立 inch/in，避免 "Length in cm" 被误判为英寸
+        if any(tok in low for tok in ("cm", "厘米", "centimeter", "centimetre")):
+            return 1.0, ""
+        if any(tok in low for tok in ("mm", "毫米", "millimeter", "millimetre")):
             return 0.1, "mm->cm(÷10)"
-        if re.search(r"(?:^|[\s(_（])(?:in|inch|inches|英寸)(?:$|[\s)_）])", low):
+        cleaned = re.sub(
+            r"\bin\s+(?:cm|mm|m|centimet(?:er|re)s?|millimet(?:er|re)s?|厘米|毫米|米)\b",
+            " ",
+            low,
+        )
+        if re.search(r"(?:^|[\s(_（])(?:in|inch|inches|英寸)(?:$|[\s)_）])", cleaned):
             return 2.54, "in->cm(×2.54)"
         return 1.0, ""
     return 1.0, ""
 
 
-def _read_excel_rows(path: Path) -> tuple[list[str], list[list], str]:
+def _has_xlsx_images(raw: bytes) -> bool:
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw), "r") as zf:
+            return any(
+                n.startswith("xl/drawings/") or n.startswith("xl/media/")
+                for n in zf.namelist()
+            )
+    except Exception:
+        return False
+
+
+def _build_header_alias_set() -> set[str]:
+    s: set[str] = set()
+    for aliases in FIELD_ALIASES.values():
+        for a in aliases:
+            s.add(_norm_key(a))
+    for a in MULTI_IMG_ALIASES:
+        s.add(_norm_key(a))
+    for a in MAIN_IMG_ALIASES:
+        s.add(_norm_key(a))
+    for pats in EXTRA_IMG_PATTERNS.values():
+        for a in pats:
+            s.add(_norm_key(a))
+    for extra in ("ean", "gtin", "upc", "barcode", "条码", "条形码"):
+        s.add(_norm_key(extra))
+    return s
+
+
+_HEADER_ALIAS_KEYS = _build_header_alias_set()
+
+
+def _detect_header_index(non_empty_numbered: list[tuple[int, list]]) -> int:
+    """在前 5 行非空行中自动探测真实表头行（跳过第 1 行合并横幅标题）。"""
+    limit = min(5, len(non_empty_numbered))
+    if limit <= 1:
+        return 0
+    best_i = 0
+    best_score = -1e9
+    for i in range(limit):
+        _, row = non_empty_numbered[i]
+        vals = [str(v).strip() for v in row if not _is_empty(v)]
+        if not vals:
+            continue
+        uniq = {_norm_key(v) for v in vals if _norm_key(v)}
+        alias_hits = sum(1 for k in uniq if k in _HEADER_ALIAS_KEYS)
+        score = alias_hits * 5.0 + len(uniq) * 0.5
+        if len(vals) == 1:
+            score -= 10.0
+        if score > best_score:
+            best_score = score
+            best_i = i
+    return best_i
+
+
+def _read_excel_rows(
+    path: Path,
+    sheet: str = "",
+    drop_images: bool = False,
+) -> tuple[list[str], list[list], str, dict]:
     raw = path.read_bytes()
     if raw.startswith(OLE2_MAGIC):
         raise SystemExit(
@@ -240,28 +367,82 @@ def _read_excel_rows(path: Path) -> tuple[list[str], list[list], str]:
     if not raw.startswith(ZIP_MAGIC):
         raise SystemExit(f"[错误] 无法识别的表格文件格式（非 xlsx/伪装 xls）: {path}")
 
-    wb = openpyxl.load_workbook(io.BytesIO(raw), data_only=True, read_only=True)
+    has_img_parts = _has_xlsx_images(raw)
+    load_images = has_img_parts and (not drop_images)
+    warnings_list: list[str] = []
+    images_meta: list[dict] = []
+    row_heights: dict[int, float] = {}
+
+    wb = openpyxl.load_workbook(
+        io.BytesIO(raw),
+        data_only=True,
+        read_only=not load_images,
+    )
     try:
-        ws = wb.worksheets[0]
+        if sheet:
+            if sheet not in wb.sheetnames:
+                raise SystemExit(f"[错误] 找不到工作表: {sheet!r}（可选: {wb.sheetnames}）")
+            ws = wb[sheet]
+        else:
+            ws = wb.worksheets[0]
         sheet_name = ws.title
-        all_rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        all_rows = [(i + 1, list(r)) for i, r in enumerate(ws.iter_rows(values_only=True))]
+        if load_images:
+            row_heights = {
+                int(rk): float(rd.height)
+                for rk, rd in ws.row_dimensions.items()
+                if rd.height is not None
+            }
+            for idx, img in enumerate(getattr(ws, "_images", [])):
+                try:
+                    data = img._data()
+                    if not data:
+                        raise ValueError("图片二进制为空")
+                    fr = getattr(img.anchor, "_from", None)
+                    if fr is None:
+                        raise ValueError("缺少锚点 _from")
+                    images_meta.append({
+                        "src_row": int(fr.row) + 1,
+                        "src_col": int(fr.col),
+                        "data": bytes(data),
+                        "width": getattr(img, "width", None),
+                        "height": getattr(img, "height", None),
+                        "row_height": row_heights.get(int(fr.row) + 1),
+                    })
+                except Exception as exc:
+                    warnings_list.append(f"第 {idx + 1} 张浮动图片读取失败，已跳过：{exc}")
     finally:
         wb.close()
 
-    # 跳过开头全空行
-    non_empty = [r for r in all_rows if any(not _is_empty(v) for v in r)]
+    # 保留真实 1-based Excel 行号，跳过全空行
+    non_empty = [(rno, r) for rno, r in all_rows if any(not _is_empty(v) for v in r)]
     if not non_empty:
         raise SystemExit(f"[错误] 表格为空: {path}")
 
-    hdr = [("" if v is None else str(v).strip()) for v in non_empty[0]]
+    hdr_pos = _detect_header_index(non_empty)
+    hdr_row_num, hdr_raw = non_empty[hdr_pos]
+    if hdr_pos > 0:
+        warnings_list.append(f"已自动跳过前 {hdr_pos} 行非表头内容（如合并横幅标题），使用第 {hdr_row_num} 行作为表头。")
+
+    data_items = non_empty[hdr_pos + 1:]
+    hdr = [("" if v is None else str(v).strip()) for v in hdr_raw]
     width = len(hdr)
     while width > 0 and hdr[width - 1] == "" and all(
-        (width - 1 >= len(r)) or _is_empty(r[width - 1]) for r in non_empty[1:]
+        (width - 1 >= len(r)) or _is_empty(r[width - 1]) for _, r in data_items
     ):
         width -= 1
     hdr = hdr[:width]
-    rows = [(r + [None] * width)[:width] for r in non_empty[1:]]
-    return hdr, rows, sheet_name
+    row_numbers = [rno for rno, _ in data_items]
+    rows = [(r + [None] * width)[:width] for _, r in data_items]
+    meta = {
+        "header_row": hdr_row_num,
+        "row_numbers": row_numbers,
+        "images": images_meta,
+        "row_heights": row_heights,
+        "has_images": has_img_parts,
+        "warnings": warnings_list,
+    }
+    return hdr, rows, sheet_name, meta
 
 
 def _build_mapping(hdr: list[str], site: str, custom_map: dict | None = None) -> dict:
@@ -436,7 +617,17 @@ def _analyze_structure(rows: list[list], sku_i: int | None, parent_i: int | None
     }
 
 
-def _inspect_payload(path: Path, hdr: list[str], rows: list[list], sheet_name: str, mapping_info: dict, price_mode: str) -> dict:
+def _inspect_payload(
+    path: Path,
+    hdr: list[str],
+    rows: list[list],
+    sheet_name: str,
+    mapping_info: dict,
+    price_mode: str,
+    meta: dict | None = None,
+) -> dict:
+    meta = meta or {}
+    warnings_list: list[str] = list(meta.get("warnings") or [])
     site = mapping_info["site"]
     site_prof = load_site_profile(site)
     price_rx = re.compile(get_price_regex(site), re.I)
@@ -447,6 +638,38 @@ def _inspect_payload(path: Path, hdr: list[str], rows: list[list], sheet_name: s
     parent_i = mapped.get("父SKU")
     price_i = mapped.get("亚马逊建议价")
     struct = _analyze_structure(rows, sku_i, parent_i)
+
+    # 检测重复原始 SKU
+    dup_skus: dict[str, int] = {}
+    if sku_i is not None:
+        seen_sku: dict[str, int] = {}
+        for r in rows:
+            s = str(r[sku_i] or "").strip()
+            if not s:
+                continue
+            seen_sku[s] = seen_sku.get(s, 0) + 1
+        dup_skus = {k: v for k, v in seen_sku.items() if v > 1}
+        if dup_skus:
+            sample = ", ".join(f"{k}(×{c})" for k, c in list(dup_skus.items())[:10])
+            warnings_list.append(f"检测到 {len(dup_skus)} 个重复原始 SKU：{sample}")
+
+    # 检测科学计数法 EAN / 条码
+    ean_cols = [i for i, h in enumerate(hdr) if EAN_HEADER_RE.search(str(h or ""))]
+    sci_ean_hits = []
+    for i in ean_cols:
+        for r_idx, r in enumerate(rows):
+            v = r[i] if i < len(r) else None
+            if _is_empty(v):
+                continue
+            sv = str(v).strip()
+            if SCI_EAN_RE.match(sv):
+                excel_rno = (meta.get("row_numbers") or [r_idx + 2] * len(rows))[r_idx]
+                sci_ean_hits.append(f"行{excel_rno}({hdr[i]}={sv})")
+    if sci_ean_hits:
+        warnings_list.append(
+            f"检测到 {len(sci_ean_hits)} 个科学计数法 EAN/条码（可能已在源表丢失精度，请核对原值）："
+            + ", ".join(sci_ean_hits[:10])
+        )
 
     # 检测价格是否需要转换
     price_std_cnt = 0
@@ -499,6 +722,7 @@ def _inspect_payload(path: Path, hdr: list[str], rows: list[list], sheet_name: s
     return {
         "input": str(path),
         "sheet": sheet_name,
+        "header_row": meta.get("header_row", 1),
         "site": site,
         "already_standard": already_standard,
         "structure": struct,
@@ -510,8 +734,26 @@ def _inspect_payload(path: Path, hdr: list[str], rows: list[list], sheet_name: s
         "multi_img_source": hdr[mapping_info["multi_img_idx"]] if mapping_info["multi_img_idx"] is not None else "",
         "unmapped_columns": unmapped_headers,
         "missing_core_columns": missing_core,
+        "duplicate_skus": dup_skus,
+        "scientific_ean_count": len(sci_ean_hits),
+        "source_images": len(meta.get("images") or []),
+        "warnings": warnings_list,
         "notes": mapping_info["notes"],
     }
+
+
+def _normalize_ean_cell(val) -> tuple[object, bool]:
+    """将数字型 EAN 转为纯文本字符串以避免写回 Excel 后变成科学计数法。"""
+    if isinstance(val, bool) or val is None:
+        return val, False
+    if isinstance(val, int):
+        return str(val), True
+    if isinstance(val, float) and val.is_integer():
+        return str(int(round(val))), True
+    s = str(val).strip()
+    if s.isdigit():
+        return s, True
+    return val, False
 
 
 def _convert_and_write(
@@ -521,7 +763,11 @@ def _convert_and_write(
     mapping_info: dict,
     synth_parents: str,
     price_mode: str,
+    meta: dict | None = None,
 ) -> dict:
+    meta = meta or {}
+    row_numbers: list[int] = list(meta.get("row_numbers") or range(2, len(rows) + 2))
+    images_meta: list[dict] = list(meta.get("images") or [])
     site = mapping_info["site"]
     site_prof = load_site_profile(site)
     price_rx = re.compile(get_price_regex(site), re.I)
@@ -538,6 +784,7 @@ def _convert_and_write(
     out_headers.extend(IMAGE_COLS)
     extra_headers = [hdr[i] for i in unmapped_idx]
     out_headers.extend(extra_headers)
+    ean_out_cols = {ci for ci, h in enumerate(out_headers, start=1) if EAN_HEADER_RE.search(str(h or ""))}
 
     w_fac, w_desc = _detect_unit_factor(hdr[mapped["重量(g)"]], "weight") if "重量(g)" in mapped else (1.0, "")
     l_fac, l_desc = _detect_unit_factor(hdr[mapped["长"]], "dim") if "长" in mapped else (1.0, "")
@@ -548,11 +795,31 @@ def _convert_and_write(
     prices_converted = 0
     self_ref_cleared = 0
     unit_rows_converted = 0
+    skipped_url_frags = 0
+    conv_warnings: list[str] = []
 
-    for r in rows:
+    def _convert_measure(val, hdr_fac: float, kind: str, decimals: int):
+        nonlocal unit_rows_converted
+        if _is_empty(val):
+            return val
+        num, inline_u = _parse_value_and_unit(val)
+        if num is None:
+            return val
+        if inline_u:
+            fac, _ = _inline_unit_factor(inline_u, kind)
+            if fac != 1.0 or isinstance(val, str):
+                unit_rows_converted += 1
+                return round(num * fac, decimals)
+        if hdr_fac != 1.0:
+            unit_rows_converted += 1
+            return round(num * hdr_fac, decimals)
+        return val
+
+    for idx_r, r in enumerate(rows):
         # 跳过整行全空
         if all(_is_empty(v) for v in r):
             continue
+        src_rno = row_numbers[idx_r] if idx_r < len(row_numbers) else (idx_r + 2)
         rec: dict[str, object] = {c: None for c in out_headers}
         for std_c, src_idx in mapped.items():
             val = r[src_idx]
@@ -560,31 +827,21 @@ def _convert_and_write(
                 val, chg = _format_price(val, site_prof, price_rx, price_mode)
                 if chg:
                     prices_converted += 1
-            elif std_c == "重量(g)" and w_fac != 1.0:
-                num = _parse_float(val)
-                if num is not None:
-                    val = round(num * w_fac, 1)
-                    unit_rows_converted += 1
-            elif std_c == "长" and l_fac != 1.0:
-                num = _parse_float(val)
-                if num is not None:
-                    val = round(num * l_fac, 2)
-                    unit_rows_converted += 1
-            elif std_c == "宽" and wi_fac != 1.0:
-                num = _parse_float(val)
-                if num is not None:
-                    val = round(num * wi_fac, 2)
-                    unit_rows_converted += 1
-            elif std_c == "高" and h_fac != 1.0:
-                num = _parse_float(val)
-                if num is not None:
-                    val = round(num * h_fac, 2)
-                    unit_rows_converted += 1
+            elif std_c == "重量(g)":
+                val = _convert_measure(val, w_fac, "weight", 1)
+            elif std_c == "长":
+                val = _convert_measure(val, l_fac, "dim", 2)
+            elif std_c == "宽":
+                val = _convert_measure(val, wi_fac, "dim", 2)
+            elif std_c == "高":
+                val = _convert_measure(val, h_fac, "dim", 2)
             rec[std_c] = val
 
-        # 拆分单列多图到 代理链接 1..9
+        # 拆分单列多图到 代理链接 1..9（保全含逗号 CDN URL 并过滤非 http(s) 碎片）
         if multi_img_idx is not None and not _is_empty(r[multi_img_idx]):
-            urls = [u.strip() for u in URL_SPLIT_RE.split(str(r[multi_img_idx])) if u.strip()]
+            raw_urls = [u.strip() for u in URL_SPLIT_RE.split(str(r[multi_img_idx])) if u.strip()]
+            urls = [u for u in raw_urls if u.lower().startswith(("http://", "https://"))]
+            skipped_url_frags += len(raw_urls) - len(urls)
             for img_i, u in enumerate(urls[:9], start=1):
                 rec[f"代理链接 {img_i}"] = u
 
@@ -599,12 +856,12 @@ def _convert_and_write(
             rec["父SKU"] = None
             self_ref_cleared += 1
 
-        converted_rows.append(rec)
+        converted_rows.append((src_rno, rec))
 
     # 自动合成缺失的父体行（SPU 模式）
-    existing_skus = {str(rec.get("SKU") or "").strip() for rec in converted_rows if rec.get("SKU") is not None}
+    existing_skus = {str(rec.get("SKU") or "").strip() for _, rec in converted_rows if rec.get("SKU") is not None}
     ref_order: OrderedDict[str, list[dict]] = OrderedDict()
-    for rec in converted_rows:
+    for _, rec in converted_rows:
         par = str(rec.get("父SKU") or "").strip()
         if par and par not in existing_skus:
             ref_order.setdefault(par, []).append(rec)
@@ -615,11 +872,11 @@ def _convert_and_write(
     elif synth_parents == "auto" and ref_order:
         need_synth = True
 
-    final_rows: list[tuple[dict, bool]] = []
+    final_rows: list[tuple[int | None, dict, bool]] = []
     synth_count = 0
     if need_synth:
         emitted_parents: set[str] = set()
-        for rec in converted_rows:
+        for src_rno, rec in converted_rows:
             par = str(rec.get("父SKU") or "").strip()
             if par and par in ref_order and par not in emitted_parents:
                 kids = ref_order[par]
@@ -634,14 +891,14 @@ def _convert_and_write(
                     prec[site_color_col] = ",".join(colors)
                 if sizes:
                     prec["尺寸"] = ",".join(sizes)
-                final_rows.append((prec, True))
+                final_rows.append((None, prec, True))
                 emitted_parents.add(par)
                 synth_count += 1
             is_par = _is_empty(rec.get("父SKU"))
-            final_rows.append((rec, is_par))
+            final_rows.append((src_rno, rec, is_par))
     else:
-        for rec in converted_rows:
-            final_rows.append((rec, _is_empty(rec.get("父SKU"))))
+        for src_rno, rec in converted_rows:
+            final_rows.append((src_rno, rec, _is_empty(rec.get("父SKU"))))
 
     # 写出标准 xlsx
     wb = openpyxl.Workbook()
@@ -664,16 +921,54 @@ def _convert_and_write(
         c.border = border
 
     sku_col_1 = 1
-    for r_idx, (rec, is_par) in enumerate(final_rows, start=2):
+    src_to_out_row: dict[int, int] = {}
+    for r_idx, (src_rno, rec, is_par) in enumerate(final_rows, start=2):
+        if src_rno is not None:
+            src_to_out_row[src_rno] = r_idx
         row_vals = [rec.get(h) for h in out_headers]
         ws.append(row_vals)
         for ci in range(1, len(out_headers) + 1):
             c = ws.cell(r_idx, ci)
+            if ci in ean_out_cols and not _is_empty(c.value):
+                ean_val, is_text_ean = _normalize_ean_cell(c.value)
+                c.value = ean_val
+                if is_text_ean:
+                    c.number_format = "@"
             c.border = border
             if is_par:
                 c.font = par_font
                 if ci == sku_col_1:
                     c.fill = par_fill
+
+    # 保留并重锚定浮动缩略图
+    images_preserved = 0
+    images_failed = 0
+    if images_meta:
+        if XLImage is None:
+            conv_warnings.append("当前环境未安装 Pillow/openpyxl 图像依赖，无法写回浮动缩略图。")
+            images_failed = len(images_meta)
+        else:
+            thumb_col_1 = (out_headers.index("产品缩略图") + 1) if "产品缩略图" in out_headers else 3
+            for im in images_meta:
+                target_row = src_to_out_row.get(im["src_row"])
+                if target_row is None:
+                    images_failed += 1
+                    conv_warnings.append(f"原第 {im['src_row']} 行缩略图无对应输出数据行，已跳过。")
+                    continue
+                try:
+                    xl_img = XLImage(io.BytesIO(im["data"]))
+                    if im.get("width"):
+                        xl_img.width = im["width"]
+                    if im.get("height"):
+                        xl_img.height = im["height"]
+                    target_col_letter = get_column_letter(thumb_col_1)
+                    ws.add_image(xl_img, f"{target_col_letter}{target_row}")
+                    if im.get("row_height"):
+                        ws.row_dimensions[target_row].height = im["row_height"]
+                    images_preserved += 1
+                except Exception as exc:
+                    images_failed += 1
+                    conv_warnings.append(f"原第 {im['src_row']} 行缩略图写回失败：{exc}")
 
     for ci, h in enumerate(out_headers, start=1):
         w = 16
@@ -695,6 +990,9 @@ def _convert_and_write(
     wb.save(out_path)
     wb.close()
 
+    if skipped_url_frags:
+        conv_warnings.append(f"已过滤 {skipped_url_frags} 个非 http(s) 图片链接碎片。")
+
     return {
         "output": str(out_path),
         "input_rows": len(converted_rows),
@@ -703,6 +1001,10 @@ def _convert_and_write(
         "self_ref_cleared": self_ref_cleared,
         "prices_converted": prices_converted,
         "unit_rows_converted": unit_rows_converted,
+        "images_preserved": images_preserved,
+        "images_failed": images_failed,
+        "skipped_url_fragments": skipped_url_frags,
+        "warnings": conv_warnings,
         "unit_notes": [x for x in (w_desc, l_desc, wi_desc, h_desc) if x],
         "kept_extra_columns": extra_headers,
     }
@@ -729,16 +1031,22 @@ def _print_inspect(info: dict) -> None:
         print("\n[提示] 暂未识别到的核心列: " + ", ".join(info["missing_core_columns"]))
     if info["unmapped_columns"]:
         print("原样保留在表尾的额外列: " + ", ".join(info["unmapped_columns"]))
+    if info.get("warnings"):
+        print("\n[告警]")
+        for w in info["warnings"]:
+            print(f"  - {w}")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="万能第三方 ERP 产品表自动适配转换器")
     ap.add_argument("--input", required=True, help="输入表格路径（.xlsx 或伪装 .xls）")
     ap.add_argument("--output", default="", help="输出标准表路径（--inspect 模式下可省略）")
+    ap.add_argument("--sheet", default="", help="可选：指定工作表名称（默认读取第一个工作表）")
     ap.add_argument("--site", default="", help="目标站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
     ap.add_argument("--map", default="", dest="map_file", help="可选：自定义列映射 JSON（{\"原列名\": \"标准列名\"}）")
     ap.add_argument("--inspect", action="store_true", help="仅检测与输出列映射对照，不写文件")
     ap.add_argument("--json", action="store_true", help="输出 JSON 格式结果")
+    ap.add_argument("--drop-images", action="store_true", help="显式丢弃源表中的浮动缩略图（默认保留并重锚定）")
     ap.add_argument("--synth-parents", choices=("auto", "always", "never"), default="auto",
                     help="仅子体+SPU 无独立父行时自动合成父体行（默认 auto）")
     ap.add_argument("--price-mode", choices=("auto", "numeric", "keep"), default="auto",
@@ -755,9 +1063,13 @@ def main() -> int:
     if args.map_file:
         custom_map = json.loads(Path(args.map_file).read_text(encoding="utf-8"))
 
-    hdr, rows, sheet_name = _read_excel_rows(in_path)
+    hdr, rows, sheet_name, meta = _read_excel_rows(
+        in_path,
+        sheet=args.sheet,
+        drop_images=args.drop_images,
+    )
     mapping_info = _build_mapping(hdr, site, custom_map=custom_map)
-    info = _inspect_payload(in_path, hdr, rows, sheet_name, mapping_info, args.price_mode)
+    info = _inspect_payload(in_path, hdr, rows, sheet_name, mapping_info, args.price_mode, meta=meta)
 
     if args.inspect:
         if args.json:
@@ -771,8 +1083,9 @@ def main() -> int:
         return 2
 
     out_path = Path(args.output).resolve()
-    res = _convert_and_write(out_path, hdr, rows, mapping_info, args.synth_parents, args.price_mode)
-    payload = {**info, "convert": res}
+    res = _convert_and_write(out_path, hdr, rows, mapping_info, args.synth_parents, args.price_mode, meta=meta)
+    all_warnings = list(info.get("warnings") or []) + list(res.get("warnings") or [])
+    payload = {**info, "warnings": all_warnings, "convert": res}
     if args.json:
         print(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
@@ -783,6 +1096,12 @@ def main() -> int:
         print(f"价格标准化   : {res['prices_converted']} 格")
         if res["unit_rows_converted"]:
             print(f"单位换算格数 : {res['unit_rows_converted']}")
+        if res["images_preserved"] or res["images_failed"]:
+            print(f"浮动缩略图   : 保留 {res['images_preserved']} 张，跳过/失败 {res['images_failed']} 张")
+        if res.get("warnings"):
+            print("[转换告警]")
+            for w in res["warnings"]:
+                print(f"  - {w}")
     return 0
 
 

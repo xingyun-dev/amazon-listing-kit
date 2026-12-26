@@ -7,7 +7,7 @@ description: 给 ERP/亚马逊产品表一次插入两组派生列：①自定�
 
 一套插入引擎，两组列定义。两组同时要时**只做一次插入、一轮列宽重建、一轮图片锚点位移、一轮自检**，不要连跑两遍。
 
-> 本 Skill 是这两组列的唯一权威实现。`custom-sku-prefix-columns`、`erp-de-markup-pricing` 只是它的单组入口，脚本都指向这里；它们的 `legacy/` 脚本已停用，别再去调用。
+> 本 Skill 是这两组列的唯一权威实现。`custom-sku-prefix-columns`、`erp-de-markup-pricing` 只是它的单组入口，脚本都指向这里（旧版独立脚本已移除）。
 
 ## 1. 先问齐参数（缺一项不动手）
 

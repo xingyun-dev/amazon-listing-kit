@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """首次使用交互式配置向导（纯标准库，跨平台）。
 
@@ -95,8 +95,19 @@ def extract_prefix_letters(cfg: dict) -> str:
     return m.group(1).upper() if m else "SHOP"
 
 
-def calc_demo_price(base_price: float, ratio: float, multiplier: float, tail: float, freight: float) -> float:
-    return math.trunc(base_price / ratio * multiplier) + tail + freight
+def calc_demo_price(
+    base_price: float,
+    ratio: float,
+    multiplier: float,
+    tail: float,
+    freight: float,
+    currency_decimals: int = 2,
+) -> float:
+    """按口径 1 计算展示售价：trunc(建议价 ÷ 比例 × 倍率) + 尾数 − 运费。"""
+    val = math.trunc(base_price / ratio * multiplier) + tail - freight
+    if int(currency_decimals) == 0:
+        return int(round(val))
+    return round(val, int(currency_decimals))
 
 
 def get_site_info(site_code: str) -> dict:
@@ -107,8 +118,10 @@ def show_status(cfg: dict) -> int:
     site_code = sp.get_site_code(explicit=cfg.get("站点"))
     site_info = get_site_info(site_code)
     currency = site_info.get("currency", "EUR")
+    currency_decimals = int(site_info.get("currency_decimals", 0 if currency == "JPY" else 2))
     gpsr_req = bool(site_info.get("gpsr_required", True))
     site_name = site_info.get("name_zh", site_code)
+    ni_note = str(site_info.get("gpsr_ni_note") or "").strip()
 
     b = cfg.get("品牌与主体", {})
     p = cfg.get("定价", {})
@@ -135,6 +148,8 @@ def show_status(cfg: dict) -> int:
     print(f"配置文件       : {CFG_PATH}")
     print(f"目标站点       : {site_code}（{site_name} / {site_info.get('domain', '')} / 币种={currency}）")
     print(f"GPSR 合规要求  : {'必需（欧盟站点，需填 2 个有效邮箱）' if gpsr_req else '可选（非欧盟站点，可留空）'}")
+    if ni_note:
+        print(f"北爱尔兰提醒   : {ni_note}")
     print(f"品牌           : {brand} {'[待修改占位值]' if brand in ('', 'YOUR_BRAND') else '[已配置]'}")
     print(f"制造商         : {mfr} {'[待修改占位值]' if mfr in ('', 'YOUR_BRAND') else '[已配置]'}")
     print(f"原产国         : {origin}")
@@ -153,10 +168,15 @@ def show_status(cfg: dict) -> int:
     else:
         print(f"GPSR 邮箱      : {emails!r} [数量不足 2 个]")
     sample_base = 3000.0 if currency == "JPY" else 20.0
-    demo = calc_demo_price(sample_base, ratio, mult, tail, freight)
+    demo = calc_demo_price(sample_base, ratio, mult, tail, freight, currency_decimals=currency_decimals)
+    fmt = f"{{:.{currency_decimals}f}}"
     print(
         f"定价公式参数   : 比例={ratio}, 倍率={mult}, 尾数={tail}, 运费={freight} "
-        f"(试算 {site_code}={sample_base:.2f} -> {demo:.2f} {currency})"
+        f"(口径 1 试算 {site_code}={fmt.format(sample_base)} -> {fmt.format(demo)} {currency})"
+    )
+    print(
+        "定价参考提示   : 0.19 ÷ 0.25 = 0.76 仅为历史参考系数（并非加价 19%），"
+        "请按各站点 VAT、平台佣金、头尾程运费与目标毛利自行测算。"
     )
     print(f"SKU 前缀示例   : {prefix}")
     if placeholders:
@@ -247,6 +267,8 @@ def apply_updates(
     site_code = sp.get_site_code(explicit=site if site is not None else cfg.get("站点"))
     site_info = get_site_info(site_code)
     gpsr_req = bool(site_info.get("gpsr_required", True))
+    currency = site_info.get("currency", "EUR")
+    currency_decimals = int(site_info.get("currency_decimals", 0 if currency == "JPY" else 2))
 
     if not brand:
         raise ValueError("品牌名不能为空")
@@ -262,6 +284,8 @@ def apply_updates(
             raise ValueError(f"GPSR 制造商邮箱格式无效: {email_mfr}")
     if ratio <= 0 or multiplier <= 0:
         raise ValueError("定价比例与倍率必须大于 0")
+    if currency_decimals == 0 and not float(tail).is_integer():
+        raise ValueError(f"站点 {site_code}（{currency}）为零小数币种，尾数必须为整数（如 0），当前: {tail}")
     if not PREFIX_LETTERS_RE.match(sku_prefix):
         raise ValueError(f"SKU 前缀字母应为 2-12 位英文字母，当前: {sku_prefix}")
 
@@ -294,7 +318,7 @@ def apply_updates(
     cfg.setdefault("定价", {})
     cfg["定价"]["比例"] = ratio
     cfg["定价"]["倍率"] = multiplier
-    cfg["定价"]["尾数"] = tail
+    cfg["定价"]["尾数"] = int(tail) if (currency_decimals == 0 or float(tail).is_integer()) else tail
     cfg["定价"]["运费"] = int(freight) if float(freight).is_integer() else freight
 
     pfx_upper = sku_prefix.upper()
@@ -307,7 +331,7 @@ def apply_updates(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="amazon-de-pipeline-flash-kit 店铺首次配置向导（支持 9 大站点）")
+    ap = argparse.ArgumentParser(description="amazon-listing-kit 店铺首次配置向导（支持 9 大站点）")
     ap.add_argument("--show", action="store_true", help="仅显示当前配置状态（不修改文件）")
     ap.add_argument("--non-interactive", action="store_true", help="非交互模式，配合参数直接写入")
     ap.add_argument("--skip-check", action="store_true", help="保存后跳过 install.py --check")
@@ -359,6 +383,9 @@ def main() -> int:
             return 1
         site_info = get_site_info(site_code)
         gpsr_req = bool(site_info.get("gpsr_required", True))
+        currency = site_info.get("currency", "EUR")
+        currency_decimals = int(site_info.get("currency_decimals", 0 if currency == "JPY" else 2))
+        default_site_tail = site_info.get("default_tail", 0 if currency_decimals == 0 else 0.98)
         brand = _clean(args.brand) if args.brand is not None else cur_brand
         mfr = _clean(args.manufacturer) if args.manufacturer is not None else brand
         origin = _clean(args.origin) if args.origin is not None else cur_origin
@@ -366,7 +393,13 @@ def main() -> int:
         e_mfr = _clean(args.email_mfr) if args.email_mfr is not None else (cur_email_mfr or ("manufacturer@example.com" if gpsr_req else ""))
         ratio = args.ratio if args.ratio is not None else cur_ratio
         mult = args.multiplier if args.multiplier is not None else cur_mult
-        tail = args.tail if args.tail is not None else cur_tail
+        if args.tail is not None:
+            tail = args.tail
+        elif currency_decimals == 0 and not float(cur_tail).is_integer():
+            tail = int(default_site_tail)
+            print(f"[提示] 站点 {site_code}（{currency}）为零小数币种，默认尾数已自动切换为 {tail}。")
+        else:
+            tail = cur_tail
         freight = args.freight if args.freight is not None else cur_freight
         prefix = _clean(args.sku_prefix) if args.sku_prefix is not None else cur_prefix
     else:
@@ -389,7 +422,12 @@ def main() -> int:
         site_info = get_site_info(site_code)
         gpsr_req = bool(site_info.get("gpsr_required", True))
         currency = site_info.get("currency", "EUR")
+        currency_decimals = int(site_info.get("currency_decimals", 0 if currency == "JPY" else 2))
+        default_site_tail = site_info.get("default_tail", 0 if currency_decimals == 0 else 0.98)
         site_name = site_info.get("name_zh", site_code)
+        ni_note = str(site_info.get("gpsr_ni_note") or "").strip()
+        if ni_note:
+            print(f"      提醒：{ni_note}")
 
         print(f"\n[2/4] 品牌与 {'欧盟 GPSR 合规信息（必需）' if gpsr_req else f'主体信息（{site_code} 站 GPSR 邮箱可选）'}")
         brand = prompt_str("品牌名称 (Brand)", cur_brand, lambda s: bool(s.strip()), "品牌名不能为空")
@@ -433,14 +471,28 @@ def main() -> int:
             )
 
         print(f"\n[3/4] {site_name}（{site_code}）定价公式参数（币种：{currency}）")
-        print(f"      公式: 最终展示售价 = 截断({site_code}建议价 ÷ 比例 × 倍率) + 尾数 + 运费")
+        print(f"      口径 1 公式: 最终展示售价 = trunc({site_code}建议价 ÷ 比例 × 倍率) + 尾数 − 运费")
+        print("      重要提示: 0.19 ÷ 0.25 = 0.76 仅为历史参考系数（并非加价 19%），请按各站 VAT、佣金、运费与目标毛利自行测算。")
         ratio = prompt_float("成本占比 / 除数 (比例)", cur_ratio, must_positive=True)
         mult = prompt_float("利润档位 / 乘数 (倍率)", cur_mult, must_positive=True)
-        tail = prompt_float("尾数 (如 0.98 / 0.99)", cur_tail, must_positive=False)
+        tail_default = default_site_tail if (currency_decimals == 0 and not float(cur_tail).is_integer()) else cur_tail
+        if currency_decimals == 0 and tail_default != cur_tail:
+            print(f"      提示：{site_code}（{currency}）为零小数币种，默认尾数已自动切换为 {int(tail_default)}。")
+        while True:
+            tail = prompt_float(
+                "尾数 (如 0；零小数币种须填整数)" if currency_decimals == 0 else "尾数 (如 0.98 / 0.99)",
+                tail_default,
+                must_positive=False,
+            )
+            if currency_decimals == 0 and not float(tail).is_integer():
+                print(f"    [错误] {site_code}（{currency}）为零小数币种，尾数必须为整数（如 0）。")
+                continue
+            break
         freight = prompt_float("统一运费 (无则填 0)", cur_freight, must_positive=False)
         sample_base = 3000.0 if currency == "JPY" else 20.0
-        demo_val = calc_demo_price(sample_base, ratio, mult, tail, freight)
-        print(f"      -> 试算：若 ERP {site_code}建议价 = {sample_base:.2f} {currency}，则最终展示售价 = {demo_val:.2f} {currency}")
+        demo_val = calc_demo_price(sample_base, ratio, mult, tail, freight, currency_decimals=currency_decimals)
+        fmt = f"{{:.{currency_decimals}f}}"
+        print(f"      -> 试算：若 ERP {site_code}建议价 = {fmt.format(sample_base)} {currency}，则最终展示售价 = {fmt.format(demo_val)} {currency}")
 
         print("\n[4/4] 店铺自定义 SKU 前缀字母示例")
         prefix = prompt_str(

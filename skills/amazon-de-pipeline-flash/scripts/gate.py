@@ -1,4 +1,4 @@
-#!/usr/bin/env python
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """交付门禁 gate.py（flash v2.18 并行加速版）：一份命令跑完「模板 → 可上传交付」全部硬检查。
 
@@ -113,14 +113,18 @@ def short(name):
 
 
 def index_sources(src_dir, site=None):
-    """交付目录产品表 -> 自定义SKU 集合（剔除被合并的逗号空壳汇总行）。只要 product_*.xlsx，排除备份/锁文件。"""
+    """交付目录产品表 -> 自定义SKU 集合（剔除被合并的逗号空壳汇总行）。扫描 *.xlsx 并跳过备份/锁/报告表，校验含『自定义SKU』列。"""
     color_cands = list(get_color_cands(site=site)) + ["亚马逊德国站颜色", "颜色"]
+    skip_tokens = ("_备份_", "ImportSkuMap", "预检报告", "交付门禁")
     idx = {}
-    for p in sorted(glob.glob(os.path.join(src_dir, "product_*.xlsx"))):
+    for p in sorted(glob.glob(os.path.join(src_dir, "*.xlsx"))):
         b = os.path.basename(p)
-        if b.startswith("~$") or "_备份_" in b:
+        if b.startswith("~$") or any(tok in b for tok in skip_tokens):
             continue
-        wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+        try:
+            wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+        except Exception:
+            continue
         ws = wb[wb.sheetnames[0]]
         rows = ws.iter_rows(values_only=True)
         try:

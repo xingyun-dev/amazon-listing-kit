@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   doctor:
     strategy:
@@ -69,3 +72,159 @@ jobs:
             --out-dir /tmp/demo_out_erp3 \
             --batch 260101ERP3 \
             --mode apply --prefix USHOP260101
+
+      - name: Regression tests (JP config, adapt_erp edges, JA load_pool, SKU collision, pricing parity)
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, re, shutil, subprocess, sys, tempfile
+          from pathlib import Path
+          import openpyxl
+
+          repo = Path.cwd()
+          flash_scripts = repo / "skills" / "amazon-de-pipeline-flash" / "scripts"
+          erp_scripts = repo / "skills" / "erp-columns-builder" / "scripts"
+          sys.path.insert(0, str(repo))
+          sys.path.insert(0, str(flash_scripts))
+          sys.path.insert(0, str(erp_scripts))
+
+          import adapt_erp
+          import build_erp_columns as bec
+          import fill_copy
+          import setup_config
+
+          with tempfile.TemporaryDirectory() as td:
+              tmp = Path(td)
+
+              # 1) setup_config.py --non-interactive --site JP (isolated temp copy)
+              kit_copy = tmp / "kit"
+              kit_copy.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(repo / "setup_config.py", kit_copy / "setup_config.py")
+              shutil.copytree(
+                  repo / "skills" / "amazon-de-pipeline-flash" / "config",
+                  kit_copy / "skills" / "amazon-de-pipeline-flash" / "config",
+              )
+              shutil.copytree(
+                  flash_scripts / "lib",
+                  kit_copy / "skills" / "amazon-de-pipeline-flash" / "scripts" / "lib",
+              )
+              proc = subprocess.run(
+                  [
+                      sys.executable, str(kit_copy / "setup_config.py"),
+                      "--non-interactive", "--site", "JP",
+                      "--brand", "TESTJP", "--sku-prefix", "JPTEST",
+                      "--skip-check",
+                  ],
+                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+              )
+              assert proc.returncode == 0, f"setup_config JP failed: {proc.stderr}\n{proc.stdout}"
+              cfg_text = (kit_copy / "skills" / "amazon-de-pipeline-flash" / "config" / "口径.yaml").read_text(encoding="utf-8")
+              cfg_jp = json.loads(cfg_text)
+              assert cfg_jp["站点"] == "JP", cfg_jp.get("站点")
+              jp_tail = cfg_jp["定价"]["尾数"]
+              assert jp_tail == 0 and float(jp_tail).is_integer(), f"Expected JP tail=0 integer, got {jp_tail!r}"
+              print("[OK] setup_config JP default tail=0 (integer)")
+
+              # 2) adapt_erp edge cases: 19,99 € -> 19.99 EUR, Length in cm -> x1.0, Cloudinary comma URL
+              factor, _ = adapt_erp._detect_unit_factor("Length in cm", "dim")
+              assert abs(factor - 1.0) < 1e-9, f"Length in cm factor={factor}"
+              cdn_url = "https://res.cloudinary.com/demo/image/upload/w_800,c_fill/sample.jpg"
+              wb_in = openpyxl.Workbook()
+              ws_in = wb_in.active
+              ws_in.append(["SKU", "SPU", "Product Name", "Price", "Color", "Size", "Length(cm)", "Images"])
+              ws_in.append(["S1-B-M", "S1", "Demo Shirt", "19,99 €", "Schwarz", "M", "25", f"{cdn_url},https://example.com/2.jpg"])
+              in_xlsx = tmp / "edge_in.xlsx"
+              out_xlsx = tmp / "edge_out.xlsx"
+              wb_in.save(in_xlsx)
+              p_ad = subprocess.run(
+                  [sys.executable, str(flash_scripts / "adapt_erp.py"), "--input", str(in_xlsx), "--output", str(out_xlsx), "--site", "DE"],
+                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+              )
+              assert p_ad.returncode == 0, f"adapt_erp edge failed: {p_ad.stderr}\n{p_ad.stdout}"
+              wb_out = openpyxl.load_workbook(out_xlsx, data_only=True)
+              ws_out = wb_out.active
+              hdr = [ws_out.cell(1, c).value for c in range(1, ws_out.max_column + 1)]
+              child_row = [ws_out.cell(3, c).value for c in range(1, ws_out.max_column + 1)]
+              row_map = dict(zip(hdr, child_row))
+              assert "19.99 EUR" in str(row_map.get("亚马逊建议价", "")), f"Bad price: {row_map.get('亚马逊建议价')}"
+              assert float(row_map.get("长")) == 25.0, f"Bad length: {row_map.get('长')}"
+              assert row_map.get("代理链接 1") == cdn_url, f"Cloudinary URL broken: {row_map.get('代理链接 1')}"
+              assert row_map.get("代理链接 2") == "https://example.com/2.jpg", f"Second URL broken: {row_map.get('代理链接 2')}"
+              wb_out.close()
+              print("[OK] adapt_erp edges: 19,99 €->19.99 EUR, Length in cm->1.0, Cloudinary comma URL")
+
+              # 3) fill_copy.load_pool(..., language="ja") keeps Japanese kanji
+              pool_dir = tmp / "pool_ja"
+              pool_dir.mkdir()
+              (pool_dir / "A_gjc.txt").write_text("レディース ワイドパンツ 黒\n", encoding="utf-8")
+              wb_ja = openpyxl.Workbook()
+              ws_ja = wb_ja.active
+              ws_ja.title = "250词"
+              ws_ja.append(["レディース ワイドパンツ 黒"])
+              ws_ja.append(["250词表头示例"])
+              wb_ja.save(pool_dir / "A_250词.xlsx")
+              pools = fill_copy.load_pool(str(pool_dir), language="ja")
+              assert "レディース ワイドパンツ 黒" in pools["A"][1], f"JA kanji dropped: {pools}"
+              print("[OK] fill_copy.load_pool(language='ja') keeps Japanese kanji")
+
+              # 4) build_erp_columns --sku-mode strip collision -> non-zero exit + price_regex tests
+              wb_col = openpyxl.Workbook()
+              ws_col = wb_col.active
+              ws_col.append(["SKU", "父SKU", "亚马逊建议价"])
+              ws_col.append(["AB1002", None, "亚马逊-DE：19,99 EUR"])
+              ws_col.append(["CD1002", None, "亚马逊-DE：1.299,00 EUR"])
+              col_in = tmp / "col_in.xlsx"
+              col_out = tmp / "col_out.xlsx"
+              wb_col.save(col_in)
+              p_col = subprocess.run(
+                  [
+                      sys.executable, str(erp_scripts / "build_erp_columns.py"),
+                      "--input", str(col_in), "--output", str(col_out),
+                      "--prefix", "SHOP260101", "--sku-mode", "strip",
+                  ],
+                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+              )
+              assert p_col.returncode != 0, "Expected non-zero exit for SKU strip collision AB1002/CD1002"
+              print("[OK] build_erp_columns --sku-mode strip collision exits non-zero")
+
+              for site, sample, expected in [
+                  ("JP", "亚马逊-JP：¥2,980", 2980.0),
+                  ("US", "亚马逊-US：$1,299.00", 1299.0),
+                  ("DE", "亚马逊-DE：19,99 EUR", 19.99),
+                  ("DE", "亚马逊-DE：1.299,00 EUR", 1299.0),
+              ]:
+                  prof = json.loads((repo / "skills" / "amazon-de-pipeline-flash" / "config" / "sites" / f"{site}.json").read_text(encoding="utf-8"))
+                  m = re.search(prof["price_regex"], sample, re.I)
+                  assert m, f"price_regex failed for {site}: {sample}"
+                  got = bec.parse_price_number(m.group(1), currency=prof.get("currency", ""), currency_decimals=prof.get("currency_decimals", 2))
+                  assert abs(got - expected) < 1e-6, f"{site} {sample}: expected {expected}, got {got}"
+              print("[OK] price_regex + parse_price_number thousand/EU decimal cases")
+
+              # 5) setup_config.calc_demo_price vs build_erp_columns 口径 1 (- freight) parity
+              wb_p = openpyxl.Workbook()
+              ws_p = wb_p.active
+              ws_p.append(["SKU", "父SKU", "亚马逊建议价"])
+              ws_p.append(["SKU1", None, "亚马逊-DE：20.00 EUR"])
+              p_in = tmp / "price_in.xlsx"
+              p_out = tmp / "price_out.xlsx"
+              wb_p.save(p_in)
+              p_pr = subprocess.run(
+                  [
+                      sys.executable, str(erp_scripts / "build_erp_columns.py"),
+                      "--input", str(p_in), "--output", str(p_out),
+                      "--site", "DE", "--ratio", "0.25", "--multiplier", "0.19",
+                      "--tail", "0.98", "--freight", "3.5",
+                  ],
+                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+              )
+              assert p_pr.returncode == 0, f"build_erp_columns pricing failed: {p_pr.stderr}\n{p_pr.stdout}"
+              wb_po = openpyxl.load_workbook(p_out, data_only=True)
+              ws_po = wb_po.active
+              ph = [ws_po.cell(1, c).value for c in range(1, ws_po.max_column + 1)]
+              pv = [ws_po.cell(2, c).value for c in range(1, ws_po.max_column + 1)]
+              pmap = dict(zip(ph, pv))
+              wb_po.close()
+              calc_val = setup_config.calc_demo_price(20.0, 0.25, 0.19, 0.98, 3.5)
+              assert abs(float(pmap["最终展示售价"]) - float(calc_val)) < 1e-6, f"Parity mismatch: erp={pmap['最终展示售价']} vs setup={calc_val}"
+              print(f"[OK] pricing parity (- freight): {calc_val}")
+          PY

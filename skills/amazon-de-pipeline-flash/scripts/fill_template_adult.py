@@ -50,6 +50,61 @@ MAKER_EMAIL_LABEL_SUBS = (
     "adresse électronique du fabricant", "indirizzo e-mail o elettronico del produttore",
     "correo electrónico del fabricante",
 )
+_YES_BY_SITE = {
+    "DE": ("Ja", "Yes", "True", "Wahr"),
+    "FR": ("Oui", "Yes", "True", "Vrai"),
+    "IT": ("Sì", "Si", "Yes", "True"),
+    "ES": ("Sí", "Si", "Yes", "True"),
+    "JP": ("はい", "Yes", "True"),
+}
+_NO_BY_SITE = {
+    "DE": ("Nein", "No", "False", "Falsch"),
+    "FR": ("Non", "No", "False", "Faux"),
+    "IT": ("No", "False"),
+    "ES": ("No", "False"),
+    "JP": ("いいえ", "No", "False"),
+}
+_ALL_YES = ("Ja", "Oui", "Sì", "Si", "Sí", "はい", "Yes", "True", "Wahr", "Vrai")
+_ALL_NO = ("Nein", "Non", "No", "いいえ", "False", "Falsch", "Faux")
+
+
+def _resolve_bool_enum(tpl, col, site_code, truthy):
+    table = _YES_BY_SITE if truthy else _NO_BY_SITE
+    all_cands = _ALL_YES if truthy else _ALL_NO
+    prefs = table.get(site_code, ("Yes", "True") if truthy else ("No", "False"))
+    if col is not None:
+        lab = tpl.label.get(col, "")
+        vs = tpl.valid.get(lab)
+        if vs:
+            for cand in prefs:
+                if cand in vs:
+                    return cand
+            vs_low = {str(x).strip().lower(): x for x in vs}
+            for cand in prefs + all_cands:
+                hit = vs_low.get(cand.lower())
+                if hit is not None:
+                    return hit
+            return None
+    return prefs[0]
+
+
+def _resolve_localized_enum(tpl, col, site_code, candidates, de_default):
+    if col is None:
+        return None
+    if site_code == "DE":
+        return de_default
+    lab = tpl.label.get(col, "")
+    vs = tpl.valid.get(lab)
+    if vs:
+        for cand in candidates:
+            if cand in vs:
+                return cand
+        vs_low = {str(x).strip().lower(): x for x in vs}
+        for cand in candidates:
+            hit = vs_low.get(cand.lower())
+            if hit is not None:
+                return hit
+    return None
 
 
 def num(v):
@@ -349,23 +404,55 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                 put(row, C("generic_keyword#1.value"), g(r, "250词"))
                 put(row, C("lifestyle#1.value"), lifestyle_val)
                 put(row, C("style#1.value"), style_val)
-                put(row, C("department#1.value"), opt("department", "Damen"))
-                put(row, C("target_gender#1.value"), opt("target_gender", "Weiblich"))
-                put(row, C("age_range_description#1.value"), opt("age_range_description", "Erwachsener"))
+                def put_local_enum(col_api, cfg_key, candidates, de_default):
+                    col = C(col_api)
+                    if col is None:
+                        return
+                    explicit = opt(cfg_key, None)
+                    if explicit is not None:
+                        if site_code == "DE":
+                            put(row, col, explicit)
+                        else:
+                            lab = labels.get(col, "")
+                            vs = valid_by_label.get(lab)
+                            if not vs or str(explicit) in vs:
+                                put(row, col, explicit)
+                            else:
+                                fallback = _resolve_localized_enum(tpl, col, site_code, candidates, None)
+                                if fallback is not None:
+                                    put(row, col, fallback)
+                        return
+                    val = _resolve_localized_enum(tpl, col, site_code, candidates, de_default)
+                    if val is not None:
+                        put(row, col, val)
+
+                put_local_enum("department#1.value", "department",
+                               ("Women", "Men", "Girls", "Boys", "Unisex", "Damen", "Herren"), "Damen")
+                put_local_enum("target_gender#1.value", "target_gender",
+                               ("Female", "Male", "Unisex", "Weiblich", "Männlich"), "Weiblich")
+                put_local_enum("age_range_description#1.value", "age_range_description",
+                               ("Adult", "Adulte", "Adulto", "大人", "Erwachsener"), "Erwachsener")
                 put(row, C("fabric_type#1.value"), g(r, "纤维成分(EU Fabric)"))
                 put(row, C("number_of_items#1.value"), opt("number_of_items", 1))
                 it = item_type_cfg.get(cls, next(iter(item_type_cfg.values()))) \
                     if isinstance(item_type_cfg, dict) else item_type_cfg
                 put(row, C("item_type_name#1.value"), it)
-                put(row, C("water_resistance_level#1.value"), opt("water_resistance_level", "Nicht wasserfest"))
-                put(row, C("special_size_type#1.value"), opt("special_size_type", "Standard"))
-                put(row, C("fit_type#1.value"), opt("fit_type", "Regulär"))
+                put_local_enum("water_resistance_level#1.value", "water_resistance_level",
+                               ("Not Water Resistant", "Non résistant à l'eau", "Non resistente all'acqua", "No resistente al agua", "Nicht wasserfest", "非防水"),
+                               "Nicht wasserfest")
+                put_local_enum("special_size_type#1.value", "special_size_type",
+                               ("Standard", "Regular"), "Standard")
+                put_local_enum("fit_type#1.value", "fit_type",
+                               ("Regular", "Classic Fit", "Regulär", "Classique", "Regolare", "Estándar"),
+                               "Regulär")
                 wv = valid_by_label.get("Webart", set())
                 w_cands = opt("weave_candidates", ["Plain", "Glatt", "Leinwandbindung"])
                 wchoice = next((x for x in w_cands if x in wv), None)
                 put(row, C("weave_type#1.value"), wchoice)
-                put(row, C("care_instructions#1.value"), opt("care_instructions", "Maschinenwäsche"))
-                pat_val = opt("pattern", "Einfarbig")
+                put_local_enum("care_instructions#1.value", "care_instructions",
+                               ("Machine Wash", "Lavage en machine", "Lavabile in lavatrice", "Lavar a máquina", "Maschinenwäsche", "洗濯機洗い可"),
+                               "Maschinenwäsche")
+                pat_val = opt("pattern", None if site_code != "DE" else "Einfarbig")
                 pat_rules = opt("pattern_rules", [])
                 if pat_rules:
                     pv_set = valid_by_label.get("Muster", set())
@@ -374,7 +461,10 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                         if kw in hay and (not pv_set or ptarget in pv_set):
                             pat_val = ptarget
                             break
-                put(row, C("pattern#1.value"), pat_val)
+                if pat_val is not None:
+                    put_local_enum("pattern#1.value", "pattern",
+                                   ("Solid", "Plain", "Uni", "Tinta unita", "Liso", "無地", "Einfarbig"),
+                                   pat_val)
                 # 红框清零：领型（上衣）/ 裤腿型（裤）/ 内衬材质（裙）
                 kv = valid_by_label.get("Kragenform", set())
                 if kv:
@@ -412,10 +502,14 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                         outer = otarget
                         break
                 if outer is None:
-                    o_def = opt("outer_material_default", "Synthetik")
-                    o_fb = opt("outer_material_fallback", "Synthetik")
-                    outer = o_def if (o_def and (not ov or o_def in ov)) else o_fb
-                put(row, C("outer#1.material#1.value"), outer)
+                    o_def = opt("outer_material_default", "Synthetik" if site_code == "DE" else None)
+                    o_fb = opt("outer_material_fallback", "Synthetik" if site_code == "DE" else None)
+                    if o_def and (not ov or o_def in ov):
+                        outer = o_def
+                    elif o_fb and (not ov or o_fb in ov):
+                        outer = o_fb
+                if outer is not None:
+                    put(row, C("outer#1.material#1.value"), outer)
                 sfv = valid_by_label.get("Besondere Eigenschaften", set())
                 spec_feat = opt("special_feature", None)
                 if spec_feat and (not sfv or spec_feat in sfv):
@@ -442,7 +536,10 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                 put(row, C("country_of_origin#1.value"), ORIGIN)
                 if gpsr_req:
                     put(row, C("dsa_responsible_party_address#1.value"), MAIL)
-                    put(row, C("gpsr_safety_attestation#1.value"), "Ja" if site_code == "DE" else "Yes")
+                    att_col = C("gpsr_safety_attestation#1.value")
+                    att_val = _resolve_bool_enum(tpl, att_col, site_code, True)
+                    if att_col is not None and att_val is not None:
+                        put(row, att_col, att_val)
                     # 该列 API 带 [marketplace_id=...] 且后缀为 .gpsr_manufacturer_email_address，
                     # 按第 4 行 label 定位并兜底按完整 API 名定位
                     maker_col = C("gpsr_manufacturer_reference#1.gpsr_manufacturer_email_address")
@@ -460,7 +557,11 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                 cw = "knitted" if g(r, "面料大类") == "针织" else "woven"
                 if cw in cwv:
                     put(row, C("compliance_weave_type#1.value"), cw)
-                put(row, C("compliance_is_handmade#1.value"), opt("compliance_is_handmade", "Nein" if site_code == "DE" else "No"))
+                hm_col = C("compliance_is_handmade#1.value")
+                hm_cfg = opt("compliance_is_handmade", None)
+                hm_val = hm_cfg if hm_cfg is not None else _resolve_bool_enum(tpl, hm_col, site_code, False)
+                if hm_col is not None and hm_val is not None:
+                    put(row, hm_col, hm_val)
                 put(row, C("compliance_printing_method#1.value"), opt("compliance_printing_method", "Keine Drucke" if site_code == "DE" else None))
                 put(row, C("supplier_declared_dg_hz_regulation#1.value"), opt("dg_hz_regulation", DEF_DG_HZ))
                 for ek, ev in extra_fields.items():

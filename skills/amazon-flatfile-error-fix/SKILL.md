@@ -29,9 +29,9 @@ python scripts/precheck_flatfile.py --tpl 上架模板.xlsm --report 上架模�
 
 **预检管不到的**（本地没有判定依据，别因为绿灯就当没事）：`100521` 合规复审、`100632/100529` EPR 注册号、`100581/18027` 主图含文字——前者等 48h，中者后台补，后者人眼看图。
 
-**预检会漏判的「级联属性冲突」**（值本身在全量枚举里合法，但与同组前置属性不自洽，绿灯≠能传）：典型是**月龄尺码配了儿童年龄组**——`Bekleidungsgröße=6 Monate/12 Monate` 却把 `age_range_description` 填成 `Kind`。官方 flat file 的尺码下拉是**动态级联**的：由 `product_type + target_gender + age_range_description + size_system + size_class` 经 VLOOKUP 拼成命名范围、再用 INDIRECT 引用候选；`Kind` 下只有 `1–18 Jahre`，月龄 `0/3/6/9/12 Monate` 只在 `Baby`/`Kleinkind`（→ Toddler/Infant）下。**判据**：模板里点开尺码下拉是空白，或某格的值不属于它那一组前置列算出的候选 → 就是级联冲突，不是显示问题，后台会打回。修法：月龄→年龄组改 `Kleinkind`/`Baby`，岁码→保持 `Kind`。本批 261221DE 有 2 行（HAY261116016）踩此坑，用户改年龄组后上传成功。
+**预检会漏判的「级联属性冲突」**（值本身在全量枚举里合法，但与同组前置属性不自洽，绿灯≠能传）：典型是**月龄尺码配了儿童年龄组**——`Bekleidungsgröße=6 Monate/12 Monate` 却把 `age_range_description` 填成 `Kind`。官方 flat file 的尺码下拉是**动态级联**的：由 `product_type + target_gender + age_range_description + size_system + size_class` 经 VLOOKUP 拼成命名范围、再用 INDIRECT 引用候选；`Kind` 下只有 `1–18 Jahre`，月龄 `0/3/6/9/12 Monate` 只在 `Baby`/`Kleinkind`（→ Toddler/Infant）下。**判据**：模板里点开尺码下拉是空白，或某格的值不属于它那一组前置列算出的候选 → 就是级联冲突，不是显示问题，后台会打回。修法：月龄→年龄组改 `Kleinkind`/`Baby`，岁码→保持 `Kind`（如示例父体 `DEMO260101` 曾踩此坑，改年龄组后上传成功）。
 
-**实测基线（261210DE 男士长裤系列，1239 行 / 28 父 / 1211 子）**：填完未修版 → `99022` × 28（父体 `Größentyp=Regular`）；清空父体该列后 → BLOCKER 0、WARN 0，与后台回传结论一致。负向注入 8 类错误（99022 / 90193 / SKU 重复 / 父子断裂 / 变体键重复 / 枚举外值 / 节点 0 / 节点 >3）全部命中、零误报。
+**实测基线（男士长裤系列示例，1239 行 / 28 父 / 1211 子）**：填完未修版 → `99022` × 28（父体 `Größentyp=Regular`）；清空父体该列后 → BLOCKER 0、WARN 0，与后台回传结论一致。负向注入 8 类错误（99022 / 90193 / SKU 重复 / 父子断裂 / 变体键重复 / 枚举外值 / 节点 0 / 节点 >3）全部命中、零误报。
 
 ## B. 上传后修复：输入两份文件
 
@@ -76,10 +76,10 @@ python scripts/precheck_flatfile.py --tpl 上架模板.xlsm --report 上架模�
 
 ```bash
 python3 scripts/fix_flatfile_errors.py \
-  --upload 261117DE加热马甲.xlsm \
-  --summary "261117DE加热马甲-processing-summary (1).xlsm" \
-  --fixed 261117DE加热马甲_已修复.xlsm \
-  --report 加热马甲_上传错误汇总与修复说明.xlsx \
+  --upload <批次>_示例模板.xlsm \
+  --summary "<批次>_示例模板-processing-summary.xlsm" \
+  --fixed <批次>_示例模板_已修复.xlsm \
+  --report 示例_上传错误汇总与修复说明.xlsx \
   --reuse-parent-image
 ```
 
@@ -87,11 +87,11 @@ python3 scripts/fix_flatfile_errors.py \
 
 ## 踩坑记录
 
-- **API 名带 `marketplace_id` 参数**：真实写法是 `bottoms_size[marketplace_id=A1PA6795UKMFR9]#1.size_system`。用 `startswith("bottoms_size#1.")` 直接匹配会得到 0 列，自动修复静默跳过、日志还写“原因不在半填”，差点把人误导。任何 `startswith` / `endswith` 判断前先 `re.sub(r"\[[^\]]*\]", "", api)`（261210DE 实测）。
-- **产品 ID 类型是 `GTIN-Freistellung` 时产品ID必须为空**：预检里"产品ID缺失"必须条件化，否则 1239 行全报假错（261210DE 首版预检就是这么误报的）。判定：`ID 类型` 含 `Freistellung`/`exempt` 才允许空。
+- **API 名带 `marketplace_id` 参数**：真实写法是 `bottoms_size[marketplace_id=A1PA6795UKMFR9]#1.size_system`。用 `startswith("bottoms_size#1.")` 直接匹配会得到 0 列，自动修复静默跳过、日志还写“原因不在半填”，差点把人误导。任何 `startswith` / `endswith` 判断前先 `re.sub(r"\[[^\]]*\]", "", api)`（长裤批次实测）。
+- **产品 ID 类型是 `GTIN-Freistellung` 时产品ID必须为空**：预检里"产品ID缺失"必须条件化，否则 1239 行全报假错（首版预检曾这么误报）。判定：`ID 类型` 含 `Freistellung`/`exempt` 才允许空。
 - **变体键用 `color#1.value`（Farbe），不是 `color#1.standardized_values#1`（Farbzuordnung）**：后者是归一色系（Dunkelgrau / Grau / Marine → 都压成 Grau/Blau），拿它做键会造出 384 行"假重复"。预检的变体重复判定只能用具体颜色槽位。
 - **枚举要按 `Gültige Werte` 表反查，不能凭印象**：该表一行一个字段，B 列写「字段名 - [ PANTS ]」，右侧单元格是合法值。`Größentyp` 的 23 个值里**有** `Regular`（所以红框不是值非法，而是必填未填），`Bekleidungsgröße` 381 个值里含 `XL` / `3XL` / `S (s)` 两种写法并存 —— 尺码映射只要落在枚举里就是合法，别自己另造规则。
-- **合法 ≠ 可用：尺码下拉是动态级联的**（261221DE）：一个值在 `Gültige Werte` 全量枚举里合法，不代表在它那组前置列下可用。`Bekleidungsgröße` 下拉由 `product_type/gender/age_range_description/size_system/size_class` 经 VLOOKUP 拼命名范围 + INDIRECT 引用候选——`Kind`+`Alter` 下候选是 `1–18 Jahre`（无月龄），月龄只在 `Baby`/`Kleinkind` 下。月龄配 `Kind` → 下拉空白 + 后台打回，而本地预检 BLOCKER=0（全量表里有 `6 Monate`）。**填模板时按年龄组选尺码体系**：婴儿月龄→`Kleinkind`/`Baby`，儿童岁码→`Kind`；遇到下拉空白先查级联，别当显示问题。
+- **合法 ≠ 可用：尺码下拉是动态级联的**：一个值在 `Gültige Werte` 全量枚举里合法，不代表在它那组前置列下可用。`Bekleidungsgröße` 下拉由 `product_type/gender/age_range_description/size_system/size_class` 经 VLOOKUP 拼命名范围 + INDIRECT 引用候选——`Kind`+`Alter` 下候选是 `1–18 Jahre`（无月龄），月龄只在 `Baby`/`Kleinkind` 下。月龄配 `Kind` → 下拉空白 + 后台打回，而本地预检 BLOCKER=0（全量表里有 `6 Monate`）。**填模板时按年龄组选尺码体系**：婴儿月龄→`Kleinkind`/`Baby`，儿童岁码→`Kind`；遇到下拉空白先查级联，别当显示问题。
 - **红框逼出来的补值可能是错的**：为消 `Größentyp` 红框，在父体行补 `height_type=Regular`，红框没了，却换来 28 父体 × 2 条 `99022`。父体骨架行的成组属性只能整段空，红框要按“父体该不该有这一列”判断，不是见红就填。
 - **回传 summary 的 `Vorlage` 比上传模板多 3 列**（Submission Status / 属性错误数 / 警告数），SKU 从 A 列挪到 D 列，`A1` 不再是 `SKU`；拿回传表当模板会把状态列写进 SKU。一律按第 5 行 API 名定位，且修复要拿**原始上传文件**做底。
 - **read_only 模式别用 `ws.cell(r,c)` 随机访问**：3046×63 的表会变成几分钟；必须一次 `iter_rows(values_only=True)` 读成 list 再取。
