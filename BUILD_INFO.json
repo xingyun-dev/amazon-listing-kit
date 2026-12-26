@@ -10,7 +10,7 @@
     "amazon-de-competitor-keywords": 2,
     "amazon-de-listing-copy-v2": 11,
     "amazon-de-new-variant-fill": 4,
-    "amazon-de-pipeline-flash": 51,
+    "amazon-de-pipeline-flash": 52,
     "amazon-de-sku-binding-map": 2,
     "amazon-flatfile-error-fix": 5,
     "amazon-variation-color-numbering": 2,
@@ -23,10 +23,11 @@
     "erp-product-table-patch-log": 5
   },
   "skill_count": 16,
-  "file_count": 157,
+  "file_count": 159,
   "entrypoints": {
     "agents": "AGENTS.md（Codex/Antigravity/Cursor/Claude/豆包 等通用入口）",
     "flash_skill": "skills/amazon-de-pipeline-flash/SKILL.md",
+    "adapt_erp": "skills/amazon-de-pipeline-flash/scripts/adapt_erp.py（万能第三方 ERP / 手填表自动适配转换器）",
     "config": "skills/amazon-de-pipeline-flash/config/口径.yaml",
     "sites": "skills/amazon-de-pipeline-flash/config/sites/（9 站点配置：DE/US/UK/FR/IT/ES/JP/CA/AU）",
     "setup_config": "setup_config.py（首次使用中文交互式配置向导，支持 --site）",

@@ -237,6 +237,8 @@ def main():
     ap.add_argument("--input", required=True)
     ap.add_argument("--output", required=True)
     ap.add_argument("--prefix", default=None, help="自定义SKU 前缀；不传则不做这三列")
+    ap.add_argument("--sku-mode", choices=("strip", "keep"), default="strip",
+                    help="strip=沿用旧口径(前缀+小写+去开头字母)；keep=保留原SKU不剥字母(前缀-原SKU，适合TSHIRT-BLK-S等语义SKU)")
     ap.add_argument("--ratio", type=float, default=None, help="成本占比或汇率（除数）")
     ap.add_argument("--multiplier", type=float, default=None, help="利润档位或系数（乘数）")
     ap.add_argument("--tail", type=float, default=None, help="尾数，如 0.99/0.9/0.95")
@@ -262,8 +264,8 @@ def main():
     do_sku = bool(a.prefix and a.prefix.strip())
     pfx = a.prefix.strip() if do_sku else ""
     low = _prefix_letters_lower(pfx) if do_sku else ""
-    if do_sku and not low:
-        sys.exit("自定义SKU 前缀需含字母部分（如 SHOP260101），才能按口径生成前缀小写段")
+    if do_sku and a.sku_mode == "strip" and not low:
+        sys.exit("自定义SKU 前缀需含字母部分（如 SHOP260101），或改用 --sku-mode keep")
     price_args = [a.ratio, a.multiplier, a.tail]
     do_price = any(x is not None for x in price_args)
     if not do_sku and not do_price:
@@ -457,8 +459,14 @@ def main():
         if do_sku:
             par = str(ws.cell(r, par_i_final).value or "").strip()
             start = blocks[par_i_work + 1][0]
-            custom_sku = pfx + low + _strip_brand_letters(sku)
-            custom_par = pfx + low + _strip_brand_letters(par) if par else pfx
+            if a.sku_mode == "keep":
+                custom_sku = f"{pfx}-{sku}"
+                custom_par = f"{pfx}-{par}" if par else pfx
+            else:
+                stripped_sku = _strip_brand_letters(sku) or sku
+                stripped_par = (_strip_brand_letters(par) or par) if par else ""
+                custom_sku = pfx + low + stripped_sku
+                custom_par = pfx + low + stripped_par if par else pfx
             for k, v in enumerate((pfx, custom_sku, custom_par)):
                 cell = ws.cell(r, start + k, v)
                 ref = ws.cell(r, par_i_final)

@@ -313,6 +313,8 @@ def main():
     ap.add_argument("--no-auto-merge", action="store_true", help="透传 --no-auto 给 merge_variation_links.py，禁用按中英文标题完全一致自动合并")
     ap.add_argument("--jobs", type=int, default=4, help="按表并行进程数（默认 4；传 1 串行）")
     ap.add_argument("--sim-threshold", type=float, default=0.45, help="Step 1 Tier2 相似度阈值")
+    ap.add_argument("--sku-mode", choices=("strip", "keep"), default="strip",
+                    help="透传给 Step 3 build_erp_columns.py：strip=去开头字母 / keep=保留语义原SKU(前缀-原SKU)")
     ap.add_argument("--no-drop-empty-sku-col", action="store_true", help="不在 Step 3 删除紧邻 父SKU 的空『自定义SKU』占位列")
     ap.add_argument("--skip-step3", action="store_true", help="跳过 Step 3 建列")
     ap.add_argument("--tables", default=None, help="可选：只处理文件名包含指定关键字的表（逗号分隔）")
@@ -381,7 +383,7 @@ def main():
                 print(f"  3. Step 2: color_variation_number.py -> {out_dir / '02_编号' / (f.stem + '_02_编号.xlsx')}")
                 if not args.skip_step3:
                     drop_flag = "" if args.no_drop_empty_sku_col else " --drop-empty-sku-col"
-                    print(f"  4. Step 3: build_erp_columns.py --site {site_code}{drop_flag} --prefix {args.prefix or '<REQUIRED>'} -> {out_dir / '03_加列' / (f.stem + '_03_列.xlsx')}")
+                    print(f"  4. Step 3: build_erp_columns.py --site {site_code} --sku-mode {args.sku_mode}{drop_flag} --prefix {args.prefix or '<REQUIRED>'} -> {out_dir / '03_加列' / (f.stem + '_03_列.xlsx')}")
         print(f"\n[PLAN] 汇总报告 -> {report_path}")
         print(f"[dry-run] 预演完成（未写入任何文件），异常格式表: {bad}")
         return 1 if bad else 0
@@ -514,6 +516,7 @@ def main():
             "--input", s2_out,
             "--output", s3_out,
             "--site", site_code,
+            "--sku-mode", args.sku_mode,
             "--prefix", args.prefix.strip(),
             "--ratio", str(args.ratio),
             "--multiplier", str(args.multiplier),

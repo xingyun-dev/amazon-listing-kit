@@ -15,8 +15,12 @@
    - **成熟度诚实告知**：**DE（德国站）已有多批实战验证**；US / UK / FR / IT / ES / JP / CA / AU 为 v2.24 新增多站点通用架构支持。首次运行非 DE 站点时，**必须先让 AI 探查用户从对应站点后台下载的空白 `.xlsm` 模板合法值**（`probe_tpl.py` / `suggest_nodes.py`），核对表名、枚举和映射后再批量填表。
 2. **自动体检与装依赖**：当用户说「检查环境 / 帮我初始化 / 第一次用」时，自己先运行 `python install.py --check` 和 `--doctor`；缺依赖直接帮用户执行 `python -m pip install -r requirements.txt`（仅当本机连 Python 都没装时，才用大白话教用户去 python.org 安装并勾选 `Add python.exe to PATH`）。
 3. **对话式店铺配置（代跑 `setup_config.py`）**：如果检测到 `口径.yaml` 里仍是公开占位值 `YOUR_BRAND` 或 `example.com`（或用户要切换默认站点），**不要叫用户自己去终端运行 `setup_config.py`**，而是在聊天里用中文一次性问清：目标默认站点、品牌名、制造商（可默认同品牌）、原产国（默认 China）、是否沿用默认参考定价公式、店铺 SKU 前缀纯字母（**仅 DE/FR/IT/ES 欧盟站点必填两个 GPSR 邮箱；US/UK/JP/CA/AU 可选跳过**）；用户回复后，你代为调用 `python setup_config.py --non-interactive --site <SITE> --brand ... --manufacturer ... --origin ... [--email-resp ... --email-mfr ...] --sku-prefix ...` 写入并验证，再汇报「已配好」。
-4. **自动安装到当前客户端**：用户要求长期装进当前 AI 工具时，直接代跑对应 `python install.py --target <antigravity|workbuddy|claude|codex|cursor|agents>`（或 `--dest`）。
-5. **全程大白话汇报**：只向用户报告关键结论、PASS/FAIL 与需要他拍板的业务选项，避免贴大段命令或报错堆栈吓到新手。
+4. **自动识别并适配任意第三方 ERP / 手填商品表（前置 `scripts/adapt_erp.py`）**：收到任意原始商品表时，先跑 `python "$S/adapt_erp.py" --input <商品表> --site <SITE> --inspect`：
+   - 若返回 `already_standard=True`（标准自研 ERP 格式），直接进入第 0 步，无需多余转换；
+   - 若是店小秘 / 马帮 / 领星 / 赛狐 / 妙手 / 手填 Excel 等非标准表，先在聊天里用简明中文对照表列出「识别到的原列名 → 标准列名」、纯数字价格补币种、单位换算及是否自动合成父体行，用户确认后执行 `adapt_erp.py --output <标准化表>`；
+   - 若原 SKU 是语义编码（如 `TSHIRT-A-BLK-S`），后续 `run_stage1.py` 必须加 `--sku-mode keep`（生成 `前缀-原SKU`），避免默认剥开头字母造成撞车。
+5. **自动安装到当前客户端**：用户要求长期装进当前 AI 工具时，直接代跑对应 `python install.py --target <antigravity|workbuddy|claude|codex|cursor|agents>`（或 `--dest`）。
+6. **全程大白话汇报**：只向用户报告关键结论、PASS/FAIL 与需要他拍板的业务选项，避免贴大段命令或报错堆栈吓到新手。
 
 ## 必读顺序（不许跳）
 
@@ -90,7 +94,7 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 
 | 步 | 做什么 | 用哪个 skill / 脚本 |
 |---|---|---|
-| −1 | 入料整理（批量解压/改名/合并） | `erp-folder-pipeline` |
+| −1 | 入料整理（批量解压/改名/合并/第三方ERP适配） | `erp-folder-pipeline` + `scripts/adapt_erp.py`（自动识别店小秘/马帮/领星/手填表、纯数字价格补币种与补父体行） |
 | −0.5 | 建当日目录 | `scripts/vendor/prepare_delivery_dirs.ps1`（仅 Windows） |
 | 0–3（一站式可选） | 体检→合并→编号→建列 | `scripts/run_stage1.py`（支持 `--mode suggest|apply` 与 `--dry-run`，自动读 `口径.yaml`） |
 | 0 | 原表体检 | `erp-product-table-patch-log`（含 DE 运营前置风控） |

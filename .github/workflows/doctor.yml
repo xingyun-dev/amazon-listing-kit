@@ -54,3 +54,18 @@ jobs:
             --out-dir /tmp/demo_out_us \
             --batch 260101US \
             --mode suggest --dry-run
+
+      - name: Smoke test 3rd-party ERP adapter + keep SKU mode
+        shell: bash
+        run: |
+          mkdir -p /tmp/demo_in_erp3 /tmp/demo_out_erp3
+          python skills/amazon-de-pipeline-flash/scripts/adapt_erp.py \
+            --input "examples/05_通用第三方ERP_纯数字价格无父行演示.xlsx" \
+            --output /tmp/demo_in_erp3/adapted_erp3.xlsx \
+            --site US
+          python skills/amazon-de-pipeline-flash/scripts/run_stage1.py \
+            --site US --sku-mode keep \
+            --in-dir /tmp/demo_in_erp3 \
+            --out-dir /tmp/demo_out_erp3 \
+            --batch 260101ERP3 \
+            --mode apply --prefix USHOP260101
