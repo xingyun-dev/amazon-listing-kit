@@ -1,8 +1,8 @@
 {
-  "kit": "amazon-de-pipeline-flash-kit",
-  "flash_version": "flash-v2.24-多站点通用架构升级 2026-12-26",
-  "short_version": "v2.24",
-  "built_at": "2026-12-26 23:18:00",
+  "kit": "amazon-multi-marketplace-pipeline-kit",
+  "flash_version": "initial-open-source 2026-12-26",
+  "short_version": "initial",
+  "built_at": "2026-12-26 23:35:00",
   "built_from": "open-source-universal-release",
   "skills": {
     "amazon-aplus-studio": 24,
@@ -36,5 +36,5 @@
     "installer": "install.py（支持 antigravity/workbuddy/project/claude/codex/cursor/agents）",
     "gate": "skills/amazon-de-pipeline-flash/scripts/gate.py"
   },
-  "local_patch": "v2.24 亚马逊多站点通用版：新增 DE/US/UK/FR/IT/ES/JP/CA/AU 9 站点配置与 lib/site_profile.py 加载层、全链脚本 --site 适配与条件 GPSR 校验、US 映射示例与 04 美国站演练表、零命令小白文档与成熟度诚实说明"
+  "local_patch": "首个公开版：支持 DE/US/UK/FR/IT/ES/JP/CA/AU 九大站点配置驱动、全链 --site 适配与条件 GPSR 校验、US 映射示例与演练表、零命令小白文档与成熟度诚实说明"
 }

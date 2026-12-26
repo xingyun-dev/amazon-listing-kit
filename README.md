@@ -1,13 +1,12 @@
 # amazon-de-pipeline-flash-kit
 
-![Version](https://img.shields.io/badge/version-v2.24-blue)
 ![Marketplaces](https://img.shields.io/badge/marketplaces-DE%20%2B%208%20sites-008060)
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 ![Doctor CI](https://github.com/xingyun-dev/amazon-multi-marketplace-pipeline-kit/actions/workflows/doctor.yml/badge.svg)
 
-这是一个面向**亚马逊多站点卖家**的 **AI 自动化上架流程包**（`v2.24` 通用版，原名 `amazon-de-pipeline-flash-kit`）。
+这是一个面向**亚马逊多站点卖家**的 **AI 自动化上架流程包**（原名 `amazon-de-pipeline-flash-kit`）。
 你**完全不需要懂代码，也不用敲任何命令行**——只要把文件夹交给你的 AI 工具，复制下面几句话发给它，它就会把你的原始 ERP 商品表一路整理成**可直接上传亚马逊后台的 `.xlsm` 表格**，并替你跑完 6 项上线前防报错检查。
 
 > 详细保姆级手册 → [`使用指南_小白版.md`](使用指南_小白版.md) · 没真表格先练手 → [`examples/README.md`](examples/README.md) · 标准商品表模板 → [`templates/初始产品表_标准模板.xlsx`](templates/初始产品表_标准模板.xlsx)
@@ -29,20 +28,20 @@
 | 站点 | 域名 | 币种 | 欧盟 GPSR 邮箱 | 标题范围 / 亮点 | 成熟度状态 |
 |---|---|---|---|---|---|
 | **DE 德国站** | `amazon.de` | EUR | 必填（2 个） | 68–75 字符 / 启用亮点 | **已有多批实战验证（最稳）** |
-| **US 美国站** | `amazon.com` | USD | 不需要 | 140–200 字符 / 无亮点 | v2.24 新增多站点通用架构支持 |
-| **UK 英国站** | `amazon.co.uk` | GBP | 不需要 | 68–75 字符 / 启用亮点 | v2.24 新增多站点通用架构支持 |
-| **FR / IT / ES** | `amazon.fr/.it/.es` | EUR | 必填（2 个） | 68–75 字符 / 启用亮点 | v2.24 新增多站点通用架构支持 |
-| **JP 日本站** | `amazon.co.jp` | JPY | 不需要 | 60–120 字符 / 无亮点 / 500B 搜索词 | v2.24 新增多站点通用架构支持 |
-| **CA / AU** | `amazon.ca/.com.au` | CAD / AUD | 不需要 | 140–200 字符 / 无亮点 | v2.24 新增多站点通用架构支持 |
+| **US 美国站** | `amazon.com` | USD | 不需要 | 140–200 字符 / 无亮点 | 新增多站点通用架构支持 |
+| **UK 英国站** | `amazon.co.uk` | GBP | 不需要 | 68–75 字符 / 启用亮点 | 新增多站点通用架构支持 |
+| **FR / IT / ES** | `amazon.fr/.it/.es` | EUR | 必填（2 个） | 68–75 字符 / 启用亮点 | 新增多站点通用架构支持 |
+| **JP 日本站** | `amazon.co.jp` | JPY | 不需要 | 60–120 字符 / 无亮点 / 500B 搜索词 | 新增多站点通用架构支持 |
+| **CA / AU** | `amazon.ca/.com.au` | CAD / AUD | 不需要 | 140–200 字符 / 无亮点 | 新增多站点通用架构支持 |
 
-> **诚实提醒**：德国站（DE）已经过多批真实商品全链实战打磨；其余 8 个站点（US / UK / FR / IT / ES / JP / CA / AU）为 `v2.24` 新增的多站点通用架构支持。**第一次跑非德国站时，AI 会先自动探查你从后台下载的官方空白 `.xlsm` 模板合法值**，确认类目与枚举无误后再批量填表，切勿跳过首次探查。
+> **诚实提醒**：德国站（DE）已经过多批真实商品全链实战打磨；其余 8 个站点（US / UK / FR / IT / ES / JP / CA / AU）为本包新增的多站点通用架构支持。**第一次跑非德国站时，AI 会先自动探查你从后台下载的官方空白 `.xlsm` 模板合法值**，确认类目与枚举无误后再批量填表，切勿跳过首次探查。
 
 ---
 
 ## 小白三步上手（不用敲一行命令）
 
 ### 第 1 步：下载并解压
-点本页面右侧的 **[Releases](https://github.com/xingyun-dev/amazon-multi-marketplace-pipeline-kit/releases/tag/v2.24)**，下载最新的 **`amazon-de-pipeline-flash-kit_v2.24-universal.zip`**，解压到一个你找得到的固定文件夹（例如桌面或 D 盘）。
+点本页面右侧的 **[Releases](https://github.com/xingyun-dev/amazon-multi-marketplace-pipeline-kit/releases/latest)**，下载最新的 **`amazon-multi-marketplace-pipeline-kit.zip`**，解压到一个你找得到的固定文件夹（例如桌面或 D 盘）。
 
 ### 第 2 步：把文件夹交给你的 AI 工具
 用你平时顺手的任意一款 AI 工具即可，只需要让它**能读到这个文件夹**：

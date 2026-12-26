@@ -1,5 +1,5 @@
 {
-  "_版本": "flash-v2.24-多站点通用架构升级 2026-12-26",
+  "_版本": "initial-open-source 2026-12-26",
   "站点": "DE",
   "多站点配置": {
     "默认站点": "DE",
@@ -16,7 +16,7 @@
     ],
     "配置目录": "config/sites",
     "加载模块": "scripts/lib/site_profile.py",
-    "说明": "DE 为经多批实战验证的默认站点；US/UK/FR/IT/ES/JP/CA/AU 为 v2.24 新增多站点通用架构支持（首次跑非 DE 站点需先探查官方空白 .xlsm 合法值与表名）。GPSR 仅对 EU 站点（DE/FR/IT/ES）强制要求。"
+    "说明": "DE 为经多批实战验证的默认站点；US/UK/FR/IT/ES/JP/CA/AU 为多站点通用架构支持（首次跑非 DE 站点需先探查官方空白 .xlsm 合法值与表名）。GPSR 仅对 EU 站点（DE/FR/IT/ES）强制要求。"
   },
   "规则维护": {
     "_用户口径2026-12-26": "说「记一下」＝只写长期记忆、不动包；说「写进流程包」＝直接改包并 bump 小版本；说「攒着一起出」＝攒 3–5 条再出一个小版本。详见包根 AGENTS.md「记忆与流程包怎么分工」",
@@ -454,28 +454,9 @@
     "单步增强CLI": "inspect_tables.py（--out --summary + DE 风控摘要）；verify_merge.py（--json --strict-risks + 行列锚点校验）；audit_table.py（--out-md + de_risks 缺重量/尺寸/DE价/图/SKU重复/颜色尺码缺失/VAR_DUP）；color_variation_number.py（--dry-run/--verify 可省 --output，修复改前对比）；build_erp_columns.py（默认正则兼容 DE:20%利润价格 与 亚马逊-DE，插列后统一映射 SKU/父SKU/价格列）"
   },
   "_变更记录": {
-    "_外置说明": "v2.17–v2.22.1 完整历史记录已外置到包根 CHANGELOG.md，避免每次会话加载冗余日志 Token。",
-    "flash-v2.24-多站点通用架构升级 2026-12-26": [
-      "新增 config/sites/{DE,US,UK,FR,IT,ES,JP,CA,AU}.json 九站统一配置与纯标准库加载层 scripts/lib/site_profile.py（默认 DE 100% 向下兼容），覆盖 marketplace_id/locale/币种/建议价正则/文案长度/亮点开关/Search Terms 字节上限/本地化工作表名/父子值/单位与条件 GPSR。",
-      "setup_config.py 新增 --site 与交互式中文站点选择，按所选站点动态显示币种试算并将非 EU 站点 GPSR 邮箱设为可选；install.py --doctor 新增 config/sites/*.json 校验并按当前站点 gpsr_required 判定邮箱检查。"
-    ],
-    "flash-v2.23-实战提速并行与五项缺陷封板 2026-12-26": [
-      "修复 5 项跨品类全链路实战缺陷：① gate.py index_sources 跳过逗号空壳汇总行 + resolve_sources 改最小贪心集合覆盖，防跨表自定义SKU 撞车误拉无关大表；② PANTS.json 的 Stil 枚举 Cargo/Jogginghose 修正为实核合法值 Sportlich 并补充 5 个童装语义分类键；③ fill_template.py 新增 --mapping 向后兼容参数；④ lib/copy_rules.py UNINCLUDED 正则兼容德语连字符复合裤名（不再误杀 Jungen-Workwear-Hose）；⑤ merge_variation_links.py 新增 --no-auto 开关并在 run_stage1.py 透传 --no-auto-merge。",
-      "落地 3 项高收益提速机制：① 新增 scripts/prep_copy_stage.py 一站式完成写分类列（含锚点断言）、路线 B 并发采集联想词合规过滤、并行 250 词打包与均衡切分片；② run_stage1.py 与 fill_copy.py 支持 --jobs 按表并行调度；③ AGENTS.md 与主 SKILL 更新 6–8 款小分片及联系表粗筛+步 1 顺手建档执行规范。"
-    ],
-    "flash-v2.22.1-十项实测小修封板 2026-12-26": [
-      "修复 _norm_intent_root Büro/buro 跨条去重、compliance_rules 误杀连字符词(t-shirt/v-ausschnitt/a-linie)、merge_variation_links 不加绒误判、suggest_nodes 8 个真实 DE 模板枚举 label、ADULT_APPAREL_EXAMPLE 5 处枚举错值。",
-      "修复 fill_template 逐行取图防 NoneType 崩溃/空图位偏移、fix_flatfile_errors --reuse-parent-image 兼容 inlineStr 防改坏 r/s 属性、fill_copy --strict 写盘前断言。",
-      "重写 amazon-de-sku-binding-map/SKILL.md 对齐真实 CLI；清理 口径.yaml/250-words-backfill/AGENTS 残留旧文字；gate.py 透传 PYTHONUTF8、audit_table 父体空壳不报缺码、check_locks use_last_error=True、red_frame_batch AuxCol 动态防覆盖、install.py 忽略 cache/ 消除本机假 WARN、run_stage1 支持 # 注释剥离。"
-    ],
-    "flash-v2.22-择优合并主图反查字节闸尺码禁词与瘦身 2026-12-26": [
-      "择优合并 v2.21.9 主图交叉印证+肤色补算两道闸、反查竞争密度与流量占比优先去重、250词字节闸与移植性加固；保留 v2.21 两段式满载与稳定版 solve_bullets.py。",
-      "标题硬禁尺码体系词（含 Großen Größen / Big Size / Langgröße(n)）；五点意图长尾收敛词表+词根归一+仅正文 WARN 校验；补齐 D6 评分与核验漏传的 title=t。",
-      "修复 pack_250_cells --allow-short、probe_main_image fail-closed/near 输出、add_batch.ps1 stub 过滤与 openpyxl 探测、install.py 带空格/POSIX 路径检测及全包文档债。",
-      "历史 _变更记录迁至 CHANGELOG.md，本配置瘦身。"
-    ],
-    "flash-v2.21-250词两段式满载230-249B与低字节门禁 2026-12-26": [
-      "新增 250词字节下限=230、clean_st_tokens 两段式满载补词（_st_extra.json）、单/多色统一去色去码及 audit_official/check_copy_quality <230B 告警。"
+    "首个公开版 2026-12-26": [
+      "首个面向全平台小白卖家的亚马逊多站点开源版本，支持 DE / US / UK / FR / IT / ES / JP / CA / AU 九大站点配置驱动（DE 德国站经多批实战验证，其余 8 站支持通用架构并需首次探查空白 .xlsm）。",
+      "内置零命令对话式上手指南、中文交互式店铺配置向导、DE/US 双站脱敏演练表、16 个模块化 skill、6 对镜像脚本 SHA-256 校验与双端自动体检 CI。"
     ]
   }
 }
