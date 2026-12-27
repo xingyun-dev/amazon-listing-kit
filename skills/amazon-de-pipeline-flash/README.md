@@ -1,7 +1,7 @@
 # amazon-de-pipeline-flash 使用说明
 
 ## 这是什么
-亚马逊多站点整链（9 站点通用，DE 德国站已多批实战验证）的**完全独立**加速版。**彻底隔离**：只读写自己的 `config/`、`scripts/`、`scripts/vendor/`、`cache/`，运行时不读取、不调用任何外部 skill 目录的文件；不改稳定版脚本、不碰旧批次产物。脚本一批一调用、探查跨批缓存、大表单次读取，更快更省 token。全链 14 节点见 `SKILL.md`；所有数值/边界/硬规则以 `config/口径.yaml` 为唯一权威。
+亚马逊多站点上架流程包核心编排模块（9 站点通用，DE 德国站已多批实战验证），**完全独立自包含**：只读写自己的 `config/`、`scripts/`、`scripts/vendor/`、`cache/`，运行时不读取、不调用任何外部目录文件。脚本一批一调用、探查跨批缓存、大表单次读取，更快更省 token。全链 14 节点见 `SKILL.md`；所有数值/边界/硬规则以 `config/口径.yaml` 为唯一权威。
 
 > **跨平台便携包**：`amazon-listing-kit/`（+ zip）——内含本 skill 与 15 个配套 skill、`AGENTS.md` 通用入口、`install.py`、`setup_config.py`、`使用指南_小白版.md` 与 `examples/` 演练包，可拿到 Antigravity / Cursor / Claude Code / Codex / WorkBuddy / 豆包 等平台用。**默认 `standard` 档（交付门禁 5 项，纯 Python）在 Windows / macOS / Linux 全平台均可跑通并直接交付上传**；`full` 红框终检仅用户明确要求时在 Windows 上按需可选。
 
@@ -12,7 +12,7 @@
 ## 下一批上手
 1. 读 `config/口径.yaml`（唯一权威，脚本自动 load）。
 2. 探模板：`python scripts/probe_tpl.py --tpl <模板.xlsm> --product-type <TYPE>`（同模板二次 CACHE HIT）。
-3. 第 4 步：`batch_image_review.py` 出联系表/特写 → 判读分类 → `amazon-de-listing-copy-v2`（取词+文案，约束已被 flash 口径覆盖）→ `fill_copy.py` → `audit_official.py` + `gen_audit_report.py`。
+3. 第 4 步：`batch_image_review.py` 出联系表/特写 → 判读分类 → `amazon-de-listing-copy-v2`（取词+文案，约束已与本流程包 `config/口径.yaml` 同步）→ `fill_copy.py` → `audit_official.py` + `gen_audit_report.py`。
 4. 第 5.5 步填模板，三套填表器按品类结构选用：
    - 童装裤型（bottoms_size + audience）：`fill_template.py --product-type PANTS`，品类配置 `config/mappings/PANTS.json`；
    - 成人系列型（shirt_size / apparel_size / 领型袖长闭合 / 合规字段）：`fill_template_adult.py --profile config/mappings/ADULT_GLITTER.json`（或 `ADULT_APPAREL_EXAMPLE.json`）；
@@ -61,7 +61,7 @@ cache/                               探查缓存 JSON
 ```
 
 ## 边界与红线
-- 运行时零外部文件依赖；稳定版整链 `amazon-de-pipeline` 一步都不调；入料/体检/加列/文案/A+ 只调各自独立单项 skill。
+- 运行时零外部文件依赖；入料/体检/加列/文案/A+ 均直接调用包内各自独立单项 skill。
 - 红线不砍：上传前 `gate.py --tier standard` 全 PASS（交付门禁 5 项：写后断言 / 父子结构 / 预检 BLOCKER=0 / 绑定表 0 未命中 / 占用 0；红框终检 `--tier full` 为按需可选增强项）；实物核对存疑就问；颜色原值透传不剥前缀；主图逐行判定；父子结构以产品表大链接为准。
 - 交付文件写完回话前跑 `check_locks.py`——被 WPS 挂着只报告（文件名 + 窗口 PID/标题），不擅自关文档/杀进程。
 - 预检盲区：级联属性冲突（月龄配 Kind 年龄组下拉空白）、100521 合规复审、EPR 注册号、主图含文字，绿灯不等于能传，见口径。

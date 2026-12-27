@@ -70,7 +70,7 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 写包必须同时做到（缺一项就算没改完）：
 
 1. 数值与文字同步：`probe_main_image.get_params()` 会断言「服装类」那段文字含 `edge>=x.xx / bg>=x.xx / near>=x.xx / skin>=x.xxx`，只改数值不改文字＝运行即抛错。
-2. 镜像副本同步：`flash` 脚本与对应独立 skill 共 6 对镜像副本必须保持字节级一致（`install.py --doctor` 第 6 项强制校验 SHA-256）。
+2. 镜像副本同步：流程包主脚本与对应独立 skill 共 6 对镜像副本必须保持字节级一致（`install.py --doctor` 第 6 项强制校验 SHA-256）。
 3. 版本三处同步：`口径.yaml` 的 `_版本` + 补一条 `_变更记录`（写清楚为什么改、实测数据、代价）+ `BUILD_INFO.json` 的 `short_version`/`flash_version`/`built_at`/`local_patch`。
 4. 改完跑 `install.py --doctor`（七项全 PASS）＋相关脚本的最小回归（新旧产物对比），**没验证不上版**。
 5. 两处安装（用户级 skills 目录）逐文件哈希一致，旧 zip 保留可回退。
@@ -135,7 +135,7 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 
 > **命名说明**：`skills/amazon-de-*` 目录名是为向后兼容保留的历史命名，实际已支持 `DE / US / UK / FR / IT / ES / JP / CA / AU` 共 9 大站点（计划 v2 统一重命名）；改名前请勿擅自重命名这些目录，否则会破坏镜像脚本与文档路径。
 
-> 稳定版 `amazon-de-pipeline` **不在包内**：flash 与它完全隔离，不要去找它、也不要去调它。
+> 本流程包全部模块均已内聚在 `skills/` 内，运行时完全自包含、不依赖任何外部目录。
 
 ## 交付判定的唯一标准
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""flash 版公共库：配置加载 / 探查缓存 / 表头名定位 / 单次读取 / zip 级写。
+"""流程包公共库：配置加载 / 探查缓存 / 表头名定位 / 单次读取 / zip 级写。
 所有脚本共用，杜绝每批重写。零第三方依赖（口径.yaml 用 JSON 兼容写法）。"""
 import os, re, json, hashlib, zipfile, shutil
 from pathlib import Path

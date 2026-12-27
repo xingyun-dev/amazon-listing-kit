@@ -504,7 +504,7 @@ def main():
                prof["child_par"], prof["kw"], prof["kw250"])
         put(row, C("parentage_level"), PARENT_VAL, "level")
         put(row, C("contribution_sku"), prof["child_par"], "psku")
-        ref = children[0]   # 父体行主图取第一个子体代表行（与稳定版一致）
+        ref = children[0]   # 父体行主图取第一个子体代表行
         fill_images(row, {k: g(ref, "代理链接 %d" % k) for k in range(1, 10)}, p_mi, "P", p_murl)
         row += 1
         for r in children:

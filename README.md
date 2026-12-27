@@ -9,7 +9,7 @@
 [![Release](https://img.shields.io/github/v/release/xingyun-dev/amazon-listing-kit)](https://github.com/xingyun-dev/amazon-listing-kit/releases/latest)
 ![Doctor CI](https://github.com/xingyun-dev/amazon-listing-kit/actions/workflows/doctor.yml/badge.svg)
 
-这是一个面向**亚马逊多站点卖家**的 **AI 自动化上架流程包**（原名 `amazon-de-pipeline-flash-kit`）。
+这是一个面向**亚马逊多站点卖家**的 **AI 自动化上架流程包**。
 你**完全不需要懂代码，也不用敲任何命令行**，而且**无需任何 API Key / `.env` / 亚马逊开发者授权，全部本地运行**——只要把文件夹交给你的 AI 工具，复制下面几句话发给它，它就会把你的原始 ERP 商品表一路整理成**可直接上传亚马逊后台的 `.xlsm` 表格**，并替你跑完 **「交付门禁 5 项」**（默认 `standard` 档纯 Python 自动防报错检查）。
 
 > 详细保姆级手册 → [`使用指南_小白版.md`](使用指南_小白版.md) · **不懂跨境黑话先看 → [`跨境电商名词速查手册_小白版.md`](跨境电商名词速查手册_小白版.md)** · 没真表格先练手 → [`examples/README.md`](examples/README.md) · 标准商品表模板 → [`templates/初始产品表_标准模板.xlsx`](templates/初始产品表_标准模板.xlsx)

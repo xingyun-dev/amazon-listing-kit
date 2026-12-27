@@ -1,6 +1,6 @@
 ---
 name: amazon-listing-kit
-description: 亚马逊多站点上架整链（DE/US/UK/FR/IT/ES/JP/CA/AU，DE 已多批实战验证）跨平台便携包。内含主编排 skill amazon-de-pipeline-flash 与 15 个配套 skill、统一入口 AGENTS.md、安装器 install.py、小白使用指南。把整个文件夹丢进任意 agent 工作区即可用；WorkBuddy 请用 python install.py --target workbuddy 安装为原生 skills。当用户说「用 flash 版跑这批」「跑整链」时使用。
+description: 亚马逊多站点上架整链（DE/US/UK/FR/IT/ES/JP/CA/AU，DE 已多批实战验证）跨平台便携包。内含主编排 skill amazon-de-pipeline-flash 与 15 个配套 skill、统一入口 AGENTS.md、安装器 install.py、小白使用指南。把整个文件夹丢进任意 agent 工作区即可用；WorkBuddy 请用 python install.py --target workbuddy 安装为原生 skills。当用户说「用流程包跑这批」「跑整链」时使用。
 ---
 
 # amazon-listing-kit（多 skill 合集入口）

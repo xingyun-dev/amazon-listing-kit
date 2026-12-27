@@ -28,7 +28,7 @@
     "写包必做": "①数值与文字同步（probe_main_image.get_params 会断言论文字含 edge/bg/near/skin 字样）②6 对镜像脚本字节级一致（含 pack_250_cells.py 与 vendor/ 副本）③_版本＋_变更记录＋BUILD_INFO 三处同步 ④install.py --doctor 七项全 PASS ＋最小回归 ⑤两处安装哈希一致、旧 zip 保留",
     "冲突仲裁": "记忆与本文件冲突时以本文件为准，并把记忆收敛成一句指针；发现两处互斥必须当场按本文件改正，不许两边并存（2026-12-26 反例：记忆「≥20 词即可」与「每格满载 230 字节」互斥，导致 250 词偏少）"
   },
-  "_权威说明": "本文件是 flash 版数值/边界/硬规则的唯一权威。流程项按 2026-12-21 确认口径更新，文案口径按 2026-12-23 亚马逊 Seller Central 官方文档升级为 v2。与 SKILL.md/脚本/历史产物冲突时以本文件为准。首次使用请运行包根 python setup_config.py 配置自己店铺的品牌、GPSR 邮箱与定价参数。",
+  "_权威说明": "本文件是本流程包数值/边界/硬规则的唯一权威。流程项按 2026-12-21 确认口径更新，文案口径按 2026-12-23 亚马逊 Seller Central 官方文档升级为 v2。与 SKILL.md/脚本/历史产物冲突时以本文件为准。首次使用请运行包根 python setup_config.py 配置自己店铺的品牌、GPSR 邮箱与定价参数。",
   "品牌与主体": {
     "品牌": "YOUR_BRAND",
     "Hersteller": "YOUR_BRAND",
@@ -187,8 +187,8 @@
     "合并去重": "merge_reverse.py 按「流量占比」优先、同占比再比「月搜索量」去重（无占比数据自然按月搜索量取最大）；支持 --window（默认 30天）、--min-vol（仅移出候选表不删全量）、命中竞品数与竞争密度（≥2 硬仗词，=1 空位词）。"
   },
   "文案脚本库": {
-    "_说明": "第 4 步全部内化在 flash/scripts/，口径数值读本文件（lib/copy_rules.py），运行时零外部 skill 依赖；solve_title_hl.py==solve_copy.py、solve_bullets.py 对、validate.py 对、pack_250_cells.py 对已保持字节级一致",
-    "求解": "solve_title_hl.py（标题 68-75 多个高热度主词前置+最多 1 最大卖点，人群词含则前置不含不硬凑，硬禁尺码体系词；亮点 110-125 4-7 逗号短语）、solve_bullets.py（5 条 200-254，--target 228 紧凑求解，稳定版无默认硬 FAIL 意图裁剪）、validate.py（JSON 机器校验，含 SIZE_SYSTEM_RE ERROR 与收敛版意图长尾 WARN/INFO）",
+    "_说明": "第 4 步全部内化在主流程包 scripts/，口径数值读本文件（lib/copy_rules.py），运行时零外部 skill 依赖；solve_title_hl.py==solve_copy.py、solve_bullets.py 对、validate.py 对、pack_250_cells.py 对已保持字节级一致",
+    "求解": "solve_title_hl.py（标题 68-75 多个高热度主词前置+最多 1 最大卖点，人群词含则前置不含不硬凑，硬禁尺码体系词；亮点 110-125 4-7 逗号短语）、solve_bullets.py（5 条 200-254，--target 228 紧凑求解，默认不作硬 FAIL 意图裁剪）、validate.py（JSON 机器校验，含 SIZE_SYSTEM_RE ERROR 与收敛版意图长尾 WARN/INFO）",
     "回填": "fill_copy.py（按表头名定位 SKU/父SKU/class_col 并整块写8文案列+关键词/250词，写前备份、写后逐列hash与浮动图锚点签名比对）",
     "体检": "check_copy_quality.py（文案达标核验+关键词覆盖率 kw_coverage）、audit_official.py（官方合规体检出_audit_result.json，含 EU 高危宣称拦截：无证医疗/杀菌/非材质100%绝对化 BLOCKER、抗菌/环保/第三方认证 WARN、100%材质成分豁免，并修复关键词列 für/mit/for 误报）、gen_audit_report.py（合规体检报告.md/.html），BLOCKER=0 才交付",
     "共用库": "lib/copy_rules.py（禁词/禁符/复合词边界/find_eu_claim_issues/calc_kw_coverage/锚点签名/单表读写入口）"
@@ -385,7 +385,7 @@
       "静默重试、强行覆盖、忽略未保存提示",
       "把占用说成「我的脚本没关」——先查证据再说"
     ],
-    "归属判断": "别急着认领：先通过 COM 枚举活动 Workbooks 看开着哪些文档，再看进程 StartTime 与 MainWindowTitle；flash 脚本本身不含 COM 调用，出现占用通常是外部查看或会话恢复所致，报告时写清依据",
+    "归属判断": "别急着认领：先通过 COM 枚举活动 Workbooks 看开着哪些文档，再看进程 StartTime 与 MainWindowTitle；流程包脚本本身不含 COM 调用，出现占用通常是外部查看或会话恢复所致，报告时写清依据",
     "自开文档": "任何脚本若用 COM 打开工作簿，必须 try/finally 只关闭自己打开的那一个（仅 Close 该 workbook，绝不 Quit 用户常驻实例）；关闭用 SaveChanges=false，交付以磁盘产物为准",
     "背景": "交付文件被桌面办公软件打开时会留下 ~$ 锁文件并拒绝独占写入，交付前运行占用体检可提前发现并避免静默失败"
   },
@@ -419,7 +419,7 @@
   },
   "跨平台": {
     "_背景": "用户 2026-12-24 要「打包全链路流程，可跨平台用（豆包/WorkBuddy/Codex/Antigravity），并配小白使用指南」",
-    "便携包": "amazon-listing-kit/（+ 同名 .zip）；skills/ 内含 flash 与 15 个配套 skill（共 16 个），AGENTS.md 为通用 agent 入口、install.py 负责全平台安装、setup_config.py 负责店铺首次配置、使用指南_小白版.md 与 examples/ 为新手文档与演练包",
+    "便携包": "amazon-listing-kit/（+ 同名 .zip）；skills/ 内含主编排模块与 15 个配套 skill（共 16 个），AGENTS.md 为通用 agent 入口、install.py 负责全平台安装、setup_config.py 负责店铺首次配置、使用指南_小白版.md 与 examples/ 为新手文档与演练包",
     "依赖": "Python 3.10+；pip install -r requirements.txt（openpyxl Pillow numpy scipy opencv-python-headless）；口径.yaml 是 JSON 兼容写法，用 json 读取（不装 PyYAML）；安装与体检入口 install.py --check / --doctor（支持 --json）",
     "平台矩阵": {
       "Windows": "全功能：红框批量公式终检（WPS/Excel COM）、占用体检独占打开、prepare_delivery_dirs.ps1 建目录",
@@ -427,7 +427,7 @@
     },
     "gate退出码": "0=全部 PASS 且可交付（standard/full 档）；1=有 FAIL；2=显式请求 full 档但在非 Windows 上跳过红框（仅提示无 COM）",
     "红框脚本非Windows": "red_frame_fast.py 直接退出（报错说明依赖 Windows COM），不静默产出假绿",
-    "打包排除": "cache/*.json（按机器生成）、config/口径_flash-v*_备份.yaml、__pycache__、稳定版 amazon-de-pipeline（flash 与它完全隔离、不调它）",
+    "打包排除": "cache/*.json（按机器生成）、config/*_备份.yaml、__pycache__、任何外部旧目录",
     "重打包": "按需直接提交到 Git 仓库，GitHub Actions 会自动在 Windows 与 Ubuntu 上运行 install.py --doctor 校验"
   },
   "交付门禁": {
