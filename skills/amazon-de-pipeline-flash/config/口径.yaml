@@ -1,5 +1,5 @@
 {
-  "_版本": "v1.1.5 2026-12-27",
+  "_版本": "v1.0.0 2026-12-27",
   "站点": "DE",
   "多站点配置": {
     "默认站点": "DE",
@@ -469,39 +469,13 @@
     "单步增强CLI": "inspect_tables.py（--out --summary + DE 风控摘要）；verify_merge.py（--json --strict-risks + 行列锚点校验）；audit_table.py（--out-md + de_risks 缺重量/尺寸/DE价/图/SKU重复/颜色尺码缺失/VAR_DUP）；color_variation_number.py（--dry-run/--verify 可省 --output，修复改前对比）；build_erp_columns.py（默认正则兼容 DE:20%利润价格 与 亚马逊-DE，插列后统一映射 SKU/父SKU/价格列）"
   },
   "_变更记录": {
-    "v1.1.5 2026-12-27": [
-      "可自定义 Listing 生成逻辑（_用户口径2026-12-27）：新增 config/copy_style.default.json、scripts/lib/copy_style.py、scripts/manage_copy_style.py，支持「出厂默认 → 本机长期默认 copy_style.local.json → 单批 --style 覆盖」三层叠加与「结构化参数 + 自然语言指令」双轨配置；Step 4 写文案前先展示一屏中文摘要卡供三选一。",
-      "两层合规边界：第二层风格偏好（字数内限、人群前置、品牌进标题、大码体系词、亮点格式、五点小标题/标点/第5条/成分洗护限制、增删词库、自然语言指令）100% 放开自定义；第一层亚马逊官方硬红线（超上限/&/官方促销主观词豁免）默认 exit 2 拦截，仅用户显式确认风险后记入 acknowledged_risks 并在校验/体检层降级为 WARN 放行。",
-      "solve_title_hl.py（镜像 solve_copy.py）、solve_bullets.py（镜像）、validate.py（镜像）、lib/copy_rules.py、audit_official.py、check_copy_quality.py 全部接入 copy_style；install.py 与 .gitignore 保护 copy_style.local.json 在升级/卸载时默认保留。"
-    ],
-    "v1.1.4 2026-12-27": [
-      "主图模式二选一（_用户口径2026-12-27）：三套填表器 fill_template.py / fill_template_adult.py / fill_template_generic.py 统一将 --mainpos / --rowpos 设为可选并新增 --start-pos 1..9（默认 1）；不传主图 JSON 即走 original 零下载直填模式，空位告警并回退首个非空图位，显式传不存在路径立即报错；终端与 stats.json 标注 image_mode/start_pos/image_fallback_rows，交付时提醒抽查主图防 100581/18027，不改动 gate.py。"
-    ],
-    "v1.1.3 2026-12-27": [
-      "固化入料改名与待上架归位默认规范（_用户口径2026-12-27）：收到纯数字/时间戳命名的原始 product_*.xls/.xlsx 目录时，默认先执行第 −1 步按内容改 2–8 字中文短名、生成 文件名修改对照表.xlsx 并归位进批次目录 待上架\\ 后再跑阶段 1（0–3 步），避免待上架目录留空；同时明确 交付\\ 成品保留 *_03_列.xlsx 后缀（以目录区分阶段，兼容下游填模板与 gate.py 默认扫描规则）。"
-    ],
-    "v1.1.2 2026-12-27": [
-      "250 词合规防呆加固：compliance_rules.py 补齐德语促销变格（kostenlose/kostenloser/kostenloses/kostenlosen、kostenfrei*、versandkostenfrei*），拦截 kostenloser versand 等免邮词。",
-      "pack_250_cells.py（含 vendor/ 镜像副本字节级同步）默认接入 compliance_rules.check() 合规过滤，被拦词记入『合规剔除』sheet 并在终端输出摘要，不进入 250词 / 回填关键词 / _gjc.txt；新增 --no-compliance 逃生开关兼容特殊调试场景。"
-    ],
-    "v1.1.1 2026-12-27": [
-      "Windows 原生编码（无 PYTHONUTF8=1 / cp936）与跨平台兼容修复：gate.py、install.py、setup_config.py（另将 U+2212 改为 ASCII -）、fill_new_variants.py、make_plan.py、aplus_studio.py、analyze_keywords.py、build_html.py、white_bg.py 及全部 6 对镜像脚本统一补齐安全 UTF-8 stdout/stderr reconfigure；A+ 及配套脚本 JSON 输入统一使用 utf-8-sig；install.py subprocess 补 encoding=\"utf-8\"。",
-      "多服饰列、多站点与定价/合规深度修复：assert_filled.py 与 precheck_flatfile.py（含镜像）扫描全部 #1.size/#1.size_to 列（修 SHIRT_MEN 等上装误杀）；fit_modules.py 修复无 ICC 普通 RGB 图退出 with 后崩溃；merge_reverse.py 修复德语千分位 \"1.299\"、流量占比 1.0 放大与 --limit 249；build_erp_columns.py 拦截运费 NaN/Inf；compliance_rules.py/fill_keywords.py/supplement_words_fast.py/check_250_bytes.py 补齐多语种与 JP 500B/汉字支持；aplus_studio.py 传 lang、相对路径与列宽自适应，6 个 A+ 脚本补 Linux/macOS CJK 字体候选；setup_config.py 非交互切站保留已有 Hersteller；run_stage1.py --site JP 默认 tail=0 并提示 adapt_erp.py；fill_template_generic.py 子行标题回退父行；fix_flatfile_errors.py/fix_parent_length_desc.py/fill_new_variants.py/inspect_tables.py/verify_merge.py/patch_and_mark.py/build_change_log.py/rename_products.py 全面加固。",
-      "安装隔离与云端洁净实测基建：install.py 将 solve_title_hl.py/validate.py/pack_250_cells.py 纳入 FALLBACK_SPEC_TARGETS（5/5 零漂移）、按目标隔离备份目录 backups/<target>.口径.yaml.bak，独立缺失 site_profile.py 时输出 stderr WARN；新增无 .git 依赖的 tests/test_cloud_e2e.py（全量 24 项测试）与真实下载 Release ZIP 的三系统工作流 .github/workflows/cloud-e2e.yml。"
-    ],
-    "v1.1.0 2026-12-27": [
-      "多站点与定价/门禁修复：gen_sku_map.py 支持 --site 与多语种表名/动态定位 SKU 行（gate.py 透传）；precheck_flatfile.py 跳过 FBA(AMAZON_*) 空库存误报并修复千分位数值解析；assert_filled.py 修复 _to_float 千分位、检出空 SKU 业务行与多语种 R02b 级联校验；8 个非 US 站点 JSON 与两处回退正则补 US\\$ 负向先行断言防串站误匹配；fill_template.py / fill_template_adult.py 完善非 DE 分支与模板枚举动态查询；adapt_erp.py 防重名列覆盖、保留自定义 --map 列、补齐单位词边界与欧式千分位；site_profile.py 兼容 UTF-8 BOM；run_stage1.py 拦截重复 stem 并告警；build_erp_columns.py 与 audit_table.py 强化参数校验与原子写入；install.py --uninstall 默认备份口径.yaml 并新增 --purge，强化防自嵌套/忽略垃圾文件/GB->UK；setup_config.py 拦截 NaN/Inf、空 --site 与跨站切换默认值风险。",
-      "多语种文案与合规修复：copy_rules.py / solve_title_hl.py / solve_bullets.py / validate.py 统一多语种材质词豁免（含 100% 材质成分与 recycled 等前缀）、按语种隔离 EU/德语合规检查（GRS/FSC/REACH 同步，antibac/eco 降为 WARN）、日文 2-gram 分词覆盖与全角冒号兼容、拉丁重音词边界与品牌拦截（C&A/Levi's/s.Oliver）、UNINCLUDED 否定排除修正与 Elastan 补充；prep_copy_stage.py --min-pool-bytes 改为透传保留 JP 420B 门限并对 BANNED_SUBSTR 加词边界防误杀 wholesale；suggest_nodes.py 补 FR 复数/JP 全角括号/niños->kinder 与多语种枚举校验；audit_official.py / gen_audit_report.py 修正站点停用词、日文重叠与报告文案。",
-      "工程化与文档升级：新增 tests/test_v11_regression.py（回归测试 7→16 项全绿）；release.yml 升级 action-gh-release@v3（Node 24）、支持 workflow_dispatch 指定 tag 与校验、打包排除 .github；doctor.yml 扩展至 5 腿矩阵（Ubuntu 3.10/3.11/3.12 + Windows 3.11 + macOS 3.11）并新增 examples/02 与 03 烟测；新增 docs/assets/workflow.svg 深浅自适应矢量流程图与 SECURITY.md，README/README.en 接入星云文档 7 篇深度专栏。"
-    ],
     "v1.0.0 2026-12-27": [
-      "版本号规范化为语义化版本 v1.0.0（原「首个公开版」）：口径数值与硬规则无变化，仅新增发布与工程化配套。",
-      "新增 .github/workflows/release.yml（打 v* 标签自动体检、回归并发布 amazon-listing-kit.zip + SHA256SUMS.txt）；回归测试从 doctor.yml 内联脚本抽离为 tests/test_regression.py（纯标准库 unittest，保留全部 7 个断言）；新增 README.en.md 英文入口。",
-      "文档说明 skills/amazon-de-* 目录名为向后兼容的历史命名，实际已支持 9 站点，计划 v2 统一重命名。"
-    ],
-    "首个公开版 2026-12-26": [
-      "首个面向全平台小白卖家的亚马逊多站点开源版本，支持 DE / US / UK / FR / IT / ES / JP / CA / AU 九大站点配置驱动（DE 德国站经多批实战验证，其余 8 站支持通用架构并需首次探查空白 .xlsm）。",
-      "内置零命令对话式上手指南、中文交互式店铺配置向导、DE/US 双站脱敏演练表、16 个模块化 skill、6 对镜像脚本 SHA-256 校验与双端自动体检 CI。"
+      "首个统一整理的正式开源版（v1.0.0）：支持 DE / US / UK / FR / IT / ES / JP / CA / AU 九大站点配置驱动（DE 德国站经多批实战验证，其余 8 站采用统一通用架构并须首次探查官方空白 .xlsm 合法值）；内置零命令对话式引导、中文交互式店铺配置向导 setup_config.py、16 个模块化 skill 与 6 套脱敏离线演练表。",
+      "入料整理与万能 ERP 适配：adapt_erp.py 自动识别店小秘/马帮/领星/赛狐/手填表，支持纯数字价格补币种与无父体行 SPU 自动合成父行；原始纯数字/时间戳命名文件夹默认先走第 −1 步改 2–8 字中文短名、生成 文件名修改对照表.xlsx 并归位进批次目录 待上架\\\\，交付\\\\ 成品保留 *_03_列.xlsx 后缀兼容填模板与门禁。",
+      "可自定义 Listing 生成逻辑与两层合规边界：新增 copy_style.default.json / lib/copy_style.py / manage_copy_style.py，支持「出厂默认 → 本机长期默认 copy_style.local.json → 单批 --style 覆盖」三层叠加与「结构化参数 + 自然语言指令」双轨配置；Step 4 写文案前先展示一屏中文摘要卡供三选一；第二层风格偏好 100% 开放自定义，第一层官方硬红线默认 exit 2 拦截、仅经 --ack-risk 确认后降级为 WARN；solve_title_hl.py / solve_copy.py / solve_bullets.py / validate.py / lib/copy_rules.py / audit_official.py / check_copy_quality.py 全面接入。",
+      "250 词默认合规防呆：compliance_rules.py 覆盖德语免费/免邮促销变格与多语种规则；pack_250_cells.py（含 vendor/ 镜像副本）默认执行合规过滤，拦截词写入『合规剔除』sheet 并打包至 249B（JP 500B），支持 --no-compliance 调试开关。",
+      "主图模式二选一与三套填表器：fill_template.py / fill_template_adult.py / fill_template_generic.py 统一支持 probe（白底模特图探测）与 original（省略 --mainpos/--rowpos，0 秒按原表代理链接 1..9 直填 + --start-pos 1..9，空位自动回退首个非空图位），显式传不存在路径立即报错。",
+      "跨平台交付门禁与工程化：5 项纯 Python 标准交付门禁（写后断言、父子结构、本地预检、SKU 绑定表、占用体检），全平台统一 UTF-8 原生编码兼容，install.py --doctor 7/7 体检（含 6 对镜像 SHA-256 与 5 处站点回退正则同步），升级与默认卸载保留 config/口径.yaml 及 copy_style.local.json；附带 27 项独立 unittest 回归测试与 GitHub Actions 自动体检/发版/云端端到端工作流。"
     ]
   }
 }

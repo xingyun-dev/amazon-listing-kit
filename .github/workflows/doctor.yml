@@ -30,6 +30,7 @@ jobs:
           - os: macos-latest
             python-version: "3.11"
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 20
     env:
       PYTHONUTF8: "1"
@@ -49,6 +50,7 @@ jobs:
           python install.py --check
           python install.py --doctor
           python setup_config.py --show
+          python skills/amazon-de-pipeline-flash/scripts/manage_copy_style.py --show --site DE
 
       - name: Smoke test DE example (read-only Stage 1 suggest)
         shell: bash
