@@ -1,8 +1,8 @@
 {
   "kit": "amazon-listing-kit",
-  "flash_version": "v1.1.4 2026-12-27",
-  "short_version": "v1.1.4",
-  "built_at": "2026-12-27 17:05:00",
+  "flash_version": "v1.1.5 2026-12-27",
+  "short_version": "v1.1.5",
+  "built_at": "2026-12-27 17:35:00",
   "built_from": "open-source-universal-release",
   "skills": {
     "amazon-aplus-studio": 24,
@@ -10,7 +10,7 @@
     "amazon-de-competitor-keywords": 2,
     "amazon-de-listing-copy-v2": 11,
     "amazon-de-new-variant-fill": 4,
-    "amazon-de-pipeline-flash": 52,
+    "amazon-de-pipeline-flash": 55,
     "amazon-de-sku-binding-map": 2,
     "amazon-flatfile-error-fix": 5,
     "amazon-variation-color-numbering": 2,
@@ -23,7 +23,7 @@
     "erp-product-table-patch-log": 5
   },
   "skill_count": 16,
-  "file_count": 170,
+  "file_count": 173,
   "file_count_note": "file_count 与仓库实际跟踪文件总数一致（含 cache/README.txt、.gitattributes 与全部示例/模板）；skills 分项口径与 install.py --doctor 一致（不计入 cache/ 目录）",
   "entrypoints": {
     "agents": "AGENTS.md（Codex/Antigravity/Cursor/Claude/豆包 等通用入口）",
@@ -39,5 +39,5 @@
     "installer": "install.py（支持 antigravity/workbuddy/project/claude/codex/cursor/agents）",
     "gate": "skills/amazon-de-pipeline-flash/scripts/gate.py"
   },
-  "local_patch": "v1.1.4（主图模式二选一：三套填表器统一支持省略 --mainpos/--rowpos 走 original 零下载按原表图位直填并新增 --start-pos 1..9，空位告警回退首个非空图位，不改 gate.py）；沿用 v1.1.3/v1.1.2/v1.1.1/v1.1.0/v1.0.0 能力"
+  "local_patch": "v1.1.5（可自定义 Listing 生成逻辑：新增 copy_style.default.json / lib/copy_style.py / manage_copy_style.py 三层叠加与两层合规边界，四套核心文案/体检脚本与镜像统一接入，install.py 升级保留 copy_style.local.json）；沿用 v1.1.4/v1.1.3/v1.1.2/v1.1.1/v1.1.0/v1.0.0 能力"
 }

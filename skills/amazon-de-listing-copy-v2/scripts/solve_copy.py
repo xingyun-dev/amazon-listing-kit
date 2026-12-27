@@ -74,6 +74,32 @@ def _load_site_profile(site=None):
     return dict(_FALLBACK_SITE_SPECS[code])
 
 
+def _load_copy_style(style_path=None, site_profile=None):
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "copy_style.py", here.parent.parent / "lib" / "copy_style.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "copy_style.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_flash_copy_style", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.load_copy_style(style_path=style_path, site_profile=site_profile)
+    sp = site_profile or _FALLBACK_SITE_SPECS["DE"]
+    t_rng = sp.get("title_range") or [68, 75]
+    hl_rng = sp.get("highlight_range") or [110, 125]
+    return {
+        "title": {"lo": int(t_rng[0]), "hi": int(t_rng[1]), "target": 72 if sp.get("code") == "DE" else (int(t_rng[0]) + int(t_rng[1])) // 2,
+                  "crowd_first": True, "brand_in_title": False, "max_sell_points": 1,
+                  "allow_size_system": False, "max_word_repeat": 2, "allow_dup_titles": False},
+        "highlight": {"enabled": bool(sp.get("highlight_enabled", True)), "lo": int(hl_rng[0]), "hi": int(hl_rng[1]),
+                      "min_parts": 4, "max_parts": 7, "format": "comma_phrases"},
+        "lexicon": {"extra_banned_words": [], "allow_words": []},
+        "platform_overrides": {"acknowledged_risks": []},
+        "_meta": {"source_label": "内置回退默认", "custom_diffs": [], "acknowledged_risks": []},
+    }
+
+
 _LANG = "de"
 CROWDS = ("Herren", "Damen", "Mädchen", "Jungen", "Kinder", "Baby")
 
@@ -207,7 +233,7 @@ def hit_banned(text, banned):
     return hits
 
 
-def official_issues(s, language=None):
+def official_issues(s, language=None, allow_amp=False, allow_promo_words=None):
     """Return list of official-rule violations detectable on title/highlight text."""
     eff_lang = str(language or _LANG or "de").strip().lower()[:2]
     func_words = FUNC_WORDS_BY_LANG.get(eff_lang, FUNC_WORDS)
@@ -215,11 +241,14 @@ def official_issues(s, language=None):
     bad = sorted({c for c in s if c in BAD_CHARS})
     if bad:
         issues.append("bad-chars:" + "".join(bad))
-    if "&" in s:
+    if "&" in s and not allow_amp:
         issues.append("amp")
-    mo = PROMO_RE.search(s)
-    if mo:
-        issues.append("promo:" + mo.group(0))
+    for mo in PROMO_RE.finditer(s):
+        hit_w = mo.group(0)
+        if allow_promo_words and hit_w.lower() in allow_promo_words:
+            continue
+        issues.append("promo:" + hit_w)
+        break
     mo_med = EU_MEDICAL_RE.search(s)
     if mo_med:
         issues.append("eu-medical:" + mo_med.group(0))
@@ -419,7 +448,8 @@ def _jaccard(a, b):
     return len(a & b) / max(1, len(a | b))
 
 
-def title_valid(s, banned, max_repeat, parent=False, crowd_front_if_present=True, brand=""):
+def title_valid(s, banned, max_repeat, parent=False, crowd_front_if_present=True, brand="",
+                allow_size_system=False, allow_amp=False, allow_promo_words=None):
     if s.endswith(" mit"):
         return False
     if not s or (_LANG != "ja" and not s[0].isupper()):
@@ -436,9 +466,9 @@ def title_valid(s, banned, max_repeat, parent=False, crowd_front_if_present=True
                 return False
     if hit_banned(s, banned):
         return False
-    if SIZE_SYSTEM_RE.search(s):
+    if not allow_size_system and SIZE_SYSTEM_RE.search(s):
         return False
-    if official_issues(s) or repeated_words(s, max_repeat):
+    if official_issues(s, allow_amp=allow_amp, allow_promo_words=allow_promo_words) or repeated_words(s, max_repeat):
         return False
     if find_attr_contradictions(s) or find_title_synonym_dups(s):
         return False
@@ -459,7 +489,8 @@ def _strip_crowd_word(phrase, crowd):
     return re.sub(r"\s+", " ", pat.sub(" ", phrase)).strip()
 
 
-def build_title_candidates(p, banned, max_repeat, parent=False, crowd_first=True):
+def build_title_candidates(p, banned, max_repeat, parent=False, crowd_first=True,
+                           allow_size_system=False, allow_amp=False, allow_promo_words=None):
     """含则前置，不含不硬凑（2026-12-25 用户澄清）：
     仅当 main_kw（或 extra_kw 命中词）本身已包含人群词时，把 crowd 提到品牌后第一位并剥离重复；
     若不含人群词，不强行在开头硬凑人群词。"""
@@ -509,19 +540,24 @@ def build_title_candidates(p, banned, max_repeat, parent=False, crowd_first=True
             for r in range(min(4, len(pool)) + 1):
                 for combo in combinations(pool, r):
                     s = " ".join(core + list(combo))
-                    if s not in seen and title_valid(s, banned, max_repeat, parent, crowd_first, brand):
+                    if s not in seen and title_valid(s, banned, max_repeat, parent, crowd_first, brand,
+                                                     allow_size_system=allow_size_system, allow_amp=allow_amp,
+                                                     allow_promo_words=allow_promo_words):
                         seen.add(s)
                         yield s
 
         for cut in range(len(main), 0, -1):
             s = " ".join(add_sell(head + main[:cut]))
-            if s not in seen and title_valid(s, banned, max_repeat, parent, crowd_first, brand):
+            if s not in seen and title_valid(s, banned, max_repeat, parent, crowd_first, brand,
+                                             allow_size_system=allow_size_system, allow_amp=allow_amp,
+                                             allow_promo_words=allow_promo_words):
                 seen.add(s)
                 yield s
 
 
 def fit_title(p, lo=68, hi=75, target=72, banned=(), max_repeat=2, parent=False,
-              crowd_first=True, existing_titles=None, existing_toksets=None, allow_dup=False):
+              crowd_first=True, existing_titles=None, existing_toksets=None, allow_dup=False,
+              allow_size_system=False, allow_amp=False, allow_promo_words=None):
     brand = str(p.get("brand") or "").strip()
     crowd = str(p.get("crowd") or "").strip()
     existing_titles = existing_titles or set()
@@ -537,7 +573,9 @@ def fit_title(p, lo=68, hi=75, target=72, banned=(), max_repeat=2, parent=False,
             n = len(s)
             if not (lo <= n <= hi):
                 continue
-            if not title_valid(s, banned, max_repeat, parent, crowd_first, brand):
+            if not title_valid(s, banned, max_repeat, parent, crowd_first, brand,
+                               allow_size_system=allow_size_system, allow_amp=allow_amp,
+                               allow_promo_words=allow_promo_words):
                 continue
             is_exact_dup = s.lower() in existing_titles
             if is_exact_dup and not allow_dup:
@@ -573,7 +611,9 @@ def fit_title(p, lo=68, hi=75, target=72, banned=(), max_repeat=2, parent=False,
     existing_toksets = existing_toksets or []
     best = None
     best_div_warn = False
-    for s in build_title_candidates(p, banned, max_repeat, parent, crowd_first):
+    for s in build_title_candidates(p, banned, max_repeat, parent, crowd_first,
+                                    allow_size_system=allow_size_system, allow_amp=allow_amp,
+                                    allow_promo_words=allow_promo_words):
         n = len(s)
         if not (lo <= n <= hi):
             continue
@@ -599,13 +639,15 @@ def fit_title(p, lo=68, hi=75, target=72, banned=(), max_repeat=2, parent=False,
 
 
 def fit_highlight(p, lo=110, hi=125, min_parts=4, max_parts=7, banned=(), title="",
-                  parent=False, multi_color=False):
+                  parent=False, multi_color=False, hl_format="comma_phrases",
+                  allow_amp=False, allow_promo_words=None):
     phrases = [str(x).strip() for x in (p.get("hl_phrases") or []) if str(x).strip()]
     if not phrases:
         return (None, 0)
     title_low = title.lower()
     tw = _content_toks(title)
     check_color = bool(parent or multi_color)
+    is_sentence = (hl_format == "sentence")
     best = None
     for r in range(min(min_parts, len(phrases)), min(max_parts, len(phrases)) + 1):
         for combo in combinations(phrases, r):
@@ -613,9 +655,9 @@ def fit_highlight(p, lo=110, hi=125, min_parts=4, max_parts=7, banned=(), title=
             n = len(s)
             if not (lo <= n <= hi):
                 continue
-            if s.rstrip().endswith(".") or (_LANG == "de" and SENTENCE_VERBS.search(s)):
+            if not is_sentence and (s.rstrip().endswith(".") or (_LANG == "de" and SENTENCE_VERBS.search(s))):
                 continue
-            if hit_banned(s, banned) or official_issues(s):
+            if hit_banned(s, banned) or official_issues(s, allow_amp=allow_amp, allow_promo_words=allow_promo_words):
                 continue
             if find_attr_contradictions(s):
                 continue
@@ -644,13 +686,14 @@ def main():
     ap.add_argument("params")
     ap.add_argument("out")
     ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
+    ap.add_argument("--style", default=None, help="可选：单批 Listing 风格覆盖 JSON 路径（传 DEFAULT 忽略本机 copy_style.local.json）")
     ap.add_argument("--title-lo", type=int, default=None)
     ap.add_argument("--title-hi", type=int, default=None)
     ap.add_argument("--hl-lo", type=int, default=None)
     ap.add_argument("--hl-hi", type=int, default=None)
-    ap.add_argument("--hl-min-parts", type=int, default=4)
-    ap.add_argument("--hl-max-parts", type=int, default=7)
-    ap.add_argument("--title-max-repeat", type=int, default=2)
+    ap.add_argument("--hl-min-parts", type=int, default=None)
+    ap.add_argument("--hl-max-parts", type=int, default=None)
+    ap.add_argument("--title-max-repeat", type=int, default=None)
     ap.add_argument("--parent", action="store_true", help="父体标题不放颜色与尺码")
     ap.add_argument("--no-crowd-first", action="store_true", help="关闭「标题含人群词则前置」规则")
     ap.add_argument("--allow-dup-titles", action="store_true", help="允许跨 SKU 重复标题（默认自动避让防内耗）")
@@ -658,21 +701,37 @@ def main():
     a = ap.parse_args()
 
     prof = _load_site_profile(a.site)
+    style = _load_copy_style(a.style, site_profile=prof)
+    st_title = style["title"]
+    st_hl = style["highlight"]
+    st_lex = style["lexicon"]
+    ack_risks = set((style.get("platform_overrides") or {}).get("acknowledged_risks") or [])
+
     site_code = prof["code"]
     _LANG = prof.get("language", "de")
-    t_rng = prof.get("title_range") or [68, 75]
-    title_lo = a.title_lo if a.title_lo is not None else int(t_rng[0])
-    title_hi = a.title_hi if a.title_hi is not None else int(t_rng[1])
-    title_target = 72 if site_code == "DE" else (title_lo + title_hi) // 2
-    hl_enabled = bool(prof.get("highlight_enabled", True))
-    hl_rng = prof.get("highlight_range")
-    hl_lo = a.hl_lo if a.hl_lo is not None else (int(hl_rng[0]) if hl_rng else 110)
-    hl_hi = a.hl_hi if a.hl_hi is not None else (int(hl_rng[1]) if hl_rng else 125)
+    title_lo = a.title_lo if a.title_lo is not None else int(st_title["lo"])
+    title_hi = a.title_hi if a.title_hi is not None else int(st_title["hi"])
+    title_target = int(st_title["target"]) if (a.title_lo is None and a.title_hi is None) else (title_lo + title_hi) // 2
+    hl_enabled = bool(st_hl["enabled"])
+    hl_lo = a.hl_lo if a.hl_lo is not None else int(st_hl["lo"])
+    hl_hi = a.hl_hi if a.hl_hi is not None else int(st_hl["hi"])
+    hl_min_parts = a.hl_min_parts if a.hl_min_parts is not None else int(st_hl["min_parts"])
+    hl_max_parts = a.hl_max_parts if a.hl_max_parts is not None else int(st_hl["max_parts"])
+    hl_format = str(st_hl.get("format") or "comma_phrases")
+    title_max_repeat = a.title_max_repeat if a.title_max_repeat is not None else int(st_title["max_word_repeat"])
+    crowd_first = False if a.no_crowd_first else bool(st_title["crowd_first"])
+    allow_dup = a.allow_dup_titles or bool(st_title["allow_dup_titles"])
+    allow_size_system = bool(st_title["allow_size_system"])
+    allow_amp = "allow_ampersand" in ack_risks
+    allow_words = {str(w).strip().lower() for w in (st_lex.get("allow_words") or []) if str(w).strip()}
+    allow_promo_words = allow_words if "allow_promo_or_subjective" in ack_risks else None
     if site_code != "DE" and prof.get("crowd_words"):
         CROWDS = tuple(prof["crowd_words"])
         CROWDS_LOW = {c.lower() for c in CROWDS}
 
-    banned = BANNED + [w.strip().lower() for w in a.banned_extra.split(",") if w.strip()]
+    base_banned = [w for w in BANNED if w.lower() not in allow_words]
+    extra_style_banned = [str(w).strip().lower() for w in (st_lex.get("extra_banned_words") or []) if str(w).strip()]
+    banned = base_banned + extra_style_banned + [w.strip().lower() for w in a.banned_extra.split(",") if w.strip()]
     with open(a.params, encoding="utf-8-sig") as fh:
         params = json.load(fh)
     out, fails = [], []
@@ -681,14 +740,17 @@ def main():
         sku = p.get("sku", "?")
         is_multi_color = bool(p.get("multi_color", False))
         _sell = str(p.get("main_sell") or "").strip()
-        if _sell and SIZE_SYSTEM_RE.search(_sell):
+        if not allow_size_system and _sell and SIZE_SYSTEM_RE.search(_sell):
             print(f"  [params] {sku} main_sell={_sell!r} 属尺码体系词，标题禁写，已忽略；请移入 hl_phrases（亮点）与关键词列")
             p["main_sell"] = ""
         t, nt = fit_title(
-            p, title_lo, title_hi, title_target, banned, a.title_max_repeat,
-            a.parent, not a.no_crowd_first,
+            p, title_lo, title_hi, title_target, banned, title_max_repeat,
+            a.parent, crowd_first,
             existing_titles=existing_titles, existing_toksets=existing_toksets,
-            allow_dup=a.allow_dup_titles,
+            allow_dup=allow_dup,
+            allow_size_system=allow_size_system,
+            allow_amp=allow_amp,
+            allow_promo_words=allow_promo_words,
         )
         if not t:
             print("  [title fail]", sku, "main_kw=", p.get("main_kw"), "extra_kw=", p.get("extra_kw"))
@@ -701,8 +763,9 @@ def main():
             # 非亮点站点若传入 hl_phrases 但未启用亮点，允许直接跳过而不误判失败
             h, nh = "", 0
         else:
-            h, nh = fit_highlight(p, hl_lo, hl_hi, a.hl_min_parts, a.hl_max_parts, banned, t or "",
-                                  parent=a.parent, multi_color=is_multi_color)
+            h, nh = fit_highlight(p, hl_lo, hl_hi, hl_min_parts, hl_max_parts, banned, t or "",
+                                  parent=a.parent, multi_color=is_multi_color,
+                                  hl_format=hl_format, allow_amp=allow_amp, allow_promo_words=allow_promo_words)
             if not h:
                 print("  [highlight fail]", sku, "hl_phrases=", p.get("hl_phrases"))
                 fails.append((sku, "char-fit-or-rule", nt, nh))

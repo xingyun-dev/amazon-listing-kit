@@ -74,6 +74,31 @@ def _load_site_profile(site=None):
     return dict(_FALLBACK_SITE_SPECS[code])
 
 
+def _load_copy_style(style_path=None, site_profile=None):
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "copy_style.py", here.parent.parent / "lib" / "copy_style.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "copy_style.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_flash_copy_style", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod.load_copy_style(style_path=style_path, site_profile=site_profile)
+    sp = site_profile or _FALLBACK_SITE_SPECS["DE"]
+    b_rng = sp.get("bullet_range") or [200, 254]
+    return {
+        "bullets": {"count": 5, "item_min": int(b_rng[0]), "item_max": int(b_rng[1]),
+                    "target": 228 if sp.get("code") == "DE" else (int(b_rng[0]) + int(b_rng[1])) // 2,
+                    "header_style": "colon", "clause_style": "semicolon",
+                    "bullet5_mode": "lieferumfang", "bullet5_custom_header": "",
+                    "forbid_dedicated_fields": True, "default_bullet5_header": sp.get("bullet5_header", "Lieferumfang:")},
+        "lexicon": {"extra_banned_words": [], "allow_words": []},
+        "platform_overrides": {"acknowledged_risks": []},
+        "_meta": {"source_label": "内置回退默认", "custom_diffs": [], "acknowledged_risks": []},
+    }
+
+
 _LANG = "de"
 
 # 跨品类通用禁词（品牌 + 礼品/节日）；错季/错品类词请按批次通过 --banned-extra 传入（避免误伤秋冬/加绒款）
@@ -185,20 +210,28 @@ def _clean(s):
     return re.sub(r"\s+", " ", s.strip())
 
 
-def build_candidates(item, item_min, item_max):
+def build_candidates(item, item_min, item_max, header_style="colon", clause_style="semicolon"):
     """Return candidate texts for one {h, c} bullet.
 
-    Clause 0 is the mandatory lead clause (uppercase start); the remaining clauses are
-    optional and are joined in order with "; ".
+    Clause 0 is the mandatory lead clause; remaining clauses are optional and joined in order.
     """
-    h = _clean(item["h"])
+    h = _clean(item.get("h", ""))
     clauses = [_clean(c) for c in item["c"] if _clean(c)]
+    joiner = ". " if clause_style == "sentence" else "; "
     cands = []
     rest = len(clauses) - 1
     for k in range(0, rest + 1):
         for idx in combinations(range(1, len(clauses)), k):
-            body = "; ".join(clauses[i] for i in (0,) + idx)
-            cands.append((f"{h}: {body}", (0,) + idx))
+            body = joiner.join(clauses[i] for i in (0,) + idx)
+            if clause_style == "sentence" and body and not body.endswith((".", "!", "?")):
+                body += "."
+            if header_style == "bracket" and h:
+                txt = f"【{h}】{body}"
+            elif header_style == "none" or not h:
+                txt = body
+            else:
+                txt = f"{h}: {body}"
+            cands.append((txt, (0,) + idx))
     return cands
 
 
@@ -229,8 +262,8 @@ def _jaccard(a, b):
     return len(a & b) / max(1, len(a | b))
 
 
-def one_bullet(item, item_min, item_max, target=228):
-    cands = build_candidates(item, item_min, item_max)
+def one_bullet(item, item_min, item_max, target=228, header_style="colon", clause_style="semicolon"):
+    cands = build_candidates(item, item_min, item_max, header_style=header_style, clause_style=clause_style)
     ok = []
     for t, idx in cands:
         n = len(t)
@@ -248,48 +281,74 @@ def one_bullet(item, item_min, item_max, target=228):
     return ok[0][4], None
 
 
-def check_text(text, banned):
+def check_text(text, banned, header_style="colon", clause_style="semicolon",
+               forbid_dedicated_fields=True, allow_amp=False, allow_promo_words=None):
     errs = []
-    if "&" in text:
+    if "&" in text and not allow_amp:
         errs.append("amp")
-    if "【" in text or "】" in text:
+    if header_style != "bracket" and ("【" in text or "】" in text):
         errs.append("brackets")
     bad = sorted({c for c in text if c in BAD_CHARS})
     if bad:
         errs.append("bad-chars:" + "".join(bad))
-    if text.rstrip()[-1:] in ".!?":
-        errs.append("trailing-punct")
-    if "." in text:
-        errs.append("full-stop-inside")
-    if _LANG != "ja" and not text[0].isupper():
+    if clause_style != "sentence":
+        if text.rstrip()[-1:] in ".!?":
+            errs.append("trailing-punct")
+        if "." in text:
+            errs.append("full-stop-inside")
+    if _LANG != "ja" and text and not text[0].isupper() and header_style != "bracket":
         errs.append("not-uppercase-start")
     hits = hit_banned(text, banned)
     if hits:
         errs.append("banned:" + ",".join(hits))
-    m = CLAIM_RE.search(text)
-    if m:
-        errs.append("claim:" + m.group(0))
+    for mc in CLAIM_RE.finditer(text):
+        hw = mc.group(0)
+        if allow_promo_words and hw.lower() in allow_promo_words:
+            continue
+        errs.append("claim:" + hw)
+        break
     m = EU_MEDICAL_RE.search(text)
     if m:
         errs.append("eu-medical:" + m.group(0))
     if EU_ABS_100_RE.search(text):
         errs.append("abs-100%")
     if _LANG == "de":
-        m = DEDICATED_FIELD_RE.search(text)
-        if m:
-            errs.append("dedicated-field:" + m.group(0))
+        if forbid_dedicated_fields:
+            m = DEDICATED_FIELD_RE.search(text)
+            if m:
+                errs.append("dedicated-field:" + m.group(0))
         m = UNINCLUDED_RE.search(text)
         if m:
             errs.append("unincluded-item:" + m.group(0))
-    if _LANG == "ja" and "：" in text and ": " not in text:
-        head, sep, body = text.partition("：")
-    else:
-        head, sep, body = text.partition(": ")
-    if not sep or not head or len(head) > 80 or ":" in head or "：" in head:
-        errs.append("header-format")
-    elif not body or (_LANG != "ja" and not (body[0].isupper() or body[0].isdigit())):
-        errs.append("body-not-uppercase-start")
+    if header_style == "colon":
+        if _LANG == "ja" and "：" in text and ": " not in text:
+            head, sep, body = text.partition("：")
+        else:
+            head, sep, body = text.partition(": ")
+        if not sep or not head or len(head) > 80 or ":" in head or "：" in head:
+            errs.append("header-format")
+        elif not body or (_LANG != "ja" and not (body[0].isupper() or body[0].isdigit())):
+            errs.append("body-not-uppercase-start")
+    elif header_style == "bracket":
+        m_br = re.match(r"^【([^【】]{1,80})】(.+)$", text)
+        if not m_br:
+            errs.append("header-format-bracket")
     return errs
+
+
+def _extract_head_body(text, header_style="colon"):
+    if header_style == "bracket":
+        m_br = re.match(r"^【([^【】]{1,80})】(.*)$", text)
+        return (m_br.group(1).strip(), m_br.group(2).strip()) if m_br else ("", text)
+    if header_style == "none":
+        return ("", text)
+    if _LANG == "ja" and "：" in text and ": " not in text:
+        h, _, b = text.partition("：")
+        return (h.strip(), b.strip())
+    if ": " in text:
+        h, _, b = text.partition(": ")
+        return (h.strip(), b.strip())
+    return ("", text)
 
 
 def main():
@@ -298,6 +357,7 @@ def main():
     ap.add_argument("params")
     ap.add_argument("out")
     ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
+    ap.add_argument("--style", default=None, help="可选：单批 Listing 风格覆盖 JSON 路径（传 DEFAULT 忽略本机 copy_style.local.json）")
     ap.add_argument("--min", dest="item_min", type=int, default=None)
     ap.add_argument("--max", dest="item_max", type=int, default=None)
     ap.add_argument("--target", type=int, default=None, help="单条五点目标紧凑长度（默认 DE=228，其余取范围中值）")
@@ -305,15 +365,30 @@ def main():
     a = ap.parse_args()
 
     prof = _load_site_profile(a.site)
+    style = _load_copy_style(a.style, site_profile=prof)
+    st_b = style["bullets"]
+    st_lex = style["lexicon"]
+    ack_risks = set((style.get("platform_overrides") or {}).get("acknowledged_risks") or [])
+
     site_code = prof["code"]
     _LANG = prof.get("language", "de")
-    b_rng = prof.get("bullet_range") or [200, 254]
-    item_min = a.item_min if a.item_min is not None else int(b_rng[0])
-    item_max = a.item_max if a.item_max is not None else int(b_rng[1])
-    target = a.target if a.target is not None else (228 if site_code == "DE" else (item_min + item_max) // 2)
-    b5_hdr_low = str(prof.get("bullet5_header") or "Lieferumfang:").rstrip(":").strip().lower()
+    item_min = a.item_min if a.item_min is not None else int(st_b["item_min"])
+    item_max = a.item_max if a.item_max is not None else int(st_b["item_max"])
+    target = a.target if a.target is not None else (int(st_b["target"]) if (a.item_min is None and a.item_max is None) else (item_min + item_max) // 2)
+    bullet_count = int(st_b.get("count", 5))
+    header_style = str(st_b.get("header_style") or "colon")
+    clause_style = str(st_b.get("clause_style") or "semicolon")
+    forbid_dedicated = bool(st_b.get("forbid_dedicated_fields", True))
+    b5_mode = str(st_b.get("bullet5_mode") or "lieferumfang")
+    b5_hdr_raw = st_b.get("bullet5_custom_header") if b5_mode == "custom" else st_b.get("default_bullet5_header")
+    b5_hdr_low = str(b5_hdr_raw or "Lieferumfang:").strip().strip(":：【】").lower()
+    allow_amp = "allow_ampersand" in ack_risks
+    allow_words = {str(w).strip().lower() for w in (st_lex.get("allow_words") or []) if str(w).strip()}
+    allow_promo_words = allow_words if "allow_promo_or_subjective" in ack_risks else None
 
-    banned = BANNED + [w.strip().lower() for w in a.banned_extra.split(",") if w.strip()]
+    base_banned = [w for w in BANNED if w.lower() not in allow_words]
+    extra_style_banned = [str(w).strip().lower() for w in (st_lex.get("extra_banned_words") or []) if str(w).strip()]
+    banned = base_banned + extra_style_banned + [w.strip().lower() for w in a.banned_extra.split(",") if w.strip()]
     with open(a.params, encoding="utf-8-sig") as fh:
         params = json.load(fh)
     out, fails = [], []
@@ -322,17 +397,20 @@ def main():
     for p in params:
         sku = p.get("sku", "?")
         items = p.get("bullets") or []
-        if len(items) != 5:
+        if len(items) != bullet_count:
             fails.append((sku, "bullet-count", len(items)))
             continue
         parts, ok = [], True
         for i, it in enumerate(items, 1):
-            text, lens = one_bullet(it, item_min, item_max, target=target)
+            text, lens = one_bullet(it, item_min, item_max, target=target,
+                                    header_style=header_style, clause_style=clause_style)
             if text is None:
                 fails.append((sku, f"bullet {i} length-fit", f"attainable={lens}"))
                 ok = False
                 break
-            errs = check_text(text, banned)
+            errs = check_text(text, banned, header_style=header_style, clause_style=clause_style,
+                              forbid_dedicated_fields=forbid_dedicated, allow_amp=allow_amp,
+                              allow_promo_words=allow_promo_words)
             if errs:
                 fails.append((sku, f"bullet {i} check", errs, text))
                 ok = False
@@ -340,27 +418,26 @@ def main():
             parts.append(text)
         if not ok:
             continue
-        bodies = [
-            (pt.split("：", 1)[1] if (_LANG == "ja" and "：" in pt and ": " not in pt) else pt.split(": ", 1)[1])
-            for pt in parts
-        ]
-        if len(set(bodies)) < 5:
+        heads_bodies = [_extract_head_body(pt, header_style=header_style) for pt in parts]
+        bodies = [bd for _, bd in heads_bodies]
+        if len(set(bodies)) < bullet_count:
             fails.append((sku, "duplicate bullet bodies"))
             continue
         # 质量预警：同一 SKU 内两条五点正文词 Jaccard >= 0.60
         bsets = [_body_toks(bd) for bd in bodies]
-        for i in range(5):
-            for j in range(i + 1, 5):
+        for i in range(bullet_count):
+            for j in range(i + 1, bullet_count):
                 jac = _jaccard(bsets[i], bsets[j])
                 if jac >= 0.60:
                     intra_warns.append((sku, i + 1, j + 1, round(jac, 2)))
-        for pt in parts:
-            hd = (pt.split("：", 1)[0] if (_LANG == "ja" and "：" in pt and ": " not in pt) else pt.split(": ", 1)[0]).strip()
-            if hd.lower() != b5_hdr_low:
+        for hd, _ in heads_bodies:
+            if hd and (b5_mode == "free" or hd.lower() != b5_hdr_low):
                 hdr_counter[hd] += 1
         joined = "<br><br>".join(parts)
-        out.append({"sku": sku, "bullets": joined,
-                    "b1": parts[0], "b2": parts[1], "b3": parts[2], "b4": parts[3], "b5": parts[4]})
+        rec = {"sku": sku, "bullets": joined}
+        for i, pt in enumerate(parts, 1):
+            rec[f"b{i}"] = pt
+        out.append(rec)
 
     print("solved:", len(out), "failed:", len(fails))
     for w in intra_warns[:10]:
@@ -373,7 +450,7 @@ def main():
     for f in fails:
         print("  FAIL", f)
     if out:
-        lens_all = [len(x[k]) for x in out for k in ("b1", "b2", "b3", "b4", "b5")]
+        lens_all = [len(pt) for x in out for pt in x["bullets"].split("<br><br>")]
         tot = [len(x["bullets"]) for x in out]
         print("single bullet:", min(lens_all), "-", max(lens_all))
         print("total:", min(tot), "-", max(tot))

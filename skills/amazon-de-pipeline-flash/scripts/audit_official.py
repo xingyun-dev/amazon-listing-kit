@@ -32,11 +32,14 @@ from lib.copy_rules import (
     find_abs_phrases, find_brand_phrases, find_eu_claim_issues, calc_kw_coverage,
     get_site_copy_spec,
 )
+from lib.copy_style import load_copy_style
+from lib.site_profile import load_site_profile
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
+    ap.add_argument("--style", default=None, help="可选：单批 Listing 风格覆盖 JSON 路径（传 DEFAULT 忽略本机 copy_style.local.json）")
     ap.add_argument("--dir", required=True)
     ap.add_argument("--out", required=True, help="_audit_result.json 输出路径")
     ap.add_argument("--pattern", default="product_*_03_列.xlsx")
@@ -47,13 +50,31 @@ def main():
     a = ap.parse_args()
 
     spec = get_site_copy_spec(a.site)
+    site_prof = load_site_profile(a.site)
+    copy_style = load_copy_style(a.style, site_profile=site_prof)
+    st_t = copy_style["title"]
+    st_hl = copy_style["highlight"]
+    st_b = copy_style["bullets"]
+    st_lex = copy_style["lexicon"]
+    ack_risks = set((copy_style.get("platform_overrides") or {}).get("acknowledged_risks") or [])
+    allow_words = set(st_lex.get("allow_words") or [])
+    allow_promo = "allow_promo_or_subjective" in ack_risks
+    allow_amp = "allow_ampersand" in ack_risks
+    allow_size_system = bool(st_t.get("allow_size_system", False))
+    hl_format = str(st_hl.get("format") or "comma_phrases")
+    header_style = str(st_b.get("header_style") or "colon")
+    clause_style = str(st_b.get("clause_style") or "semicolon")
+    title_repeat_max = int(st_t.get("max_word_repeat", TITLE_REPEAT_MAX))
+
     site_code = spec["code"]
     lang = spec["language"]
     is_ja = str(lang).lower().startswith("ja")
-    t_lo, t_max = spec["title_lo"], spec["title_hi"]
-    hl_enabled = spec["highlight_enabled"]
-    hl_lo, hl_max = spec["hl_lo"], spec["hl_hi"]
-    b_lo, b_hi = spec["bullet_lo"], spec["bullet_hi"]
+    official_t_max = spec["title_hi"]
+    official_hl_max = spec["hl_hi"]
+    t_lo, t_max = int(st_t["lo"]), int(st_t["hi"])
+    hl_enabled = bool(st_hl["enabled"])
+    hl_lo, hl_max = int(st_hl["lo"]), int(st_hl["hi"])
+    b_lo, b_hi = int(st_b["item_min"]), int(st_b["item_max"])
     b250_max = spec["b250_max"]
     min_250_bytes = spec["b250_lo"] if a.min_250_bytes is None else a.min_250_bytes
     stopwords = spec["stopwords"]
@@ -84,32 +105,46 @@ def main():
         L = len(t)
         if L > t_max:
             add("BLOCKER", s, "标题", f"<={t_max}字符", f"实际 {L}: {t}")
+        elif L > official_t_max and "title_max_exceeded" in ack_risks:
+            add("WARN", s, "标题", f"[用户确认风险降级] 超出官方上限{official_t_max}字符", f"实际 {L}: {t}")
         if L < t_lo:
             add("WARN", s, "标题", f"我方口径{t_lo}-{t_max}字符", f"实际 {L}: {t}")
-        bad = [c for c in t if c in BAD_TITLE_CHARS]
+        bad = [c for c in t if c in BAD_TITLE_CHARS and not (allow_amp and c == "&")]
         if bad:
             add("BLOCKER", s, "标题", f"禁特殊字符 {''.join(sorted(BAD_TITLE_CHARS))}", f"含 {bad}: {t}")
+        elif allow_amp and "&" in t:
+            add("WARN", s, "标题", "[用户确认风险降级] 含 & 符号", t)
         if "FSA" in t or "HSA" in t:
             add("BLOCKER", s, "标题", "禁 FSA/HSA 短语", t)
-        m_sz = SIZE_SYSTEM_RE.search(t)
-        if m_sz:
-            add("BLOCKER", s, "标题", "标题不写尺码体系词(大码/Plus Size 归亮点与关键词)", f'"{m_sz.group(0)}": {t}')
+        if not allow_size_system:
+            m_sz = SIZE_SYSTEM_RE.search(t)
+            if m_sz:
+                add("BLOCKER", s, "标题", "标题不写尺码体系词(大码/Plus Size 归亮点与关键词)", f'"{m_sz.group(0)}": {t}')
         raw_cnt_toks = _TOKS_RE.findall(t.lower()) if is_ja else toks(t, language=lang)
         cnt = collections.Counter(raw_cnt_toks)
         for w, n in cnt.items():
-            if n > TITLE_REPEAT_MAX and w not in stopwords:
-                add("BLOCKER", s, "标题", f"同一词<={TITLE_REPEAT_MAX}次", f'"{w}" 出现 {n} 次: {t}')
+            if n > title_repeat_max and w not in stopwords:
+                add("BLOCKER", s, "标题", f"同一词<={title_repeat_max}次", f'"{w}" 出现 {n} 次: {t}')
         if not is_ja and t.isupper():
             add("BLOCKER", s, "标题", "禁全大写", t)
         for w in toks(t, language=lang):
             if w in TIME_WORDS:
-                add("BLOCKER", s, "标题", "禁时效词", f'"{w}": {t}')
+                if allow_promo and w in allow_words:
+                    add("WARN", s, "标题", "[用户确认风险降级] 豁免时效词", f'"{w}": {t}')
+                else:
+                    add("BLOCKER", s, "标题", "禁时效词", f'"{w}": {t}')
             if w in SUBJ_WORDS:
-                add("BLOCKER", s, "标题", "禁主观词", f'"{w}": {t}')
-            if w in BRAND_WORDS:
+                if allow_promo and w in allow_words:
+                    add("WARN", s, "标题", "[用户确认风险降级] 豁免主观词", f'"{w}": {t}')
+                else:
+                    add("BLOCKER", s, "标题", "禁主观词", f'"{w}": {t}')
+            if w in BRAND_WORDS and w not in allow_words:
                 add("BLOCKER", s, "标题", "禁品牌词", f'"{w}": {t}')
         for ph in find_abs_phrases(t):
-            add("BLOCKER", s, "标题", "禁绝对化用语(口径)", f'"{ph}": {t}')
+            if allow_promo and ph.lower() in allow_words:
+                add("WARN", s, "标题", "[用户确认风险降级] 豁免绝对化用语", f'"{ph}": {t}')
+            else:
+                add("BLOCKER", s, "标题", "禁绝对化用语(口径)", f'"{ph}": {t}')
         for bp in find_brand_phrases(t):
             add("BLOCKER", s, "标题", "禁品牌词", f'"{bp}": {t}')
         for lv, rule, hit in find_eu_claim_issues(t, language=lang):
@@ -123,24 +158,36 @@ def main():
         L = len(hl)
         if hl_enabled and L > hl_max:
             add("BLOCKER", s, "亮点", f"<={hl_max}字符", f"实际 {L}: {hl}")
+        elif hl_enabled and L > official_hl_max and "highlight_max_exceeded" in ack_risks:
+            add("WARN", s, "亮点", f"[用户确认风险降级] 超出官方上限{official_hl_max}字符", f"实际 {L}: {hl}")
         if hl_enabled and L < hl_lo:
             add("INFO", s, "亮点", f"口径一般{hl_lo}-{hl_max}字符", f"实际 {L}")
-        if "," not in hl:
-            add("WARN", s, "亮点", "官方逗号分隔短语", hl)
-        if hl.rstrip().endswith("."):
-            add("WARN", s, "亮点", "短语式非完整句(句末无句号)", hl)
-        badp = [c for c in hl if c in BAD_HL_PUNCT]
-        if badp:
-            add("WARN", s, "亮点", "避免装饰标点", f"{badp}: {hl}")
+        if hl_format != "sentence":
+            if "," not in hl:
+                add("WARN", s, "亮点", "官方逗号分隔短语", hl)
+            if hl.rstrip().endswith("."):
+                add("WARN", s, "亮点", "短语式非完整句(句末无句号)", hl)
+            badp = [c for c in hl if c in BAD_HL_PUNCT]
+            if badp:
+                add("WARN", s, "亮点", "避免装饰标点", f"{badp}: {hl}")
         for w in toks(hl, language=lang):
             if w in TIME_WORDS:
-                add("BLOCKER", s, "亮点", "禁时效词", f'"{w}": {hl}')
+                if allow_promo and w in allow_words:
+                    add("WARN", s, "亮点", "[用户确认风险降级] 豁免时效词", f'"{w}": {hl}')
+                else:
+                    add("BLOCKER", s, "亮点", "禁时效词", f'"{w}": {hl}')
             if w in SUBJ_WORDS:
-                add("BLOCKER", s, "亮点", "禁主观词", f'"{w}": {hl}')
-            if w in BRAND_WORDS:
+                if allow_promo and w in allow_words:
+                    add("WARN", s, "亮点", "[用户确认风险降级] 豁免主观词", f'"{w}": {hl}')
+                else:
+                    add("BLOCKER", s, "亮点", "禁主观词", f'"{w}": {hl}')
+            if w in BRAND_WORDS and w not in allow_words:
                 add("BLOCKER", s, "亮点", "禁品牌词", f'"{w}": {hl}')
         for ph in find_abs_phrases(hl):
-            add("BLOCKER", s, "亮点", "禁绝对化用语(口径)", f'"{ph}": {hl}')
+            if allow_promo and ph.lower() in allow_words:
+                add("WARN", s, "亮点", "[用户确认风险降级] 豁免绝对化用语", f'"{ph}": {hl}')
+            else:
+                add("BLOCKER", s, "亮点", "禁绝对化用语(口径)", f'"{ph}": {hl}')
         for bp in find_brand_phrases(hl):
             add("BLOCKER", s, "亮点", "禁品牌词", f'"{bp}": {hl}')
         for lv, rule, hit in find_eu_claim_issues(hl, language=lang):
@@ -151,24 +198,33 @@ def main():
         for i, b in enumerate(d["b"], 1):
             if not b:
                 add("BLOCKER", s, f"五点{i}", "必填", "空")
-            if b and not is_ja and not b[0].isupper():
+            if b and not is_ja and not b[0].isupper() and header_style != "bracket":
                 add("WARN", s, f"五点{i}", "以大写字母开头", b[:60])
-            if b and ": " not in b and (not is_ja or "：" not in b):
+            if b and header_style == "colon" and ": " not in b and (not is_ja or "：" not in b):
                 add("WARN", s, f"五点{i}", "header+冒号+描述", b[:60])
-            if b and b.rstrip().endswith("."):
+            if b and clause_style != "sentence" and b.rstrip().endswith("."):
                 add("WARN", s, f"五点{i}", "句末无标点", b[-40:])
             if b and not (b_lo <= len(b) <= b_hi):
                 add("INFO", s, f"五点{i}", f"我方口径{b_lo}-{b_hi}字符", f"实际 {len(b)}")
             for w in toks(b, language=lang):
                 if w in TIME_WORDS:
-                    add("BLOCKER", s, f"五点{i}", "禁时效词", f'"{w}"')
-                if w in BRAND_WORDS:
+                    if allow_promo and w in allow_words:
+                        add("WARN", s, f"五点{i}", "[用户确认风险降级] 豁免时效词", f'"{w}"')
+                    else:
+                        add("BLOCKER", s, f"五点{i}", "禁时效词", f'"{w}"')
+                if w in BRAND_WORDS and w not in allow_words:
                     add("BLOCKER", s, f"五点{i}", "禁品牌词", f'"{w}"')
             if "&" in b:
-                add("BLOCKER", s, f"五点{i}", "禁 &", b[:60])
+                if allow_amp:
+                    add("WARN", s, f"五点{i}", "[用户确认风险降级] 含 &", b[:60])
+                else:
+                    add("BLOCKER", s, f"五点{i}", "禁 &", b[:60])
             if b:
                 for ph in find_abs_phrases(b):
-                    add("BLOCKER", s, f"五点{i}", "禁绝对化用语(口径)", f'"{ph}": {b[:60]}')
+                    if allow_promo and ph.lower() in allow_words:
+                        add("WARN", s, f"五点{i}", "[用户确认风险降级] 豁免绝对化用语", f'"{ph}": {b[:60]}')
+                    else:
+                        add("BLOCKER", s, f"五点{i}", "禁绝对化用语(口径)", f'"{ph}": {b[:60]}')
                 for bp in find_brand_phrases(b):
                     add("BLOCKER", s, f"五点{i}", "禁品牌词", f'"{bp}": {b[:60]}')
                 for lv, rule, hit in find_eu_claim_issues(b, language=lang):
@@ -282,7 +338,13 @@ def main():
         }
         print(f"KW COVERAGE ({len(vals)} links): title={kw_cov_summary['title_cov_avg']*100:.1f}% "
               f"front={kw_cov_summary['front_cov_avg']*100:.1f}% total={kw_cov_summary['total_cov_avg']*100:.1f}%")
+    copy_style_meta = copy_style.get("_meta") or {}
     out = {"batch": a.batch, "site": site_code, "issues": issues,
+           "copy_style_summary": {
+               "source_label": copy_style_meta.get("source_label", "出厂默认"),
+               "custom_diffs": copy_style_meta.get("custom_diffs", []),
+               "acknowledged_risks": copy_style_meta.get("acknowledged_risks", []),
+           },
            "st_bytes_summary": st_bytes_summary,
            "kw_coverage_summary": kw_cov_summary,
            "kw_coverage": kw_cov_map,

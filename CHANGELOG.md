@@ -2,6 +2,16 @@
 
 后续如有功能升级或修复，将从下一版本开始按版本号递增记录。
 
+## v1.1.5（2026-12-27）
+
+- **可自定义 Listing 生成逻辑（两层合规边界 + 三层配置叠加）**：
+  - 新增 `skills/amazon-de-pipeline-flash/config/copy_style.default.json`、`scripts/lib/copy_style.py` 与 `scripts/manage_copy_style.py`（支持 `--show`、`--patch`、`--add-instruction`、`--clear-instructions`、`--reset`）。
+  - 采用 `出厂默认 → 本机长期默认 copy_style.local.json（升级自动保留、.gitignore 忽略）→ 单批 --style <override.json>` 三层叠加，以及「结构化开关 + 自然语言指令」双轨配置；用户每次修改默认写入本机长期配置，仅口头说「仅这一次」才写单批临时覆盖。
+  - 实行两层合规边界：第二层风格偏好（字数内限、人群前置、品牌进标题、大码体系词、亮点格式、五点小标题 `colon`/`bracket`/`none`、分句 `semicolon`/`sentence`、第 5 条 `lieferumfang`/`custom`/`free`、禁重复成分/洗护/原产国、增删禁词）100% 放开自定义；第一层亚马逊官方硬红线默认锁定并在保存时以 `exit 2` 拒绝，仅在用户显式确认风险并传入 `--ack-risk` 后于校验/体检层降级为 `WARN` 放行。
+  - `solve_title_hl.py`（镜像 `solve_copy.py`）、`solve_bullets.py`（镜像）、`validate.py`（镜像）、`lib/copy_rules.py`、`audit_official.py`、`check_copy_quality.py` 统一接入 `copy_style`，保证 6 对镜像 SHA-256 零漂移。
+  - `install.py` 在 `--force` 升级覆盖与默认卸载备份时同步保留 `config/copy_style.local.json`（仅 `--reset-config` / `--purge` 清除）。
+  - `tests/test_v11_regression.py` 新增 `test_12_customizable_copy_style_profile_and_redline_guard` 端到端回归测试。
+
 ## v1.1.4（2026-12-27）
 
 - **主图模式二选一（`probe` 白底探测 / `original` 0 秒直填）**：

@@ -23,11 +23,14 @@ from lib.copy_rules import (
     check_title, check_hl, check_bullets, collect_links, read_table, header_map,
     calc_kw_coverage, score_listing_batch, get_site_copy_spec,
 )
+from lib.copy_style import load_copy_style
+from lib.site_profile import load_site_profile
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
+    ap.add_argument("--style", default=None, help="可选：单批 Listing 风格覆盖 JSON 路径（传 DEFAULT 忽略本机 copy_style.local.json）")
     ap.add_argument("--dir", required=True, help="产品表所在目录")
     ap.add_argument("--out", required=True, help="输出 Markdown 报告路径")
     ap.add_argument("--json-out", default="", help="可选：输出 issues/stats JSON 路径")
@@ -38,11 +41,12 @@ def main():
     a = ap.parse_args()
 
     spec = get_site_copy_spec(a.site)
+    copy_style = load_copy_style(a.style, site_profile=load_site_profile(a.site))
     site_code = spec["code"]
-    t_lo, t_max = spec["title_lo"], spec["title_hi"]
-    hl_enabled = spec["highlight_enabled"]
-    hl_lo, hl_max = spec["hl_lo"], spec["hl_hi"]
-    b_lo, b_hi = spec["bullet_lo"], spec["bullet_hi"]
+    t_lo, t_max = int(copy_style["title"]["lo"]), int(copy_style["title"]["hi"])
+    hl_enabled = bool(copy_style["highlight"]["enabled"])
+    hl_lo, hl_max = int(copy_style["highlight"]["lo"]), int(copy_style["highlight"]["hi"])
+    b_lo, b_hi = int(copy_style["bullets"]["item_min"]), int(copy_style["bullets"]["item_max"])
     b250_lo, b250_max = spec["b250_lo"], spec["b250_max"]
     color_cands = spec["color_cands"]
     title_col_lbl = spec["copy_cols"][0]
@@ -79,13 +83,13 @@ def main():
         for sku, d in links.items():
             t, hl, b = d["title"], d["hl"], d["b"]
             stats["title_len"].append(len(t))
-            check_title(issues, sku, t, parent=True, site=site_code)
+            check_title(issues, sku, t, parent=True, site=site_code, style=copy_style)
             if hl_enabled or hl.strip():
                 stats["hl_len"].append(len(hl))
                 stats["hl_parts"].append(len([x for x in hl.split(",") if x.strip()]))
-                check_hl(issues, sku, hl, title=t, site=site_code)
+                check_hl(issues, sku, hl, title=t, site=site_code, style=copy_style)
             stats["b_len"].extend(len(x) for x in b)
-            check_bullets(issues, sku, b, full=d["bullets_full"], title=t, site=site_code)
+            check_bullets(issues, sku, b, full=d["bullets_full"], title=t, site=site_code, style=copy_style)
             if has_kw:
                 for c in sorted(d.get("c250") or []):
                     cb = len(str(c).encode("utf-8"))
