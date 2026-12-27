@@ -160,4 +160,4 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 2. **联系表优先 + Step 1 顺手建档（看图隔离出主对话）**：严禁把多张 `.png`/`.jpg` 直接读入主会话；先用只读子代理并行扫 12 格 `联系表_*.jpg` 粗筛淘汰明显不同款，仅对真相似款打开单图/特写，并在 Step 1 核验时同步记录领型/袖长/裤脚/口袋/有无加绒实拍/受众/建议分类，避免 Step 4 重复看图。
 3. **脚本级按表并行**：`run_stage1.py --jobs 4`、`fill_copy.py --jobs 0`（自动并行）、`gate.py` 默认多线程并发调度；只读阶段 `run_stage1.py --mode suggest` 与 `batch_image_review.py` 可同时并行启动；遇需人工裁决的自动合并冲突使用 `merge_variation_links.py --no-auto`（或 `run_stage1.py --no-auto-merge`）。
 4. **三段式会话切分**：常规大批次按 **`−1 → 3`**、**`4 → 4.6`**、**`5.5 → 6`** 三段落盘推进；每段结束产物完整落盘后再提示 `/compact` 或新开会话，避免批中压缩重读规则。
-5. **打包确认 + 门禁节流**：开工前一次确认目标步数、合并清单、SKU 前缀、取词路线（A/B）与是否做第 8 步 A+ 图；步骤 5.5 调试期可走 `quick` 档，定稿交付默认跑唯一一次 `gate.py --tier standard`（红框 `full` 档仅用户明确要求时运行）。
+5. **打包确认 + 主图模式二选一 + 门禁节流**：开工前一次确认目标步数、合并清单、SKU 前缀、取词路线（A/B）与是否做第 8 步 A+ 图；**进第 5.5 步填模板前必须主动问用户主图模式二选一**：① `probe`（运行 `probe_main_image.py` 自动选白底模特图，较耗时）或 ② `original`（省略 `--mainpos`/`--rowpos`，0 秒按原表 `代理链接 1..9` 直填，可配 `--start-pos N`，空位告警并回退首个非空图位；**不支持留空半成品**）；步骤 5.5 调试期可走 `quick` 档，定稿交付默认跑唯一一次 `gate.py --tier standard`（红框 `full` 档仅用户明确要求时运行）。

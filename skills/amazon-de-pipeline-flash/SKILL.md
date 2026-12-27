@@ -73,17 +73,17 @@ S="<kit>/skills/amazon-de-pipeline-flash/scripts"
 "$PY" "$S/suggest_nodes.py" --tpl-dir <上传模板文件> --data-dir <交付> --batch <批次> \
   --mapping config/mappings/ADULT_GLITTER.json --out <工作/<批次>_类目节点清单.md>
 
-# ② 参数化填模板（口径读 口径.yaml）
+# ② 参数化填模板（口径读 口径.yaml；省略 --mainpos/--rowpos 即走 original 0秒直填模式，可加 --start-pos N，默认 1）
 # ②-a 童装裤型：品类映射读 mappings/PANTS.json
 "$PY" "$S/fill_template.py" --tpl <模板.xlsm> --data <产品表.xlsx> \
-  --mainpos <主图位.json> --out <输出.xlsm> --product-type PANTS --stats-out <stats.json>
+  [--mainpos <主图位.json> | --start-pos 1] --out <输出.xlsm> --product-type PANTS --stats-out <stats.json>
 # ②-b 成人女装系列：系列配置读 mappings/<系列>.json，一次可出多类型多模板
 "$PY" "$S/fill_template_adult.py" --profile config/mappings/ADULT_GLITTER.json \
   --data-dir <交付> --tpl-dir <上传模板文件> --out-dir <交付/上架模板> \
-  --rowpos <工作/_tmp/white_bg_rows.json> --type SHIRT,PANTS,SKIRT,SWEATER --stats-out <stats.json>
+  [--rowpos <工作/_tmp/white_bg_rows.json> | --start-pos 1] --type SHIRT,PANTS,SKIRT,SWEATER --stats-out <stats.json>
 # ②-c 通用非服装跨类目：支持变体与独立单品
 "$PY" "$S/fill_template_generic.py" --profile config/mappings/GENERIC_NON_APPAREL_EXAMPLE.json \
-  --data-dir <交付> --tpl-dir <上传模板文件> --out-dir <交付/上架模板>
+  --data-dir <交付> --tpl-dir <上传模板文件> --out-dir <交付/上架模板> [--rowpos <主图位.json> | --start-pos 1]
 
 # ③ 绑定表（扫描整个待上架目录，与模板交叉校验 0 未命中）
 "$PY" "$S/gen_sku_map.py" --waitdir <待上架目录> --tpl <成品.xlsm> --out <绑定表.xlsx> --batch <批次>
@@ -139,6 +139,7 @@ S="<kit>/skills/amazon-de-pipeline-flash/scripts"
    - **`--mode general`（非服装类）**：**不套服装白底/模特口径**，允许场景背景；按产品表原图位顺序取主图（默认图位 1，`--start-pos` 可改），只下载起始图位并输出「需人工确认」清单；叠加文字/尺寸标注/角标、面料微距、特写、尺码表拼图等「共同禁止」项由人工逐图确认，脚本不自行用像素启发式判定、不自行拍板。
    - **缓存缺 `skin` 必须补算**：`skin` 与 `edge/bg/near` 同级属判据必需字段，老缓存没有该字段时视为未探测并补算，**禁止按 0 静默降级**——否则模特白底图会被判成平铺、再被平铺分支按 score 选成无人图。脚本内置两道补算：B2 对本轮扫描行的白底候选批量补算 + 分类前「末轮补算」兜底（该行白底候选全无 skin 达标且仍有缺失时补算后再分类；同组 1-Shot 直通行图位是继承的、URL 是独立副本，只靠 B2 会漏）。改缓存结构或扫描流程时不得绕开。
    - **报告必须带图**：`主图选择报告.md` 的每一张候选都要附**图片直达链接**，所选图位表、无纯白底候选表、平铺待复核表、人工确认表一律带链接列，能直接点开核验；禁止只给图位号与指标。
+   - **主图模式二选一（`probe` / `original`）**：进第 5.5 步填模板前由 AI 主动请用户二选一——① `probe`（先跑 `probe_main_image.py` 选白底模特图，大表较耗时）或 ② `original`（省略 `--mainpos`/`--rowpos`，0 秒按原表 `代理链接 1..9` 直填，可指定 `--start-pos N`、默认 1，某行第 N 位为空时告警并回退首个非空图位；不支持留空半成品，交付时提醒抽查主图防 `100581`/`18027`）。
 
 ## 4.6 前：参考类目节点清单（强制，不等用户提）
 

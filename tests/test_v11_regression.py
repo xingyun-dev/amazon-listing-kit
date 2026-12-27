@@ -561,6 +561,263 @@ class V11RegressionTests(unittest.TestCase):
         finally:
             wb_raw.close()
 
+    def test_11_fill_templates_original_image_mode_and_start_pos(self):
+        # 复用 test_cloud_e2e 中的 DE 合成模板与产品表 helper，覆盖三套填表器的 original 模式与 --start-pos 回退
+        e2e_spec = importlib.util.spec_from_file_location("_test_e2e_helpers", str(REPO / "tests" / "test_cloud_e2e.py"))
+        e2e = importlib.util.module_from_spec(e2e_spec)
+        e2e_spec.loader.exec_module(e2e)
+
+        tpl_dir = self.tmp / "tpls"
+        data_dir = self.tmp / "data"
+        out_dir = self.tmp / "out"
+        tpl_dir.mkdir()
+        data_dir.mkdir()
+        out_dir.mkdir()
+
+        headers = [
+            "SKU", "Produkttyp", "Aktion", "Eltern/Kind", "Eltern-SKU", "Variationsdesign",
+            "Artikelname", "Titel-Differenzierung", "Marke", "Hersteller",
+            "Produkt-ID-Typ", "Empfohlene Stöbern-Kategorie", "Empfohlene Stöbern-Kategorie 2",
+            "Modellname", "Modellnummer",
+            "Produktbeschreibung",
+            "Aufzählungspunkt 1", "Aufzählungspunkt 2", "Aufzählungspunkt 3",
+            "Aufzählungspunkt 4", "Aufzählungspunkt 5",
+            "Allgemeine Suchbegriffe", "Lifestyle", "Stil",
+            "Abteilung", "Zielgeschlecht", "Altersbereichsbeschreibung", "Compliance-Altersgruppe",
+            "Stofftyp", "Artikeltypname", "Spezielle Größe", "Passform", "Pflegehinweise",
+            "Muster", "Elastizität", "Verschlusstyp", "Außenmaterial", "Besonderheit",
+            "Wasserbeständigkeitsgrad", "Hosenform", "Vorderseitenstil", "Beinstil", "Webart",
+            "Taschenbeschreibung", "Hat Taschen", "Anzahl Taschen", "Bundhöhe",
+            "Anzahl Artikel", "Paketmenge", "Geschenknachricht", "Geschenkverpackung",
+            "Zustand", "Ursprungsland", "Altersbeschränkung",
+            "DSA Verantwortliche Person E-Mail", "GPSR Sicherheitsbescheinigung",
+            "E-Mail-Adresse oder elektronische Adresse des Herstellers", "Menge", "Bearbeitungszeit", "Versandgruppe",
+            "Erfüllungskanal", "Preis", "Listenpreis", "Teilenummer",
+            "Artikelgewicht", "Artikelgewichtseinheit",
+            "Gewicht", "Gewichtseinheit", "Länge", "Längeneinheit", "Breite", "Breiteneinheit",
+            "Höhe", "Höheneinheit",
+            "Farbfamilie", "Farbe",
+            "Unterteil-Größensystem", "Unterteil-Größenklasse", "Unterteil-Größe",
+            "Unterteil-Größe bis", "Unterteil-Körpertyp", "Unterteil-Größentyp",
+            "Oberteil-Größensystem", "Oberteil-Größenklasse", "Oberteil-Größe",
+            "Oberteil-Körpertyp", "Oberteil-Größentyp",
+            "Hauptbild-URL",
+            "Weiteres Bild 1", "Weiteres Bild 2", "Weiteres Bild 3", "Weiteres Bild 4",
+            "Weiteres Bild 5", "Weiteres Bild 6", "Weiteres Bild 7", "Weiteres Bild 8",
+            "Material", "Gefahrgut",
+        ]
+        apis = [
+            "contribution_sku#1.value", "product_type#1.value", "::record_action",
+            "parentage_level#1.value", "child_parent_sku_relationship#1.parent_sku",
+            "variation_theme#1.name", "item_name#1.value", "title_differentiation#1.value",
+            "brand#1.value", "manufacturer#1.value", "amzn1.volt.ca.product_id_type",
+            "recommended_browse_nodes#1.value", "recommended_browse_nodes#2.value",
+            "model_name#1.value", "model_number#1.value",
+            "product_description#1.value",
+            "bullet_point#1.value", "bullet_point#2.value", "bullet_point#3.value",
+            "bullet_point#4.value", "bullet_point#5.value",
+            "generic_keyword#1.value", "lifestyle#1.value", "style#1.value",
+            "department#1.value", "target_gender#1.value", "age_range_description#1.value",
+            "compliance_media_content_type#1.value",
+            "fabric_type#1.value", "item_type_name#1.value", "special_size_type#1.value",
+            "fit_type#1.value", "care_instructions#1.value", "pattern#1.value",
+            "apparel_fabric_stretch#1.value", "closure#1.type#1.value", "outer#1.material#1.value",
+            "special_feature#1.value", "water_resistance_level#1.value", "pants_form_type#1.value",
+            "front_style#1.value", "leg#1.style", "weave_type#1.value",
+            "pocket_description#1.value", "has_pockets#1.value", "number_of_pockets#1.value",
+            "rise#1.style#1.value", "number_of_items#1.value", "item_package_quantity#1.value",
+            "gift_options#1.can_be_messaged", "gift_options#1.can_be_wrapped",
+            "condition_type#1.value", "country_of_origin#1.value",
+            "is_this_product_subject_to_buyer_age_restrictions#1.value",
+            "dsa_responsible_party_address#1.value", "gpsr_safety_attestation#1.value",
+            "gpsr_manufacturer_email_address#1.value",
+            "fulfillment_availability#1.quantity", "fulfillment_availability#1.lead_time_to_ship_max_days",
+            "merchant_shipping_group#1.value",
+            "fulfillment_availability#1.fulfillment_channel_code",
+            "purchasable_offer#1.our_price", "list_price#1.value", "part_number#1.value",
+            "item_weight#1.value", "item_weight#1.unit",
+            "item_package_weight#1.value", "item_package_weight#1.unit",
+            "item_package_dimensions#1.length.value", "item_package_dimensions#1.length.unit",
+            "item_package_dimensions#1.width.value", "item_package_dimensions#1.width.unit",
+            "item_package_dimensions#1.height.value", "item_package_dimensions#1.height.unit",
+            "color#1.standardized_values", "color#1.value",
+            "bottoms_size#1.size_system", "bottoms_size#1.size_class", "bottoms_size#1.size",
+            "bottoms_size#1.size_to", "bottoms_size#1.body_type", "bottoms_size#1.height_type",
+            "shirt_size#1.size_system", "shirt_size#1.size_class", "shirt_size#1.size",
+            "shirt_size#1.body_type", "shirt_size#1.height_type",
+            "main_product_image_locator#1.media_location",
+            "other_product_image_locator_1#1.media_location",
+            "other_product_image_locator_2#1.media_location",
+            "other_product_image_locator_3#1.media_location",
+            "other_product_image_locator_4#1.media_location",
+            "other_product_image_locator_5#1.media_location",
+            "other_product_image_locator_6#1.media_location",
+            "other_product_image_locator_7#1.media_location",
+            "other_product_image_locator_8#1.media_location",
+            "material#1", "supplier_declared_dg_hz_regulation#1.value",
+        ]
+        node_pants = "Fashion > Jungen > Bekleidung > Hosen (1981201031)"
+        node_pants_act = "Fashion > Jungen > Bekleidung > Activewear > Hosen (1981156031)"
+        node_shirt = "Fashion > Herren > Bekleidung > Tops > T-Shirts (1981301031)"
+        node_home = "Küche, Haushalt & Wohnen > Aufbewahrung (123456031)"
+        valid_rows = [
+            ("Produkt-ID-Typ", ["GTIN-Freistellung"]),
+            ("Variationsdesign", ["GRÖSSE/FARBE", "FARBE"]),
+            ("Zustand", ["Neu"]),
+            ("Gefahrgut", ["Nicht zutreffend"]),
+            ("Erfüllungskanal", ["Versand durch Händler (Standard)", "DEFAULT"]),
+            ("Altersbereichsbeschreibung", ["Kind", "Kleinkind", "Baby", "Erwachsener"]),
+            ("Bundhöhe", ["Mittlere Taille", "Hohe Taille"]),
+        ]
+        nodes = [node_pants, node_pants_act, node_shirt, node_home]
+        pants_tpl = tpl_dir / "PANTS.xlsm"
+        shirt_tpl = tpl_dir / "SHIRT.xlsm"
+        home_tpl = tpl_dir / "HOME.xlsm"
+        e2e._make_de_xlsm_template(pants_tpl, headers, apis, valid_rows, nodes)
+        e2e._make_de_xlsm_template(shirt_tpl, headers, apis, valid_rows, nodes)
+        e2e._make_de_xlsm_template(home_tpl, headers, apis, valid_rows, nodes)
+
+        def read_main_imgs(xlsm_path):
+            wb_x = openpyxl.load_workbook(xlsm_path, read_only=True, data_only=True)
+            try:
+                rows_x = list(wb_x["Vorlage"].iter_rows(values_only=True))
+                c_sku = rows_x[4].index("contribution_sku#1.value")
+                c_img = rows_x[4].index("main_product_image_locator#1.media_location")
+                return {str(r[c_sku]): str(r[c_img]) for r in rows_x[6:] if r and r[c_sku]}
+            finally:
+                wb_x.close()
+
+        common_hdr = [
+            "SKU", "父SKU", "自定义SKU", "自定义父SKU", "分类", "产品名称",
+            "德语标题", "德语亮点", "五点描述(完整)", "五点1", "五点2", "五点3", "五点4", "五点5",
+            "关键词", "250词", "亚马逊德国站颜色", "尺寸", "纤维成分(EU Fabric)", "材质大类(EU Material)",
+            "重量(g)", "长", "宽", "高", "最终展示售价", "代理链接 1", "代理链接 2",
+        ]
+        # Child 1 has pos2, Child 2 has empty pos2 (should fall back to pos1)
+        u1 = "https://example.com/pos1.jpg"
+        u2 = "https://example.com/pos2.jpg"
+        u1_only = "https://example.com/only1.jpg"
+
+        # 11a) fill_template.py
+        p_data = data_dir / "product_pants_03_列.xlsx"
+        e2e._write_product_table(p_data, common_hdr, [
+            ["P1", "", "CP1", "", "A", "男童运动裤", "Jungen Hose Test", "Weicher Bund", "Desc",
+             "B1", "B2", "B3", "B4", "B5", "jungen hose", "jungen hose baumwolle", "Schwarz,Grau", "128,140",
+             "100% Cotton", "Cotton", 200, 25, 20, 3, 19.98, u1, u2],
+            ["P1-1", "P1", "CP1-1", "CP1", "A", "男童运动裤", "Jungen Hose Test", "Weicher Bund", "Desc",
+             "B1", "B2", "B3", "B4", "B5", "jungen hose", "jungen hose baumwolle", "Schwarz", "128",
+             "100% Cotton", "Cotton", 200, 25, 20, 3, 19.98, u1, u2],
+            ["P1-2", "P1", "CP1-2", "CP1", "A", "男童运动裤", "Jungen Hose Test", "Weicher Bund", "Desc",
+             "B1", "B2", "B3", "B4", "B5", "jungen hose", "jungen hose baumwolle", "Grau", "140",
+             "100% Cotton", "Cotton", 200, 25, 20, 3, 19.98, u1_only, ""],
+        ])
+        p_out = out_dir / "pants_orig.xlsm"
+        p_stats = out_dir / "pants_stats.json"
+        r1 = run_py([FLASH_SCRIPTS / "fill_template.py", "--site", "DE", "--tpl", pants_tpl,
+                     "--data", p_data, "--out", p_out, "--start-pos", "2", "--stats-out", p_stats])
+        self.assertEqual(r1.returncode, 0, r1.stdout + "\n" + r1.stderr)
+        st1 = json.loads(p_stats.read_text(encoding="utf-8"))
+        self.assertEqual(st1["image_mode"], "original")
+        self.assertEqual(st1["start_pos"], 2)
+        self.assertEqual(st1["image_fallback_rows"], 1)
+        imgs1 = read_main_imgs(p_out)
+        self.assertEqual(imgs1["CP1-1"], u2)
+        self.assertEqual(imgs1["CP1-2"], u1_only)
+
+        # Missing explicit --mainpos must fail loudly
+        r1_bad = run_py([FLASH_SCRIPTS / "fill_template.py", "--site", "DE", "--tpl", pants_tpl,
+                         "--data", p_data, "--mainpos", self.tmp / "nonexistent.json", "--out", out_dir / "bad.xlsm"])
+        self.assertNotEqual(r1_bad.returncode, 0)
+
+        # 11b) fill_template_adult.py
+        s_data = data_dir / "product_shirt_03_列.xlsx"
+        e2e._write_product_table(s_data, common_hdr, [
+            ["S1", "", "CS1", "", "T", "男装T恤", "Herren T-Shirt Test", "Weich", "Desc",
+             "B1", "B2", "B3", "B4", "B5", "herren shirt", "herren shirt baumwolle", "Schwarz,Grau", "M,L",
+             "100% Cotton", "Cotton", 180, 25, 20, 2, 16.98, u1, u2],
+            ["S1-1", "S1", "CS1-1", "CS1", "T", "男装T恤", "Herren T-Shirt Test", "Weich", "Desc",
+             "B1", "B2", "B3", "B4", "B5", "herren shirt", "herren shirt baumwolle", "Schwarz", "M",
+             "100% Cotton", "Cotton", 180, 25, 20, 2, 16.98, u1, u2],
+            ["S1-2", "S1", "CS1-2", "CS1", "T", "男装T恤", "Herren T-Shirt Test", "Weich", "Desc",
+             "B1", "B2", "B3", "B4", "B5", "herren shirt", "herren shirt baumwolle", "Grau", "L",
+             "100% Cotton", "Cotton", 180, 25, 20, 2, 16.98, u1_only, ""],
+        ])
+        adult_prof = json.loads((FLASH_ROOT / "config" / "mappings" / "ADULT_APPAREL_EXAMPLE.json").read_text(encoding="utf-8"))
+        adult_prof["types"] = {"SHIRT_MEN": adult_prof["types"]["SHIRT_MEN"]}
+        adult_prof["types"]["SHIRT_MEN"]["template"] = "SHIRT.xlsm"
+        adult_prof["types"]["SHIRT_MEN"]["sources"] = ["product_shirt_03_列.xlsx"]
+        adult_prof["types"]["SHIRT_MEN"]["nodes"] = {"T": node_shirt}
+        adult_prof["types"]["SHIRT_MEN"]["item_type"] = {"T": "T-Shirt"}
+        adult_prof["types"]["SHIRT_MEN"]["out_name"] = "adult_orig_{parents}.xlsm"
+        adult_prof_p = self.tmp / "adult_prof.json"
+        adult_prof_p.write_text(json.dumps(adult_prof, ensure_ascii=False), encoding="utf-8")
+        a_stats = out_dir / "adult_stats.json"
+        r2 = run_py([FLASH_SCRIPTS / "fill_template_adult.py", "--site", "DE", "--profile", adult_prof_p,
+                     "--data-dir", data_dir, "--tpl-dir", tpl_dir, "--out-dir", out_dir,
+                     "--start-pos", "2", "--stats-out", a_stats])
+        self.assertEqual(r2.returncode, 0, r2.stdout + "\n" + r2.stderr)
+        st2 = json.loads(a_stats.read_text(encoding="utf-8"))[0]
+        self.assertEqual(st2["image_mode"], "original")
+        self.assertEqual(st2["start_pos"], 2)
+        self.assertEqual(st2["image_fallback_rows"], 1)
+        imgs2 = read_main_imgs(out_dir / "adult_orig_1.xlsm")
+        self.assertEqual(imgs2["CS1-1"], u2)
+        self.assertEqual(imgs2["CS1-2"], u1_only)
+
+        # Missing explicit --rowpos must fail loudly
+        r2_bad = run_py([FLASH_SCRIPTS / "fill_template_adult.py", "--site", "DE", "--profile", adult_prof_p,
+                         "--data-dir", data_dir, "--tpl-dir", tpl_dir, "--out-dir", out_dir,
+                         "--rowpos", self.tmp / "nonexistent.json"])
+        self.assertNotEqual(r2_bad.returncode, 0)
+
+        # 11c) fill_template_generic.py
+        h_data = data_dir / "product_home_03_列.xlsx"
+        e2e._write_product_table(h_data, common_hdr, [
+            ["H1", "", "CH1", "", "O", "收纳盒", "Aufbewahrungsbox", "Stapelbar", "Desc",
+             "B1", "B2", "B3", "B4", "B5", "box", "box haushalt", "Schwarz,Grau", "",
+             "PP", "Kunststoff", 300, 30, 20, 15, 14.98, u1, u2],
+            ["H1-1", "H1", "CH1-1", "CH1", "O", "收纳盒", "Aufbewahrungsbox", "Stapelbar", "Desc",
+             "B1", "B2", "B3", "B4", "B5", "box", "box haushalt", "Schwarz", "",
+             "PP", "Kunststoff", 300, 30, 20, 15, 14.98, u1, u2],
+            ["H1-2", "H1", "CH1-2", "CH1", "O", "收纳盒", "Aufbewahrungsbox", "Stapelbar", "Desc",
+             "B1", "B2", "B3", "B4", "B5", "box", "box haushalt", "Grau", "",
+             "PP", "Kunststoff", 300, 30, 20, 15, 14.98, u1_only, ""],
+        ])
+        gen_prof = {
+            "series": "TEST_HOME",
+            "common": {"fam_map": {"Schwarz": "Schwarz", "Grau": "Grau"}},
+            "types": {
+                "HOME": {
+                    "template": "HOME.xlsm",
+                    "out_name": "home_orig_{parents}.xlsm",
+                    "sources": ["product_home_03_列.xlsx"],
+                    "theme": "FARBE",
+                    "use_color": True,
+                    "nodes": {"O": node_home},
+                }
+            },
+        }
+        gen_prof_p = self.tmp / "gen_prof.json"
+        gen_prof_p.write_text(json.dumps(gen_prof, ensure_ascii=False), encoding="utf-8")
+        g_stats = out_dir / "gen_stats.json"
+        r3 = run_py([FLASH_SCRIPTS / "fill_template_generic.py", "--site", "DE", "--profile", gen_prof_p,
+                     "--data-dir", data_dir, "--tpl-dir", tpl_dir, "--out-dir", out_dir,
+                     "--start-pos", "2", "--stats-out", g_stats])
+        self.assertEqual(r3.returncode, 0, r3.stdout + "\n" + r3.stderr)
+        st3 = json.loads(g_stats.read_text(encoding="utf-8"))[0]
+        self.assertEqual(st3["image_mode"], "original")
+        self.assertEqual(st3["start_pos"], 2)
+        self.assertEqual(st3["image_fallback_rows"], 1)
+        imgs3 = read_main_imgs(out_dir / "home_orig_1.xlsm")
+        self.assertEqual(imgs3["CH1-1"], u2)
+        self.assertEqual(imgs3["CH1-2"], u1_only)
+
+        # Missing explicit --rowpos must fail loudly
+        r3_bad = run_py([FLASH_SCRIPTS / "fill_template_generic.py", "--site", "DE", "--profile", gen_prof_p,
+                         "--data-dir", data_dir, "--tpl-dir", tpl_dir, "--out-dir", out_dir,
+                         "--rowpos", self.tmp / "nonexistent.json"])
+        self.assertNotEqual(r3_bad.returncode, 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
