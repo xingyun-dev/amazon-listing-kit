@@ -1,8 +1,8 @@
 {
   "kit": "amazon-listing-kit",
-  "flash_version": "v1.1.2 2026-12-27",
-  "short_version": "v1.1.2",
-  "built_at": "2026-12-27 15:00:00",
+  "flash_version": "v1.1.3 2026-12-27",
+  "short_version": "v1.1.3",
+  "built_at": "2026-12-27 16:25:00",
   "built_from": "open-source-universal-release",
   "skills": {
     "amazon-aplus-studio": 24,
@@ -39,5 +39,5 @@
     "installer": "install.py（支持 antigravity/workbuddy/project/claude/codex/cursor/agents）",
     "gate": "skills/amazon-de-pipeline-flash/scripts/gate.py"
   },
-  "local_patch": "v1.1.2（250 词合规防呆加固：compliance_rules.py 补齐德语促销变格 kostenloser/kostenlose/kostenfrei*/versandkostenfrei*；pack_250_cells.py 镜像默认启用合规过滤、输出『合规剔除』sheet 并提供 --no-compliance 开关；补充回归测试）；沿用 v1.1.1/v1.1.0/v1.0.0 能力"
+  "local_patch": "v1.1.3（固化入料改名与待上架归位默认规范：收到原始纯数字 product_*.xls/.xlsx 目录时默认先走第 −1 步按内容改中文短名、生成 文件名修改对照表.xlsx 并归位 待上架\\，同时明确 交付\\ 保留 *_03_列.xlsx 兼容下游）；沿用 v1.1.2/v1.1.1/v1.1.0/v1.0.0 能力"
 }

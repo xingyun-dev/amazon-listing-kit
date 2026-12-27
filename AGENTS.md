@@ -20,8 +20,9 @@
    - 若返回 `already_standard=True`（标准自研 ERP 格式），直接进入第 0 步，无需多余转换；
    - 若是店小秘 / 马帮 / 领星 / 赛狐 / 妙手 / 手填 Excel 等非标准表，先在聊天里用简明中文对照表列出「识别到的原列名 → 标准列名」、纯数字价格补币种、单位换算及是否自动合成父体行，用户确认后执行 `adapt_erp.py --output <标准化表>`；
    - 若原 SKU 是语义编码（如 `TSHIRT-A-BLK-S`），后续 `run_stage1.py` 必须加 `--sku-mode keep`（生成 `前缀-原SKU`），避免默认剥开头字母造成撞车。
-5. **自动安装到当前客户端**：用户要求长期装进当前 AI 工具时，直接代跑对应 `python install.py --target <antigravity|workbuddy|claude|codex|cursor|agents>`（或 `--dest`）。卸载时执行 `--uninstall` 默认会备份并保留 `config/口径.yaml`（`~/.amazon-listing-kit/口径.yaml.bak`），仅显式加 `--purge` 才彻底清除。
-6. **全程大白话汇报**：只向用户报告关键结论、PASS/FAIL 与需要他拍板的业务选项，避免贴大段命令或报错堆栈吓到新手。
+5. **默认先走第 −1 步中文短名改名并归位 `待上架\`（不跳过）**：凡收到原始纯数字/时间戳命名的 `product_*.xls/.xlsx` 未整理目录，**默认先按产品内容改成 2–8 字中文短名（`product_<中文短名>.xls`）并生成 `文件名修改对照表.xlsx`，再归位（复制或移动）进批次目录 `待上架\` 后启动阶段 1（0–3 步）**——除非用户明确要求跳过，否则不得把 `待上架\` 留空或拿纯数字文件名一路跑下游；第 4/4.5 步回填写入 `交付\` 时保留 `*_03_列.xlsx` 后缀（通过目录区分阶段，确保下游填模板与 `gate.py` 默认识别）。
+6. **自动安装到当前客户端**：用户要求长期装进当前 AI 工具时，直接代跑对应 `python install.py --target <antigravity|workbuddy|claude|codex|cursor|agents>`（或 `--dest`）。卸载时执行 `--uninstall` 默认会备份并保留 `config/口径.yaml`（`~/.amazon-listing-kit/口径.yaml.bak`），仅显式加 `--purge` 才彻底清除。
+7. **全程大白话汇报**：只向用户报告关键结论、PASS/FAIL 与需要他拍板的业务选项，避免贴大段命令或报错堆栈吓到新手。
 
 ## 必读顺序（不许跳）
 
@@ -47,7 +48,7 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 ## 开工前必须问清（不可省）
 
 - 用户这批**跑到第几步**（0–3 / 4.5 / 5 / 5.5 / 6 / 8）？没确认前**不要改任何文件**。
-- 用户给的是**批次文件夹**（未整理）还是已经整理好的 `交付/`？未整理先走 −1 入料、−0.5 建目录。
+- 用户给的是**批次文件夹**（未整理）还是已经整理好的 `交付/`？未整理且含纯数字/时间戳 `product_*.xls/.xlsx` 时，**默认先走 −1 入料（按内容改中文短名 + 出 `文件名修改对照表.xlsx` + 归位 `待上架\`）、−0.5 建目录**，再进阶段 1（0–3 步）。
 - 品类属于哪一类：① **童装裤**（`fill_template.py` + `PANTS.json`，已内置 `Monate+Kind` 级联自护）；② **成人男女装多品类**（`fill_template_adult.py` + `ADULT_APPAREL_EXAMPLE.json` / `ADULT_GLITTER.json`，全属性配置驱动）；③ **非服装跨类目**（`fill_template_generic.py` + `GENERIC_NON_APPAREL_EXAMPLE.json`，支持变体与独立单品）。
 
 ## 记忆与流程包怎么分工（维护规则）
