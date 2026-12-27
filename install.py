@@ -892,28 +892,33 @@ def run_doctor(as_json=False):
 def _atomic_replace_dir(src, dst, ignore, cfg_rel=None, reset_config=False):
     """先复制到同级临时目录，再通过备份+重命名原子替换目标目录；失败自动回滚。
 
-    返回 (preserved_cfg: bool, had_old: bool)。
+    cfg_rel 支持单个 Path 或 Path 元组（同时保留 口径.yaml 与 copy_style.local.json 等用户配置）。
+    返回 (preserved_rels: list[str], had_old: bool)。
     """
     dst.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{dst.name}.tmp.", dir=str(dst.parent)))
     stage_new = staging / "new"
     backup = staging / "old_backup"
-    preserved_cfg = False
+    preserved_rels = []
     had_old = dst.exists()
     swapped_out = False
+    cfg_rels = ()
+    if cfg_rel:
+        cfg_rels = tuple(cfg_rel) if isinstance(cfg_rel, (list, tuple)) else (cfg_rel,)
     try:
         shutil.copytree(src, stage_new, ignore=ignore)
-        if had_old and cfg_rel and not reset_config:
-            old_cfg = dst / cfg_rel
-            new_cfg = stage_new / cfg_rel
-            if old_cfg.is_file() and new_cfg.parent.is_dir():
-                shutil.copy2(old_cfg, new_cfg)
-                preserved_cfg = True
+        if had_old and cfg_rels and not reset_config:
+            for rel in cfg_rels:
+                old_cfg = dst / rel
+                new_cfg = stage_new / rel
+                if old_cfg.is_file() and new_cfg.parent.is_dir():
+                    shutil.copy2(old_cfg, new_cfg)
+                    preserved_rels.append(Path(rel).name)
         if had_old:
             os.rename(dst, backup)
             swapped_out = True
         os.rename(stage_new, dst)
-        return preserved_cfg, had_old
+        return preserved_rels, had_old
     except Exception:
         if swapped_out and backup.exists() and not dst.exists():
             try:
@@ -928,15 +933,18 @@ def _atomic_replace_dir(src, dst, ignore, cfg_rel=None, reset_config=False):
 def copy_skill(src, dst, force, dry, reset_config=False):
     if dst.exists() and not force:
         return "skip"
-    cfg_rel = Path("config") / "口径.yaml" if src.name == "amazon-de-pipeline-flash" else None
+    cfg_rels = (
+        (Path("config") / "口径.yaml", Path("config") / "copy_style.local.json")
+        if src.name == "amazon-de-pipeline-flash" else None
+    )
     if dry:
-        if dst.exists() and cfg_rel and (dst / cfg_rel).is_file():
+        if dst.exists() and cfg_rels and any((dst / r).is_file() for r in cfg_rels):
             return "would-copy-reset" if reset_config else "would-copy-keep"
         return "would-copy"
-    preserved, had_old = _atomic_replace_dir(src, dst, IGNORE, cfg_rel=cfg_rel, reset_config=reset_config)
+    preserved, had_old = _atomic_replace_dir(src, dst, IGNORE, cfg_rel=cfg_rels, reset_config=reset_config)
     if preserved:
         return "copied-keep"
-    if had_old and cfg_rel and reset_config:
+    if had_old and cfg_rels and reset_config:
         return "copied-reset"
     return "copied"
 
@@ -949,12 +957,12 @@ def install_skills(root, force, dry, reset_config=False):
     print("目标 skills 目录:", root)
     msg_map = {
         "copied": "已安装",
-        "copied-keep": "已覆盖（保留原 config/口径.yaml）",
+        "copied-keep": "已覆盖（保留原 config/口径.yaml 及 copy_style.local.json）",
         "copied-reset": "已覆盖（已重置 config/口径.yaml）",
         "skip": "已存在，跳过（--force 覆盖）",
         "would-copy": "将安装（dry-run）",
-        "would-copy-keep": "将覆盖并保留原 config/口径.yaml（dry-run）",
-        "would-copy-reset": "将覆盖并重置 config/口径.yaml（dry-run）",
+        "would-copy-keep": "将覆盖并保留原用户配置（dry-run）",
+        "would-copy-reset": "将覆盖并重置用户配置（dry-run）",
     }
     res = {"copied": 0, "skip": 0}
     for n in names:
@@ -978,19 +986,22 @@ def copy_whole_kit(dst, force, dry, reset_config=False):
     if dst.exists() and not force:
         print("已存在，未覆盖（加 --force 覆盖）:", dst)
         return "skip"
-    cfg_rel = Path("skills") / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
+    cfg_rels = (
+        Path("skills") / "amazon-de-pipeline-flash" / "config" / "口径.yaml",
+        Path("skills") / "amazon-de-pipeline-flash" / "config" / "copy_style.local.json",
+    )
     if dry:
-        if dst.exists() and (dst / cfg_rel).is_file():
-            note = "（将重置 config/口径.yaml）" if reset_config else "（将保留原 config/口径.yaml）"
+        if dst.exists() and any((dst / r).is_file() for r in cfg_rels):
+            note = "（将重置用户配置）" if reset_config else "（将保留原 config/口径.yaml 及 copy_style.local.json）"
         else:
             note = ""
         print(f"将复制整个 kit{note} ->", dst)
         return "would-copy"
-    preserved, had_old = _atomic_replace_dir(KIT, dst, IGNORE, cfg_rel=cfg_rel, reset_config=reset_config)
+    preserved, had_old = _atomic_replace_dir(KIT, dst, IGNORE, cfg_rel=cfg_rels, reset_config=reset_config)
     if preserved:
-        print("已复制 kit（原子替换，已保留原 config/口径.yaml） ->", dst)
+        print(f"已复制 kit（原子替换，已保留原 {', '.join(preserved)}） ->", dst)
     elif had_old and reset_config:
-        print("已复制 kit（原子替换，已重置 config/口径.yaml） ->", dst)
+        print("已复制 kit（原子替换，已重置用户配置） ->", dst)
     else:
         print("已复制 kit ->", dst)
     return "copied"
@@ -1030,12 +1041,15 @@ def uninstall_target(mode, root, label, dry, purge=False, target_key=None):
         print(f"[{label}] 未检测到已安装内容，无需卸载: {root}")
         return 0
     if mode == "kit":
-        cfg_file = root / "skills" / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
+        cfg_dir = root / "skills" / "amazon-de-pipeline-flash" / "config"
     else:
-        cfg_file = root / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
+        cfg_dir = root / "amazon-de-pipeline-flash" / "config"
+    cfg_file = cfg_dir / "口径.yaml"
+    style_local_file = cfg_dir / "copy_style.local.json"
     bak_root = Path.home() / f".{KIT_DIR_NAME}"
     bak_key = _backup_key(target_key, root)
     bak_file = bak_root / "backups" / f"{bak_key}.口径.yaml.bak"
+    style_bak_file = bak_root / "backups" / f"{bak_key}.copy_style.local.json.bak"
     if dry:
         print(f"[{label}] 将删除以下路径（--dry-run，未实际删除）:")
         for t in targets:
@@ -1043,15 +1057,22 @@ def uninstall_target(mode, root, label, dry, purge=False, target_key=None):
         if purge:
             if cfg_file.is_file():
                 print(f"  - 同时删除用户配置（--purge）: {cfg_file}")
+            if style_local_file.is_file():
+                print(f"  - 同时删除本机文案风格（--purge）: {style_local_file}")
             if bak_file.is_file():
                 print(f"  - 同时删除该目标历史备份（--purge）: {bak_file}")
         elif cfg_file.is_file():
             print(f"  - 默认备份保留用户配置 -> {bak_file}")
         return 0
-    if cfg_file.is_file() and not purge:
-        bak_file.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(cfg_file, bak_file)
-        print(f"[{label}] 已备份保留用户配置 -> {bak_file}")
+    if not purge:
+        if cfg_file.is_file():
+            bak_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(cfg_file, bak_file)
+            print(f"[{label}] 已备份保留用户配置 -> {bak_file}")
+        if style_local_file.is_file():
+            style_bak_file.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(style_local_file, style_bak_file)
+            print(f"[{label}] 已备份保留本机文案风格 -> {style_bak_file}")
     print(f"[{label}] 正在卸载:")
     for t in targets:
         shutil.rmtree(t)
@@ -1062,6 +1083,10 @@ def uninstall_target(mode, root, label, dry, purge=False, target_key=None):
             bak_file.unlink()
             removed_bak = True
             print("  已删除备份:", bak_file)
+        if style_bak_file.is_file():
+            style_bak_file.unlink()
+            removed_bak = True
+            print("  已删除备份:", style_bak_file)
         others = _list_other_backups(bak_root, bak_file)
         bak_note = "与该目标备份" if removed_bak else ""
         if others:

@@ -17,6 +17,9 @@ _demo_out/
 dist/
 *.zip
 
+# Local user-customized Listing copy style (preserved across upgrades)
+skills/amazon-de-pipeline-flash/config/copy_style.local.json
+
 # Office lock files
 ~$*
 

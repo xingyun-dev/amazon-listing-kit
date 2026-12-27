@@ -712,30 +712,102 @@ def _add(issues, lv, sku, field, rule, detail):
     issues.append(dict(level=lv, sku=sku, field=field, rule=rule, detail=detail))
 
 
-def check_title(issues, sku, t, parent=True, brand="", site=None):
+def _style_ctx(style, spec):
+    """从可选 copy_style 解析两层覆盖上下文（style=None 时保持 100% 原始行为）。"""
+    if not style:
+        return {
+            "active": False,
+            "t_lo": spec["title_lo"] if spec else TITLE_LO,
+            "t_max": spec["title_hi"] if spec else TITLE_MAX,
+            "t_repeat": TITLE_REPEAT_MAX,
+            "crowd_first": TITLE_CROWD_FRONT_IF_PRESENT,
+            "allow_size_system": False,
+            "hl_enabled": spec["highlight_enabled"] if spec else True,
+            "hl_lo": spec["hl_lo"] if spec and spec["highlight_enabled"] else HL_LO,
+            "hl_max": spec["hl_hi"] if spec and spec["highlight_enabled"] else HL_MAX,
+            "hl_parts": HL_PARTS,
+            "hl_format": "comma_phrases",
+            "b_lo": spec["bullet_lo"] if spec else BULLET_LO,
+            "b_hi": spec["bullet_hi"] if spec else BULLET_HI,
+            "header_style": "colon",
+            "clause_style": "semicolon",
+            "b5_mode": "lieferumfang",
+            "b5_header": spec["bullet5_header"] if spec else "Lieferumfang:",
+            "forbid_dedicated": True,
+            "allow_words": set(),
+            "ack_risks": set(),
+            "off_t_max": spec["title_hi"] if spec else TITLE_MAX,
+            "off_hl_max": 125,
+            "off_b_max": spec["bullet_hi"] if spec else BULLET_HI,
+        }
+    st_t = style.get("title") or {}
+    st_hl = style.get("highlight") or {}
+    st_b = style.get("bullets") or {}
+    st_lex = style.get("lexicon") or {}
+    ack = set((style.get("platform_overrides") or {}).get("acknowledged_risks") or [])
+    off = (style.get("_meta") or {}).get("site_official_limits") or {}
+    off_t_max = int(off.get("title_max") or (spec["title_hi"] if spec else TITLE_MAX))
+    off_b_max = int(off.get("bullet_max") or (spec["bullet_hi"] if spec else BULLET_HI))
+    b5_mode = str(st_b.get("bullet5_mode") or "lieferumfang")
+    b5_hdr = str(st_b.get("bullet5_custom_header") or "") if b5_mode == "custom" else str(st_b.get("default_bullet5_header") or (spec["bullet5_header"] if spec else "Lieferumfang:"))
+    return {
+        "active": True,
+        "t_lo": int(st_t.get("lo") if st_t.get("lo") is not None else (spec["title_lo"] if spec else TITLE_LO)),
+        "t_max": int(st_t.get("hi") if st_t.get("hi") is not None else off_t_max),
+        "t_repeat": int(st_t.get("max_word_repeat", TITLE_REPEAT_MAX)),
+        "crowd_first": bool(st_t.get("crowd_first", TITLE_CROWD_FRONT_IF_PRESENT)),
+        "allow_size_system": bool(st_t.get("allow_size_system", False)),
+        "hl_enabled": bool(st_hl.get("enabled") if st_hl.get("enabled") is not None else (spec["highlight_enabled"] if spec else True)),
+        "hl_lo": int(st_hl.get("lo") if st_hl.get("lo") is not None else HL_LO),
+        "hl_max": int(st_hl.get("hi") if st_hl.get("hi") is not None else HL_MAX),
+        "hl_parts": (int(st_hl.get("min_parts", HL_PARTS[0])), int(st_hl.get("max_parts", HL_PARTS[1]))),
+        "hl_format": str(st_hl.get("format") or "comma_phrases"),
+        "b_lo": int(st_b.get("item_min") if st_b.get("item_min") is not None else (spec["bullet_lo"] if spec else BULLET_LO)),
+        "b_hi": int(st_b.get("item_max") if st_b.get("item_max") is not None else off_b_max),
+        "header_style": str(st_b.get("header_style") or "colon"),
+        "clause_style": str(st_b.get("clause_style") or "semicolon"),
+        "b5_mode": b5_mode,
+        "b5_header": b5_hdr,
+        "forbid_dedicated": bool(st_b.get("forbid_dedicated_fields", True)),
+        "allow_words": {str(w).strip().lower() for w in (st_lex.get("allow_words") or []) if str(w).strip()},
+        "ack_risks": ack,
+        "off_t_max": off_t_max,
+        "off_hl_max": 125,
+        "off_b_max": off_b_max,
+    }
+
+
+def check_title(issues, sku, t, parent=True, brand="", site=None, style=None):
     spec = get_site_copy_spec(site=site) if site is not None else None
-    t_max = spec["title_hi"] if spec else TITLE_MAX
-    t_lo = spec["title_lo"] if spec else TITLE_LO
+    sc = _style_ctx(style, spec)
+    t_max = sc["t_max"]
+    t_lo = sc["t_lo"]
     lang = spec["language"] if spec else "de"
     crowds = spec["crowd_words"] if spec else TITLE_CROWDS
     stopwords = spec["stopwords"] if spec else FUNC_WORDS
     is_ja = str(lang).lower().startswith("ja")
+    allow_promo = "allow_promo_or_subjective" in sc["ack_risks"]
+    allow_amp = "allow_ampersand" in sc["ack_risks"]
     n = len(t)
     if n > t_max:
         _add(issues, "BLOCKER", sku, "标题", f"官方≤{t_max}字符", f"{n}: {t}")
+    elif n > sc["off_t_max"] and "title_max_exceeded" in sc["ack_risks"]:
+        _add(issues, "WARN", sku, "标题", f"[用户确认风险降级] 超出官方上限{sc['off_t_max']}", f"{n}: {t}")
     if n < t_lo:
         _add(issues, "WARN", sku, "标题", f"我方口径{t_lo}–{t_max}", f"{n}: {t}")
-    bad = [c for c in t if c in BAD_TITLE_CHARS]
+    bad = [c for c in t if c in BAD_TITLE_CHARS and not (allow_amp and c == "&")]
     if bad:
         _add(issues, "BLOCKER", sku, "标题", "禁特殊字符", f"{bad}: {t}")
+    elif allow_amp and "&" in t:
+        _add(issues, "WARN", sku, "标题", "[用户确认风险降级] 含 & 符号", t)
     raw_cnt_toks = _TOKS_RE.findall(t.lower()) if is_ja else toks(t, language=lang)
     cnt = collections.Counter(raw_cnt_toks)
-    over = {w: c for w, c in cnt.items() if c > TITLE_REPEAT_MAX and w not in stopwords}
+    over = {w: c for w, c in cnt.items() if c > sc["t_repeat"] and w not in stopwords}
     if over:
-        _add(issues, "BLOCKER", sku, "标题", f"同一词≤{TITLE_REPEAT_MAX}次", f"{over}: {t}")
+        _add(issues, "BLOCKER", sku, "标题", f"同一词≤{sc['t_repeat']}次", f"{over}: {t}")
     if not is_ja and t.isupper():
         _add(issues, "BLOCKER", sku, "标题", "禁全大写", t)
-    if TITLE_CROWD_FRONT_IF_PRESENT and not is_ja:
+    if sc["crowd_first"] and not is_ja:
         crowds_low = {c.lower() for c in crowds}
         words = [w.strip(",.;:!?–—-\"'()").lower() for w in t.split() if w.strip(",.;:!?–—-\"'()")]
         present_crowds = [w for w in words if w in crowds_low]
@@ -744,15 +816,24 @@ def check_title(issues, sku, t, parent=True, brand="", site=None):
             _add(issues, "WARN", sku, "标题", "标题含人群词建议前置", f"{present_crowds}: {t[:40]}")
     for w in toks(t, language=lang):
         if w in TIME_WORDS:
-            _add(issues, "BLOCKER", sku, "标题", "禁促销/时效词", w)
+            if allow_promo and w in sc["allow_words"]:
+                _add(issues, "WARN", sku, "标题", "[用户确认风险降级] 豁免促销/时效词", w)
+            else:
+                _add(issues, "BLOCKER", sku, "标题", "禁促销/时效词", w)
         if w in SUBJ_WORDS:
-            _add(issues, "BLOCKER", sku, "标题", "禁主观/绝对化词", w)
-        if w in BRAND_WORDS:
+            if allow_promo and w in sc["allow_words"]:
+                _add(issues, "WARN", sku, "标题", "[用户确认风险降级] 豁免主观/绝对化词", w)
+            else:
+                _add(issues, "BLOCKER", sku, "标题", "禁主观/绝对化词", w)
+        if w in BRAND_WORDS and w not in sc["allow_words"]:
             _add(issues, "BLOCKER", sku, "标题", "禁第三方品牌词", w)
     for bp in find_brand_phrases(t):
         _add(issues, "BLOCKER", sku, "标题", "禁第三方品牌词", bp)
     for ph in find_abs_phrases(t):
-        _add(issues, "BLOCKER", sku, "标题", "禁绝对化用语(口径)", ph)
+        if allow_promo and ph.lower() in sc["allow_words"]:
+            _add(issues, "WARN", sku, "标题", "[用户确认风险降级] 豁免绝对化用语", ph)
+        else:
+            _add(issues, "BLOCKER", sku, "标题", "禁绝对化用语(口径)", ph)
     for lv, rule, hit in find_eu_claim_issues(t, language=lang):
         _add(issues, lv, sku, "标题", rule, hit)
     if "FSA" in t or "HSA" in t:
@@ -763,9 +844,10 @@ def check_title(issues, sku, t, parent=True, brand="", site=None):
     m = MEASURE.search(t)
     if m:
         _add(issues, "WARN", sku, "标题", "不写尺寸/重量", m.group())
-    m = SIZE_SYSTEM_RE.search(t)
-    if m:
-        _add(issues, "BLOCKER", sku, "标题", "标题不写尺码体系词(大码/Plus Size 归亮点与关键词)", m.group())
+    if not sc["allow_size_system"]:
+        m = SIZE_SYSTEM_RE.search(t)
+        if m:
+            _add(issues, "BLOCKER", sku, "标题", "标题不写尺码体系词(大码/Plus Size 归亮点与关键词)", m.group())
     if parent:
         ct = set(toks(t, language=lang))
         if lang == "de" and ct & COLORS:
@@ -778,34 +860,46 @@ def check_title(issues, sku, t, parent=True, brand="", site=None):
             _add(issues, "INFO", sku, "标题", "实词首字母大写", str(low))
 
 
-def check_hl(issues, sku, hl, title="", site=None):
+def check_hl(issues, sku, hl, title="", site=None, style=None):
     spec = get_site_copy_spec(site=site) if site is not None else None
-    if spec is not None and not spec["highlight_enabled"] and not str(hl or "").strip():
+    sc = _style_ctx(style, spec)
+    if not sc["hl_enabled"] and not str(hl or "").strip():
         return
-    hl_max = spec["hl_hi"] if spec and spec["highlight_enabled"] else HL_MAX
-    hl_lo = spec["hl_lo"] if spec and spec["highlight_enabled"] else HL_LO
+    hl_max = sc["hl_max"]
+    hl_lo = sc["hl_lo"]
+    hl_parts_rng = sc["hl_parts"]
+    allow_promo = "allow_promo_or_subjective" in sc["ack_risks"]
     lang = spec["language"] if spec else "de"
     n = len(hl)
     if n > hl_max:
         _add(issues, "BLOCKER", sku, "亮点", f"官方≤{hl_max}字符", f"{n}: {hl}")
-    parts = [x.strip() for x in hl.split(",") if x.strip()]
-    if "," not in hl:
-        _add(issues, "BLOCKER", sku, "亮点", "逗号分隔短语", hl)
-    if not (HL_PARTS[0] <= len(parts) <= HL_PARTS[1]):
-        _add(issues, "WARN", sku, "亮点", f"口径{HL_PARTS[0]}–{HL_PARTS[1]}个逗号短语", f"{len(parts)}个: {hl}")
-    if hl.rstrip().endswith("."):
-        _add(issues, "WARN", sku, "亮点", "短语式非完整句(无句号)", hl)
-    if any(c in hl for c in BAD_HL_PUNCT):
-        _add(issues, "WARN", sku, "亮点", "避免装饰标点", hl)
-    if lang == "de" and SENTENCE_VERBS.search(hl):
-        _add(issues, "WARN", sku, "亮点", "非完整句", hl)
+    elif n > sc["off_hl_max"] and "highlight_max_exceeded" in sc["ack_risks"]:
+        _add(issues, "WARN", sku, "亮点", f"[用户确认风险降级] 超出官方上限{sc['off_hl_max']}", f"{n}: {hl}")
+    if sc["hl_format"] != "sentence":
+        parts = [x.strip() for x in hl.split(",") if x.strip()]
+        if "," not in hl:
+            _add(issues, "BLOCKER", sku, "亮点", "逗号分隔短语", hl)
+        if not (hl_parts_rng[0] <= len(parts) <= hl_parts_rng[1]):
+            _add(issues, "WARN", sku, "亮点", f"口径{hl_parts_rng[0]}–{hl_parts_rng[1]}个逗号短语", f"{len(parts)}个: {hl}")
+        if hl.rstrip().endswith("."):
+            _add(issues, "WARN", sku, "亮点", "短语式非完整句(无句号)", hl)
+        if any(c in hl for c in BAD_HL_PUNCT):
+            _add(issues, "WARN", sku, "亮点", "避免装饰标点", hl)
+        if lang == "de" and SENTENCE_VERBS.search(hl):
+            _add(issues, "WARN", sku, "亮点", "非完整句", hl)
     for w in toks(hl, language=lang):
         if w in TIME_WORDS or w in SUBJ_WORDS or w in BRAND_WORDS:
-            _add(issues, "BLOCKER", sku, "亮点", "禁促销/主观/品牌词", w)
+            if w in sc["allow_words"] and (allow_promo or w in BRAND_WORDS):
+                _add(issues, "WARN", sku, "亮点", "[用户确认风险降级] 豁免词汇", w)
+            else:
+                _add(issues, "BLOCKER", sku, "亮点", "禁促销/主观/品牌词", w)
     for bp in find_brand_phrases(hl):
         _add(issues, "BLOCKER", sku, "亮点", "禁第三方品牌词", bp)
     for ph in find_abs_phrases(hl):
-        _add(issues, "BLOCKER", sku, "亮点", "禁绝对化用语(口径)", ph)
+        if allow_promo and ph.lower() in sc["allow_words"]:
+            _add(issues, "WARN", sku, "亮点", "[用户确认风险降级] 豁免绝对化用语", ph)
+        else:
+            _add(issues, "BLOCKER", sku, "亮点", "禁绝对化用语(口径)", ph)
     for lv, rule, hit in find_eu_claim_issues(hl, language=lang):
         _add(issues, lv, sku, "亮点", rule, hit)
     if hl == title:
@@ -824,13 +918,16 @@ _SIZE_TABLE_HINTS = {
 }
 
 
-def check_bullets(issues, sku, b, full=None, title="", site=None):
+def check_bullets(issues, sku, b, full=None, title="", site=None, style=None):
     spec = get_site_copy_spec(site=site) if site is not None else None
-    b_lo = spec["bullet_lo"] if spec else BULLET_LO
-    b_hi = spec["bullet_hi"] if spec else BULLET_HI
-    b5_header = spec["bullet5_header"] if spec else "Lieferumfang:"
+    sc = _style_ctx(style, spec)
+    b_lo = sc["b_lo"]
+    b_hi = sc["b_hi"]
+    b5_header = sc["b5_header"]
     lang = spec["language"] if spec else "de"
     is_ja = str(lang).lower().startswith("ja")
+    allow_promo = "allow_promo_or_subjective" in sc["ack_risks"]
+    allow_amp = "allow_ampersand" in sc["ack_risks"]
     if full is not None and full != "<br><br>".join(b):
         _add(issues, "BLOCKER", sku, "五点描述(完整)", "与五点1–5拼接不一致",
              f'len {len(full)} vs {len("<br><br>".join(b))}')
@@ -842,24 +939,37 @@ def check_bullets(issues, sku, b, full=None, title="", site=None):
         n = len(x)
         if n > b_hi:
             _add(issues, "BLOCKER", sku, field, f"官方≤{b_hi}字符", str(n))
+        elif n > sc["off_b_max"] and "bullet_max_exceeded" in sc["ack_risks"]:
+            _add(issues, "WARN", sku, field, f"[用户确认风险降级] 超出官方上限{sc['off_b_max']}", str(n))
         if n < b_lo:
             _add(issues, "WARN", sku, field, f"口径内部下限{b_lo}字符", str(n))
-        if not is_ja and not x[0].isupper():
+        if not is_ja and not x[0].isupper() and sc["header_style"] != "bracket":
             _add(issues, "BLOCKER", sku, field, "大写字母开头", x[:40])
-        if ": " not in x and (not is_ja or "：" not in x):
+        if sc["header_style"] == "colon" and ": " not in x and (not is_ja or "：" not in x):
             _add(issues, "WARN", sku, field, "小标题: 描述", x[:40])
-        if x.rstrip().endswith("."):
+        elif sc["header_style"] == "bracket" and not re.match(r"^【[^【】]+】", x):
+            _add(issues, "WARN", sku, field, "【小标题】描述", x[:40])
+        if sc["clause_style"] != "sentence" and x.rstrip().endswith("."):
             _add(issues, "WARN", sku, field, "句末无标点", x[-40:])
-        if any(c in x for c in BAD_BULLET_SYMS):
-            _add(issues, "BLOCKER", sku, field, "禁特殊符号", [c for c in x if c in BAD_BULLET_SYMS])
-        for rx, rule in ((CARE, "禁重复护理说明"), (COMP, "禁重复面料成分"), (ORIGIN, "禁重复原产国"), (ABBREV, "禁缩写")):
+        bad_syms = [c for c in x if c in BAD_BULLET_SYMS and not (allow_amp and c == "&")]
+        if bad_syms:
+            _add(issues, "BLOCKER", sku, field, "禁特殊符号", bad_syms)
+        elif allow_amp and "&" in x:
+            _add(issues, "WARN", sku, field, "[用户确认风险降级] 含 & 符号", x[:40])
+        ded_rules = ((ABBREV, "禁缩写"),) if not sc["forbid_dedicated"] else (
+            (CARE, "禁重复护理说明"), (COMP, "禁重复面料成分"), (ORIGIN, "禁重复原产国"), (ABBREV, "禁缩写")
+        )
+        for rx, rule in ded_rules:
             m = rx.search(x)
             if m:
                 _add(issues, "BLOCKER", sku, field, rule, m.group())
         for bp in find_brand_phrases(x):
             _add(issues, "BLOCKER", sku, field, "禁第三方品牌词", bp)
         for ph in find_abs_phrases(x):
-            _add(issues, "BLOCKER", sku, field, "禁绝对化用语(口径)", ph)
+            if allow_promo and ph.lower() in sc["allow_words"]:
+                _add(issues, "WARN", sku, field, "[用户确认风险降级] 豁免绝对化用语", ph)
+            else:
+                _add(issues, "BLOCKER", sku, field, "禁绝对化用语(口径)", ph)
         for lv, rule, hit in find_eu_claim_issues(x, language=lang):
             _add(issues, lv, sku, field, rule, hit)
         if "http" in x.lower() or "@" in x or "www." in x.lower():
@@ -869,15 +979,19 @@ def check_bullets(issues, sku, b, full=None, title="", site=None):
             _add(issues, "WARN", sku, field, "禁退款保证/ASIN", x[-60:])
         if not is_ja and x.isupper():
             _add(issues, "BLOCKER", sku, field, "禁全大写", x[:40])
-    b5 = b[4]
-    if not b5.startswith(b5_header) and (not is_ja or not b5.startswith(b5_header.rstrip(":") + "：")):
-        _add(issues, "WARN", sku, "五点5", f"统一 {b5_header} 开头", b5[:50])
-    if lang == "de" and UNINCLUDED.search(b5):
-        _add(issues, "BLOCKER", sku, "五点5", "不点名未含的其他商品", b5[:80])
-    hints = _SIZE_TABLE_HINTS.get(str(lang).lower(), _SIZE_TABLE_HINTS["de"])
-    b5_low = b5.lower()
-    if not any(h.lower() in b5_low for h in hints):
-        _add(issues, "INFO", sku, "五点5", "提醒按尺码表核对", b5[:60])
+    b5 = b[-1]
+    if sc["b5_mode"] == "lieferumfang":
+        if not b5.startswith(b5_header) and (not is_ja or not b5.startswith(b5_header.rstrip(":") + "：")):
+            _add(issues, "WARN", sku, "五点5", f"统一 {b5_header} 开头", b5[:50])
+        if lang == "de" and UNINCLUDED.search(b5):
+            _add(issues, "BLOCKER", sku, "五点5", "不点名未含的其他商品", b5[:80])
+        hints = _SIZE_TABLE_HINTS.get(str(lang).lower(), _SIZE_TABLE_HINTS["de"])
+        if not any(h.lower() in b5.lower() for h in hints):
+            _add(issues, "INFO", sku, "五点5", "提醒按尺码表核对", b5[:60])
+    elif sc["b5_mode"] == "custom" and b5_header:
+        b5_clean = b5_header.strip().strip(":：【】")
+        if b5_clean and b5_clean.lower() not in b5.lower():
+            _add(issues, "WARN", sku, "五点5", f"统一自定义 {b5_clean} 开头", b5[:50])
     heads = [re.split(r"[:：]", x, maxsplit=1)[0].strip() for x in b if (":" in x or "：" in x)]
     dh = [h for h, c in collections.Counter(heads).items() if c > 1]
     if dh:

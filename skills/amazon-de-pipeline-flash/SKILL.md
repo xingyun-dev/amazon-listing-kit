@@ -103,16 +103,20 @@ S="<kit>/skills/amazon-de-pipeline-flash/scripts"
 # 词池字节闸：可入格字节低于站点下限（DE 230 / JP 按 500B 联动）直接 exit 3 并提示缺多少字节/约需再补几词 → 回第 4 步补词（长尾→联想→竞品反查），
 # 不许下调 --min-bytes 迁就；0 格 exit 4（空 250 词表不得回填/上传）；用户已拍板接受短格才加 --allow-short
 
-# ⑥ 第 4 步文案参数化脚本库（口径读 口径.yaml，零外部 skill 依赖）
-"$PY" "$S/solve_title_hl.py" <copy_params.json> <copy_out.json> --parent
-"$PY" "$S/solve_bullets.py" <bullet_params.json> <bullet_out.json> --target 228
+# ⑥ 第 4 步文案参数化脚本库（口径读 口径.yaml + copy_style，零外部 skill 依赖）
+# ★ 正式写文案前必先展示当前生效的 Listing 生成逻辑摘要卡，供用户 3 选 1（直接写 / 微调规则 / 按自定义模板或意见重写）
+"$PY" "$S/manage_copy_style.py" --show --site <SITE>
+# 用户提出修改时默认写入本机长期配置 copy_style.local.json（与 copy_style.default.json 同目录，说「仅这一次」则用 --scope batch --out <批次/copy_style.override.json>）
+# 触碰第一层亚马逊硬红线（标题>75/亮点>125/五点>=255/&/官方促销主观词）会 exit 2 拦截；须先说明风险并获用户确认后再加 --ack-risk <id>
+"$PY" "$S/solve_title_hl.py" <copy_params.json> <copy_out.json> --parent [--style <批次/copy_style.override.json>]
+"$PY" "$S/solve_bullets.py" <bullet_params.json> <bullet_out.json> --target 228 [--style <批次/copy_style.override.json>]
 # 意图长尾配额（校验层柔和 WARN）：建议最多 2 条五点正文承载场景/人群意图词、单条 ≤2 个归一词根、不跨条重复（0 条合规给 INFO）；
 # 已移除 abend*/feier*/sport*/bewegungsfreiheit 等高误报词，只扫正文不含小标题；solve_bullets.py 保持稳定不作默认硬 FAIL 裁剪。
-"$PY" "$S/validate.py" <copy_out.json> <bullet_out.json> --parent --score --banned-extra <错人群词>
+"$PY" "$S/validate.py" <copy_out.json> <bullet_out.json> --parent --score --banned-extra <错人群词> [--style <批次/copy_style.override.json>]
 "$PY" "$S/fill_copy.py" --dir <待上架目录> --copy-json <copy_out.json> --bullets-json <bullet_out.json> \
   --pool-dir <词池目录> --class-col 分类
-"$PY" "$S/check_copy_quality.py" --dir <产品表目录> --out <工作目录/文案达标核验报告.md>
-"$PY" "$S/audit_official.py" --dir <产品表目录> --out <工作目录/_audit_result.json>
+"$PY" "$S/check_copy_quality.py" --dir <产品表目录> --out <工作目录/文案达标核验报告.md> [--style <批次/copy_style.override.json>]
+"$PY" "$S/audit_official.py" --dir <产品表目录> --out <工作目录/_audit_result.json> [--style <批次/copy_style.override.json>]
 "$PY" "$S/gen_audit_report.py" --result <工作目录/_audit_result.json> --out-md <合规体检报告.md> --out-html <合规体检报告.html>
 
 # ⑦ 可选增强 full 档（仅用户明确要求时跑）：红框批量公式终检（含阳性对照，4 份 2088 行约 30s，仅 Windows）

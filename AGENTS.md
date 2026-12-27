@@ -103,7 +103,7 @@ Windows PowerShell 用 `$env:S = "<本文件夹>\skills\amazon-de-pipeline-flash
 | 1 | 回写父SKU | `amazon-variation-link-merging`（`--suggest` 两级召回确认后再合并） |
 | 2 | 颜色编号 | `amazon-variation-color-numbering` |
 | 3 | 加列（价格/自定义SKU等） | `erp-columns-builder`（默认正则兼容 `DE:20%利润价格` 与 `亚马逊-DE`；`--drop-empty-sku-col`） |
-| 4 | 看图分类 + 取词 + 写文案 | `scripts/batch_image_review.py`（支持 `--category-mode`/`--closeup-mode`/Keep-Alive/断点缓存） → `amazon-de-listing-copy-v2`（+ `amazon-de-competitor-keywords` 反查竞品）→ `scripts/solve_title_hl.py` / `solve_bullets.py` / `validate.py` / `fill_copy.py` |
+| 4 | 看图分类 + 取词 + 写文案 | `scripts/batch_image_review.py` → `manage_copy_style.py --show`（先展示当前 Listing 逻辑摘要卡供三选一，默认长期记住用户自定义） → `amazon-de-listing-copy-v2` → `scripts/solve_title_hl.py` / `solve_bullets.py` / `validate.py` / `fill_copy.py` |
 | 4.5 | 回填关键词 / 250词 | `amazon-de-250-words-backfill`；打包用 `scripts/vendor/pack_250_cells.py`（`--exclude-text` / `--dedup-root`，关键词保留 `für/mit/for`） |
 | 4.5后 | 合规体检（强制） | `scripts/audit_official.py` + `scripts/gen_audit_report.py`（含欧盟高危宣称与 `kw_coverage` 覆盖率） |
 | 4.6 | 分流闸门 + 参考类目节点清单 | `scripts/suggest_nodes.py`（自动解析 `.xlsm` 输出 `<批次>_类目节点清单.md` 及 `--mapping` 体检） |

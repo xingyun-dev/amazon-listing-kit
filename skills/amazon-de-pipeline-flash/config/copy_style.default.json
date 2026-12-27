@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "profile_name": "kit-default",
+  "updated_at": "2026-12-27",
+  "source_note": "amazon-listing-kit 出厂默认 Listing 生成逻辑。本机长期定制请写入 config/copy_style.local.json（可通过 scripts/manage_copy_style.py 管理，升级自动保留）；单批临时覆盖请使用 --style <override.json>。",
+  "title": {
+    "lo": null,
+    "hi": null,
+    "target": null,
+    "crowd_first": true,
+    "brand_in_title": false,
+    "max_sell_points": 1,
+    "allow_size_system": false,
+    "max_word_repeat": 2,
+    "allow_dup_titles": false
+  },
+  "highlight": {
+    "enabled": null,
+    "lo": null,
+    "hi": null,
+    "min_parts": 4,
+    "max_parts": 7,
+    "format": "comma_phrases"
+  },
+  "bullets": {
+    "count": 5,
+    "item_min": null,
+    "item_max": null,
+    "target": null,
+    "bulk_lo": null,
+    "bulk_hi": null,
+    "header_style": "colon",
+    "clause_style": "semicolon",
+    "bullet5_mode": "lieferumfang",
+    "bullet5_custom_header": "",
+    "bullet5_custom_topic": "",
+    "forbid_dedicated_fields": true
+  },
+  "lexicon": {
+    "extra_banned_words": [],
+    "allow_words": []
+  },
+  "platform_overrides": {
+    "acknowledged_risks": []
+  },
+  "custom_instructions": [],
+  "reference_examples": []
+}

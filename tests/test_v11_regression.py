@@ -818,6 +818,182 @@ class V11RegressionTests(unittest.TestCase):
                          "--rowpos", self.tmp / "nonexistent.json"])
         self.assertNotEqual(r3_bad.returncode, 0)
 
+    def test_12_customizable_copy_style_profile_and_redline_guard(self):
+        # 12a) --show prints two-layer Chinese summary card with 3 user entry options
+        r_show = run_py([FLASH_SCRIPTS / "manage_copy_style.py", "--show", "--site", "DE", "--style", "DEFAULT"])
+        self.assertEqual(r_show.returncode, 0, r_show.stdout + "\n" + r_show.stderr)
+        self.assertIn("第一层：亚马逊官方合规红线", r_show.stdout)
+        self.assertIn("第二层：Listing 风格偏好", r_show.stdout)
+        self.assertIn("按当前逻辑直接写", r_show.stdout)
+
+        # 12b) Custom house-style override works end-to-end across solver, mirror, bullets, validate & audit
+        override_p = self.tmp / "copy_style.override.json"
+        patch = {
+            "title": {"allow_size_system": True, "crowd_first": False},
+            "highlight": {"format": "sentence"},
+            "bullets": {
+                "header_style": "bracket",
+                "clause_style": "sentence",
+                "bullet5_mode": "free",
+                "forbid_dedicated_fields": False,
+            },
+            "custom_instructions": ["偏高端极简风格，突出垂感与剪裁"],
+        }
+        r_patch = run_py([
+            FLASH_SCRIPTS / "manage_copy_style.py", "--site", "DE",
+            "--scope", "batch", "--out", override_p, "--show",
+            "--patch", json.dumps(patch, ensure_ascii=False),
+        ])
+        self.assertEqual(r_patch.returncode, 0, r_patch.stdout + "\n" + r_patch.stderr)
+        self.assertTrue(override_p.is_file())
+        self.assertIn("[已自定义]", r_patch.stdout)
+        self.assertIn("偏高端极简风格", r_patch.stdout)
+
+        # Title with Große Größen & non-leading Damen (valid only under custom style)
+        copy_params = [{
+            "sku": "CST-1",
+            "crowd": "Damen",
+            "title_candidates": [
+                "Sommerkleid Damen Große Größen Weich Fließend Elegant Maxi Kleid Kurzarm"
+            ],
+            "hl_phrases": [
+                "Der Schnitt fällt locker.",
+                "Weicher Stoff mit Struktur",
+                "Praktische Seitentaschen",
+                "Angenehm leicht für warme Tage",
+            ],
+        }]
+        self.assertTrue(68 <= len(copy_params[0]["title_candidates"][0]) <= 75)
+        cp_path = self.tmp / "copy_params.json"
+        co_flash = self.tmp / "copy_out_flash.json"
+        co_v2 = self.tmp / "copy_out_v2.json"
+        cp_path.write_text(json.dumps(copy_params, ensure_ascii=False), encoding="utf-8")
+
+        r_st = run_py([FLASH_SCRIPTS / "solve_title_hl.py", cp_path, co_flash, "--site", "DE", "--parent", "--style", override_p])
+        self.assertEqual(r_st.returncode, 0, r_st.stdout + "\n" + r_st.stderr)
+        v2_solve = REPO / "skills" / "amazon-de-listing-copy-v2" / "scripts" / "solve_copy.py"
+        r_sv2 = run_py([v2_solve, cp_path, co_v2, "--site", "DE", "--parent", "--style", override_p])
+        self.assertEqual(r_sv2.returncode, 0, r_sv2.stdout + "\n" + r_sv2.stderr)
+        self.assertEqual(co_flash.read_text(encoding="utf-8"), co_v2.read_text(encoding="utf-8"))
+
+        # Bullets with 【Header】 + sentence period + composition mention + custom bullet 5
+        def _mk_b(hdr, lead):
+            return {"h": hdr, "c": [lead + " " + "angenehm leicht und formstabil gefertigt für entspannte Tage im Alltag und auf Reisen"]}
+        b_params = [{
+            "sku": "CST-1",
+            "bullets": [
+                _mk_b("Schnitt", "Bequeme Passform mit weiter Silhouette für bewegungsfreie Stunden im Büro"),
+                _mk_b("Material", "Gefertigt aus 95% Polyester und 5% Elasthan mit weichem Griff für angenehmes Tragen"),
+                _mk_b("Details", "Sauber gearbeitete Nähte und klassischer Rundhalsausschnitt für vielseitige Outfits"),
+                _mk_b("Anlass", "Stilvolle Wahl für Freizeit, Urlaub und entspannte Treffen mit Freunden im Sommer"),
+                _mk_b("Hinweis", "Alle Maße entsprechen der Größentabelle und leichte Farbabweichungen sind möglich"),
+            ],
+        }]
+        # Ensure each bullet lands in [200, 254]
+        for bi in b_params[0]["bullets"]:
+            cur_len = len(f"【{bi['h']}】{bi['c'][0]}.")
+            if cur_len < 200:
+                bi["c"][0] += " " + ("z" * (205 - cur_len)).replace("z", "sehr angenehm zu tragen ")[:205 - cur_len]
+        bp_path = self.tmp / "bullet_params.json"
+        bo_path = self.tmp / "bullet_out.json"
+        bp_path.write_text(json.dumps(b_params, ensure_ascii=False), encoding="utf-8")
+
+        r_sb = run_py([FLASH_SCRIPTS / "solve_bullets.py", bp_path, bo_path, "--site", "DE", "--style", override_p])
+        self.assertEqual(r_sb.returncode, 0, r_sb.stdout + "\n" + r_sb.stderr)
+        b_out = json.loads(bo_path.read_text(encoding="utf-8"))
+        self.assertTrue(b_out[0]["b1"].startswith("【Schnitt】"))
+        self.assertTrue(b_out[0]["b1"].endswith("."))
+
+        # Validate with override passes; validate with DEFAULT fails
+        r_val_ok = run_py([FLASH_SCRIPTS / "validate.py", co_flash, bo_path, "--site", "DE", "--parent", "--style", override_p])
+        self.assertEqual(r_val_ok.returncode, 0, r_val_ok.stdout + "\n" + r_val_ok.stderr)
+        r_val_def = run_py([FLASH_SCRIPTS / "validate.py", co_flash, bo_path, "--site", "DE", "--parent", "--style", "DEFAULT"])
+        self.assertNotEqual(r_val_def.returncode, 0)
+
+        # Write a synthetic product table and verify audit_official.py reports BLOCKER=0
+        prod_dir = self.tmp / "audit_prod"
+        prod_dir.mkdir(exist_ok=True)
+        c_row = json.loads(co_flash.read_text(encoding="utf-8"))[0]
+        b_row = b_out[0]
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append(["SKU", "父SKU", "分类", "德语标题", "德语亮点", "五点描述(完整)", "五点1", "五点2", "五点3", "五点4", "五点5"])
+        ws.append(["CST-1", "", "女裙", c_row["title"], c_row["highlight"], b_row["bullets"],
+                   b_row["b1"], b_row["b2"], b_row["b3"], b_row["b4"], b_row["b5"]])
+        ws.append(["CST-1-1", "CST-1", "女裙", c_row["title"], c_row["highlight"], b_row["bullets"],
+                   b_row["b1"], b_row["b2"], b_row["b3"], b_row["b4"], b_row["b5"]])
+        wb.save(prod_dir / "product_test_03_列.xlsx")
+        audit_out = self.tmp / "_audit_custom.json"
+        r_aud = run_py([FLASH_SCRIPTS / "audit_official.py", "--site", "DE", "--dir", prod_dir, "--out", audit_out, "--style", override_p])
+        self.assertEqual(r_aud.returncode, 0, r_aud.stdout + "\n" + r_aud.stderr)
+        aud = json.loads(audit_out.read_text(encoding="utf-8"))
+        blockers = [i for i in aud["issues"] if i["level"] == "BLOCKER"]
+        self.assertEqual(blockers, [], f"unexpected blockers: {blockers}")
+        self.assertIn("title.allow_size_system", aud["copy_style_summary"]["custom_diffs"])
+
+        # 12c) Platform hard redline gate: title.hi=120 rejected without --ack-risk (exit 2), allowed with ack
+        risk_override = self.tmp / "copy_style.risk.json"
+        r_rej = run_py([
+            FLASH_SCRIPTS / "manage_copy_style.py", "--site", "DE",
+            "--scope", "batch", "--out", risk_override,
+            "--patch", json.dumps({"title": {"hi": 120}}),
+        ])
+        self.assertEqual(r_rej.returncode, 2, r_rej.stdout + "\n" + r_rej.stderr)
+        self.assertIn("title_max_exceeded", r_rej.stderr)
+        self.assertFalse(risk_override.exists())
+
+        r_ack = run_py([
+            FLASH_SCRIPTS / "manage_copy_style.py", "--site", "DE",
+            "--scope", "batch", "--out", risk_override,
+            "--patch", json.dumps({"title": {"hi": 120}}),
+            "--ack-risk", "title_max_exceeded",
+        ])
+        self.assertEqual(r_ack.returncode, 0, r_ack.stdout + "\n" + r_ack.stderr)
+        self.assertTrue(risk_override.is_file())
+
+        # 90-char title downgraded to WARN (not BLOCKER) in audit_official.py when risk acknowledged
+        long_title = "Damen Sommerkleid Elegantes Maxikleid Locker Geschnitten Mit Taschen Weich Und Luftig Klein"
+        self.assertTrue(75 < len(long_title) <= 120)
+        wb2 = openpyxl.Workbook()
+        ws2 = wb2.active
+        ws2.append(["SKU", "父SKU", "分类", "德语标题", "德语亮点", "五点描述(完整)", "五点1", "五点2", "五点3", "五点4", "五点5"])
+        ws2.append(["RSK-1", "", "女裙", long_title, "Weicher Stoff, Lockere Passform, Seitentaschen, Sommerlich leicht", b_row["bullets"],
+                    b_row["b1"], b_row["b2"], b_row["b3"], b_row["b4"], b_row["b5"]])
+        risk_dir = self.tmp / "risk_prod"
+        risk_dir.mkdir(exist_ok=True)
+        wb2.save(risk_dir / "product_risk_03_列.xlsx")
+        # merge risk + style flags into one file for audit
+        merged_style = self.tmp / "copy_style.risk_merged.json"
+        r_m = run_py([
+            FLASH_SCRIPTS / "manage_copy_style.py", "--site", "DE",
+            "--scope", "batch", "--out", merged_style,
+            "--patch", json.dumps({"title": {"hi": 120, "allow_size_system": True},
+                                   "bullets": {"header_style": "bracket", "clause_style": "sentence",
+                                               "bullet5_mode": "free", "forbid_dedicated_fields": False}}),
+            "--ack-risk", "title_max_exceeded",
+        ])
+        self.assertEqual(r_m.returncode, 0, r_m.stdout + "\n" + r_m.stderr)
+        aud_risk_out = self.tmp / "_audit_risk.json"
+        r_ar = run_py([FLASH_SCRIPTS / "audit_official.py", "--site", "DE", "--dir", risk_dir, "--out", aud_risk_out, "--style", merged_style])
+        self.assertEqual(r_ar.returncode, 0, r_ar.stdout + "\n" + r_ar.stderr)
+        ar = json.loads(aud_risk_out.read_text(encoding="utf-8"))
+        self.assertEqual([i for i in ar["issues"] if i["level"] == "BLOCKER"], [], f"unexpected blockers: {ar['issues']}")
+        self.assertTrue(any("用户确认风险降级" in i["rule"] and i["level"] == "WARN" for i in ar["issues"]))
+
+        # 12d) install.py --force preserves both 口径.yaml and copy_style.local.json
+        inst_dst = self.tmp / "inst_kit_dst"
+        r_i1 = run_py([REPO / "install.py", "--dest", inst_dst])
+        self.assertEqual(r_i1.returncode, 0, r_i1.stdout + "\n" + r_i1.stderr)
+        cfg_dst = inst_dst / "amazon-listing-kit" / "skills" / "amazon-de-pipeline-flash" / "config"
+        sentinel_style = cfg_dst / "copy_style.local.json"
+        sentinel_style.write_text('{"custom_instructions": ["KEEP_ME"]}\n', encoding="utf-8")
+        sentinel_yaml = cfg_dst / "口径.yaml"
+        sentinel_yaml.write_text(sentinel_yaml.read_text(encoding="utf-8").replace("YOUR_BRAND", "KEEP_BRAND"), encoding="utf-8")
+        r_i2 = run_py([REPO / "install.py", "--dest", inst_dst, "--force"])
+        self.assertEqual(r_i2.returncode, 0, r_i2.stdout + "\n" + r_i2.stderr)
+        self.assertIn("KEEP_ME", sentinel_style.read_text(encoding="utf-8"))
+        self.assertIn("KEEP_BRAND", sentinel_yaml.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
