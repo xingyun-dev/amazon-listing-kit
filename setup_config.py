@@ -447,7 +447,7 @@ def main() -> int:
         prefix = _clean(args.sku_prefix) if args.sku_prefix is not None else cur_prefix
     else:
         print("========================================================")
-        print("  亚马逊多站点整链（flash 版）· 首次使用中文配置向导")
+        print("  亚马逊多站点上架流程包 · 首次使用中文配置向导")
         print("========================================================")
         show_status(cfg)
         print("\n请逐项输入你的店铺参数（直接回车保留当前默认值，自动去除多余引号/空格）：\n")

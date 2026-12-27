@@ -1,15 +1,15 @@
 ---
 name: amazon-de-pipeline-flash
-description: 亚马逊多站点（DE/US/UK/FR/IT/ES/JP/CA/AU）精铺整链加速版（flash），覆盖服装与非服装跨类目。三根支柱：① config/口径.yaml 与 config/sites/*.json 唯一配置源；② scripts/ 参数化脚本库（含第三方 ERP 适配器 adapt_erp.py）；③ cache/ 探查缓存（跨批复用）。全链 14 节点零外部文件依赖。当用户说“用 flash 版跑”“快速版流程”“flash pipeline”或按站点批量上架时使用。
+description: 亚马逊多站点（DE/US/UK/FR/IT/ES/JP/CA/AU）上架流程包核心编排模块，覆盖服装与非服装跨类目。三根支柱：① config/口径.yaml 与 config/sites/*.json 唯一配置源；② scripts/ 参数化脚本库（含第三方 ERP 适配器 adapt_erp.py）；③ cache/ 探查缓存（跨批复用）。全链 14 节点零外部文件依赖。当用户说“用流程包跑这批”“跑整链”或按站点批量上架时使用。
 ---
 
-# 亚马逊 DE 整链加速版（flash）
+# 亚马逊多站点上架流程包（主流程编排）
 
-稳定版 `amazon-de-pipeline` 已跑通、冻结不动。本 skill 是**完全独立的加速版**：同样产物、更快、更省 token。**彻底隔离**：flash 只读写自己的 `config/`、`scripts/`、`scripts/vendor/`、`cache/`，运行时不读取、不调用任何外部 skill 目录的文件，也绝不改稳定版脚本或旧批次产物。反过来，稳定版怎么改都不影响 flash——所有脚本都是 flash 自己的冻结副本。
+本 skill 是**完全独立自包含**的主编排模块：只读写自己的 `config/`、`scripts/`、`scripts/vendor/`、`cache/`，运行时不读取、不调用任何外部目录文件。
 
-## 三根支柱（与稳定版的本质区别）
+## 三根支柱
 
-1. **配置唯一权威**：`config/口径.yaml` 是数值/边界/硬规则的唯一来源，是 flash 自己的完整副本（历史口径已内化、覆盖项标 `_覆盖12-14`）。脚本一律 `load_cfg()` 读取，不写死品牌、定价、库存、字符上限。**找不到配置就报错，不猜**。运行时不读取工作区或其它 skill 的任何配置文件。
+1. **配置唯一权威**：`config/口径.yaml` 是数值/边界/硬规则的唯一来源（历史口径已内化、覆盖项标 `_覆盖12-14`）。脚本一律 `load_cfg()` 读取，不写死品牌、定价、库存、字符上限。**找不到配置就报错，不猜**。运行时不读取工作区或其它 skill 的任何配置文件。
 2. **参数化脚本库**：`scripts/` 里的脚本一批一调用，路径/品类/口径全走参数。品类差异抽到 `config/mappings/`：童装裤型 `PANTS.json`（配 `fill_template.py`）+ 成人系列 `ADULT_GLITTER.json` / `ADULT_APPAREL_EXAMPLE.json`（配 `fill_template_adult.py`）+ 非服装跨类目 `GENERIC_NON_APPAREL_EXAMPLE.json`（配 `fill_template_generic.py`，支持变体与独立单品）。**不再每批新建 fill/verify/map 脚本**。
 3. **探查缓存**：`probe_tpl.py` 一次探查落盘 `cache/`（按 product type + 模板指纹），同模板跨批复用。子探查只回一行摘要，不把几百行明细塞进主对话。大表读取统一 `iter_rows(values_only=True)` 成 list。
 
@@ -23,33 +23,33 @@ description: 亚马逊多站点（DE/US/UK/FR/IT/ES/JP/CA/AU）精铺整链加�
 > - **业务语义 SKU（如 `USHOP-MAT-GRY`）**：`run_stage1.py` / `build_erp_columns.py` 加 `--sku-mode keep`，保留原 SKU 防撞车。
 > - **FBA 配送 / 划线价策略**：三套填表器均支持 `--fulfillment-channel AMAZON_EU|AMAZON_NA|AMAZON_JP`（选 `AMAZON_*` FBA 渠道时自动跳过 FBM 库存/备货期/运费模板字段）；`fill_template_generic.py` 另支持 `--list-price-mode same|blank`。
 
-## 整链 14 节点（flash 编排方式）
+## 整链 14 节点（流程包编排方式）
 
-| 步 | 做什么 | flash 怎么做（全部用 flash 自有脚本或独立功能 skill，不碰稳定版整链） | 产物 |
+| 步 | 做什么 | 本流程包怎么做（全部用自有脚本或独立功能 skill） | 产物 |
 |---|---|---|---|
 | −1 | 入料整理 | 独立功能 skill `erp-folder-pipeline` | 已合并/未合并 + 对照表 |
-| −0.5 | 建当日目录 | **flash 自带 `vendor/prepare_delivery_dirs.ps1`** | 当日目录 |
-| 0–3（一站式可选） | 体检→合并→编号→建列 | **flash 自有 `scripts/run_stage1.py`**（`--mode suggest|apply` / `--dry-run`），自动读 `口径.yaml` 串联下述单步并出汇总报告 | `<批次>_阶段1汇总报告.md` + 03列 |
+| −0.5 | 建当日目录 | **流程包自带 `vendor/prepare_delivery_dirs.ps1`** | 当日目录 |
+| 0–3（一站式可选） | 体检→合并→编号→建列 | **自有 `scripts/run_stage1.py`**（`--mode suggest|apply` / `--dry-run`），自动读 `口径.yaml` 串联下述单步并出汇总报告 | `<批次>_阶段1汇总报告.md` + 03列 |
 | 0 | 体检原表 | 独立功能 skill `erp-product-table-patch-log`（含 `de_risks` DE 前置风控与 `--out-md`） | 体检 md |
 | 1 | 回写父SKU | 独立功能 skill `amazon-variation-link-merging`（`--suggest` 两级召回确认后合并，不用 run_pipeline 验收） | 01合并 |
 | 2 | 颜色编号 | 独立功能 skill `amazon-variation-color-numbering`（`--dry-run`/`--verify` 可省 `--output`） | 02编号 |
 | 3 | 加列 | 独立功能 skill `erp-columns-builder`（参数读口径.yaml 定价 0.25/0.19/0.98/0；默认正则兼容 `DE:20%利润价格` 与 `亚马逊-DE`；支持 `--drop-empty-sku-col`） | 03列 |
-| 4 | 看图判读 + 取词 + 文案 | **先跑 flash 自有 `scripts/batch_image_review.py`（支持 `--category-mode`/`--closeup-mode`/Keep-Alive/断点缓存）批量出联系表/多图位条/面料或细节特写，集中判读分类与实物（红线 2，脚本不自动分类、存疑附原图问用户）**；再走独立功能 skill `amazon-de-listing-copy-v2`（**其默认约束已整体覆盖为 flash `config/口径.yaml` 最新口径，显式覆盖任何旧默认值**；前置建类/采词/打包/切分片可用 `scripts/prep_copy_stage.py`，求解/回填/核验均用 flash 自有 `scripts/`，见下）；**种子词后停下问 A/B** | 看图材料 + 词池 + 文案列 |
-| 4.5 | 回填关键词/250词 | 独立功能 skill `amazon-de-250-words-backfill`；**250词打包用 flash 自带 `vendor/pack_250_cells.py`**（`--exclude-text` / `--dedup-root` / `--min-bytes` / **`--min-pool-bytes` 词池字节闸（默认 230，不足 exit 3 提示补词、0 格 exit 4）**，严格保留 `回填关键词` 与 `_gjc.txt` 的 `für/mit/for`，仅 `250词` 剔除停用词并逼近 249B）；按表头名，字节≤249 | 关键词/250词列 |
-| 4.5后 | 合规体检（强制） | flash 自有 `scripts/audit_official.py` + `scripts/gen_audit_report.py`（含 EU 高危宣称拦截、`100%` 材质豁免与 `kw_coverage` 关键词覆盖率）；BLOCKER=0 才交付 | 合规体检报告.md/.html |
+| 4 | 看图判读 + 取词 + 文案 | **先跑自有 `scripts/batch_image_review.py`（支持 `--category-mode`/`--closeup-mode`/Keep-Alive/断点缓存）批量出联系表/多图位条/面料或细节特写，集中判读分类与实物（红线 2，脚本不自动分类、存疑附原图问用户）**；再走独立功能 skill `amazon-de-listing-copy-v2`（**其默认约束已整体覆盖为本流程包 `config/口径.yaml` 最新口径，显式覆盖任何旧默认值**；前置建类/采词/打包/切分片可用 `scripts/prep_copy_stage.py`，求解/回填/核验均用自有 `scripts/`，见下）；**种子词后停下问 A/B** | 看图材料 + 词池 + 文案列 |
+| 4.5 | 回填关键词/250词 | 独立功能 skill `amazon-de-250-words-backfill`；**250词打包用自带 `vendor/pack_250_cells.py`**（`--exclude-text` / `--dedup-root` / `--min-bytes` / **`--min-pool-bytes` 词池字节闸（默认 230，不足 exit 3 提示补词、0 格 exit 4）**，严格保留 `回填关键词` 与 `_gjc.txt` 的 `für/mit/for`，仅 `250词` 剔除停用词并逼近 249B）；按表头名，字节≤249 | 关键词/250词列 |
+| 4.5后 | 合规体检（强制） | 自有 `scripts/audit_official.py` + `scripts/gen_audit_report.py`（含 EU 高危宣称拦截、`100%` 材质豁免与 `kw_coverage` 关键词覆盖率）；BLOCKER=0 才交付 | 合规体检报告.md/.html |
 | 4.6 | 分流闸门 + 参考节点清单 | **同表不拆分**；出分工清单问用户确认；**先跑 `scripts/suggest_nodes.py`** 自动解析空白 `.xlsm` 输出带 Browse Node ID 与模板复用分组的清单及 `--mapping` 体检，给用户去后台下载空白模板 | 分工清单 + `<批次>_类目节点清单.md` |
-| 5.5 | 填模板 | **默认 quick 通道调试：flash 自有三套填表器——童装裤型 `fill_template.py`（`PANTS.json`）/ 成人系列 `fill_template_adult.py`（`ADULT_GLITTER.json` 等）/ 非服装跨类目 `fill_template_generic.py`（`GENERIC_NON_APPAREL_EXAMPLE.json`），均内置写后断言 `lib/assert_filled.py`（含 R02b 级联/99022/90193/划线价/GPSR/URL/变体主题校验）；交付前默认用 `gate.py --tier standard`（5 项纯 Python 全平台通用，`--jobs` 并行）收口，红框 `--tier full` 仅用户明确要求时按需可选**。详见「5.5 填模板检查模式」 | xlsm + 交付门禁报告（standard 附预检/绑定表） |
+| 5.5 | 填模板 | **默认 quick 通道调试：自有三套填表器——童装裤型 `fill_template.py`（`PANTS.json`）/ 成人系列 `fill_template_adult.py`（`ADULT_GLITTER.json` 等）/ 非服装跨类目 `fill_template_generic.py`（`GENERIC_NON_APPAREL_EXAMPLE.json`），均内置写后断言 `lib/assert_filled.py`（含 R02b 级联/99022/90193/划线价/GPSR/URL/变体主题校验）；交付前默认用 `gate.py --tier standard`（5 项纯 Python 全平台通用，`--jobs` 并行）收口，红框 `--tier full` 仅用户明确要求时按需可选**。详见「5.5 填模板检查模式」 | xlsm + 交付门禁报告（standard 附预检/绑定表） |
 | 6 | 上传报错回修 | 独立功能 skill `amazon-flatfile-error-fix`（按三档只修真修档） | 修正表 + 错误汇总 |
-| 7 | 复盘沉淀 | 三问；有教训落进 flash 自己的 references | 无产物 |
+| 7 | 复盘沉淀 | 三问；有教训落进本模块 `references/` | 无产物 |
 | 8 | A+ 图（可选·最后做） | **主用 `amazon-aplus-studio`**：读产品表出 profile/plan（`read_product_table.py` / `make_plan.py`）→ 备素材（AI 无字场景底图 + 真实实拍细节裁切 + 每色代理图 + 可选透明抠图）→ `campaign.json` → `aplus_studio.py` 渲染 970×600/970×300（Arial Black 大标题+落影）；**唯一 A+ skill**（已内置 `lint_copy.py` 图内文案禁用词机检/`_copy_lint.txt` 必须 PASS，以及 `finalize.py` 按模块裁切，默认 `--watermark none`）。**原第 5 步后置到最后**（填模板/上传/回修都完成后再做），用户说不做则直接跳过、不阻塞前面任何步骤 | `<SKU>_Aplus\` |
 
 > **节点顺序说明（用户 2026-12-24 定）**：A+ 六图从第 5 步移到整链最后一步（第 8 步），不再卡在 4.6 与 5.5 填模板之间；`5.5` 编号沿用历史叫法不改。A+ 做不做都不影响模板填写与上传。
 
-> **隔离边界说明**：稳定版整链 `amazon-de-pipeline` 本身**一步都不调**。上表里的"独立功能 skill"是各自独立发布的单项工具（入料/体检/加列/文案/A+ 等），它们不是稳定版整链，flash 直接调它们、不经过稳定版。模板段与建目录段的脚本则全部是 flash `scripts/` 与 `scripts/vendor/` 里的本地副本，**运行时零外部文件依赖**。
+> **自包含说明**：入料/体检/加列/文案/A+ 均为包内各自独立发布的单项 skill，模板段与建目录段的脚本则全部位于本模块 `scripts/` 与 `scripts/vendor/` 中，**运行时零外部文件依赖**。
 
-**算法密集步骤不重写**：看图批量化（`batch_image_review.py`）、文案求解与体检（`solve_title_hl.py` / `solve_bullets.py` / `validate.py` / `fill_copy.py` / `check_copy_quality.py` / `audit_official.py` / `gen_audit_report.py`，口径共用 `lib/copy_rules.py`）、250 词打包（flash 自带副本 `pack_250_cells.py`）、A+ 出图、**红框批量公式终检**（`red_frame_fast.py` + `vendor/red_frame_rules.py` + `vendor/red_frame_batch.ps1`；`vendor/red_frame_check.ps1` 逐格版仅留兜底）、预检（flash 自带副本 `precheck_flatfile`）——这些成熟算法脚本全部内化到 flash 自己目录，只做编排与传参。重写它们没有提速收益，只会引入新 bug。
+**算法密集步骤不重写**：看图批量化（`batch_image_review.py`）、文案求解与体检（`solve_title_hl.py` / `solve_bullets.py` / `validate.py` / `fill_copy.py` / `check_copy_quality.py` / `audit_official.py` / `gen_audit_report.py`，口径共用 `lib/copy_rules.py`）、250 词打包（自带副本 `pack_250_cells.py`）、A+ 出图、**红框批量公式终检**（`red_frame_fast.py` + `vendor/red_frame_rules.py` + `vendor/red_frame_batch.ps1`；`vendor/red_frame_check.ps1` 逐格版仅留兜底）、预检（自带副本 `precheck_flatfile`）——这些成熟算法脚本全部内化在流程包目录内，只做编排与传参。重写它们没有提速收益，只会引入新 bug。
 
-**第 4 步口径覆盖声明**：`amazon-de-listing-copy-v2` 的文档与脚本已整体覆盖为 `config/口径.yaml` 最新口径（DE 站标题多主关键词前置 + 最多 1 个最大卖点且人群词「含则前置，不含不硬凑」、**硬禁尺码体系词**、亮点 110–125 逗号短语、五点 200–254 且第 5 条 Lieferumfang 正面交付、250 词 230–249 字节；非 DE 站点通过 `--site` 读取 `config/sites/<SITE>.json`）。若遇到两者不一致，一律以 flash `口径.yaml` 为准，不回退旧槽位/旧亮点模板/旧五点边界。
+**第 4 步口径覆盖声明**：`amazon-de-listing-copy-v2` 的文档与脚本已整体覆盖为 `config/口径.yaml` 最新口径（DE 站标题多主关键词前置 + 最多 1 个最大卖点且人群词「含则前置，不含不硬凑」、**硬禁尺码体系词**、亮点 110–125 逗号短语、五点 200–254 且第 5 条 Lieferumfang 正面交付、250 词 230–249 字节；非 DE 站点通过 `--site` 读取 `config/sites/<SITE>.json`）。若遇到两者不一致，一律以 `config/口径.yaml` 为准，不回退旧槽位/旧亮点模板/旧五点边界。
 
 **改规则先看分工**：用户说「记一下」只写长期记忆、不动包；说「写进流程包」才改包并 bump 小版本；说「攒着一起出」则攒 3–5 条一起升版。归属判定＝换个人/换台电脑用这个包还成立吗？成立写 `口径.yaml`（数值进参数块＋写来源日期），只对本批成立的只进记忆。写包必做要求见包根 `AGENTS.md`「记忆与流程包怎么分工」与 `口径.yaml` 顶层「规则维护」，改完必须 `--doctor`（环境体检 7 项）全 PASS ＋最小回归才上版。
 
@@ -135,7 +135,7 @@ S="<kit>/skills/amazon-de-pipeline-flash/scripts"
 
 1. **写后静态断言必跑；默认 `standard` 交付门禁 5 项全 PASS 即可上传，`full` 红框终检改为按需可选**：`fill_template.py` 写出后自动调 `lib/assert_filled.py`（列定位失败抛错、同名 API 取第一个、价格/双邮箱非空、SKU 唯一、父体尺码全空、枚举合法、同父变体键无重复）；**任何填表器（含批次定制）都必须在 `fill_sheet()` 后调用 `assert_filled(out)`，或命令行 `python lib/assert_filled.py <模板.xlsm>`**。按 `口径.yaml`「分流与验收 > 填模板检查模式」：填模板调试期可用 `quick`（填表 + 断言，约 5s），**正式上传前默认必须跑通 `standard` 档（写后断言 + 父子结构 + 本地预检 `BLOCKER=0` + SKU 绑定表 + 占用体检，全平台通用）**。`full` 红框终检（`red_frame_fast.py` + 阳性对照）默认关闭，仅当用户明确要求时在 Windows 上按需补跑。
    - **GPSR 双邮箱逐列核验（欧盟站点 DE/FR/IT/ES 必填；UK 北爱尔兰 NI 配送同适用）**：`口径.yaml` 的 `GPSR_邮箱` 两个地址必须都出现在模板对应列——`dsa_responsible_party_address`（"E-Mail oder elektronische Adresse der zuständigen Person"）与 `gpsr_manufacturer_email_address`（"E-Mail-Adresse oder elektronische Adresse des Herstellers"）。后者 API 带 `[marketplace_id=...]` 且后缀为 `.gpsr_manufacturer_email_address`，按 `C("...#1.value")` 定位会静默返回 `None` 导致整列空；**必须按第 4 行 label 定位，填完按列统计取值确认两个邮箱各覆盖全部数据行**（模板自带示例行除外）。
-2. **实物核对 / 存疑就问**：分类以高清实物图为主（`代理链接 1..9` 下载 1600×1600，缩略图只兜底）；品名与材质冲突按实物写并注明；实在无法确定主动问用户并附图，不自行拍板。flash 不因"省事"改成默认放行。
+2. **实物核对 / 存疑就问**：分类以高清实物图为主（`代理链接 1..9` 下载 1600×1600，缩略图只兜底）；品名与材质冲突按实物写并注明；实在无法确定主动问用户并附图，不自行拍板。不因"省事"改成默认放行。
 3. **今天新定三口径**：① 取词分叉点先问 A/B；② 合规体检报告强制出（BLOCKER=0 才交付）；③ 同表不拆分（一张表=一个上架单元，整表统一手动或模板）。
 4. **颜色一切看原产品表，严禁剥离任何前缀**：产品表站点颜色列可能带 `01# `、`02# ` 等任意序号/标记前缀，用来在合并大链接后区分同父同名颜色（见 `amazon-variation-color-numbering`）。填模板时 `color#1.value`（Farbe）**必须逐行原样透传原产品表字符串，不做任何正则清洗、去前缀或归一化**，否则同父下同色撞键、变体散掉。`color#1.standardized_values#1`（Farbzuordnung）才用 `lib/common.py` 的 `color_family_of()` 查法定色系（先精确匹配原值，再按 `#` 后半段兜底，不假设数字前缀）。禁止在填表器里对颜色列做 `^\d+#\s*` 之类剥离后写 Farbe。
 5. **主图按品类分两档，逐行判定、不自行拍板**：父体行与子体行、子体之间的 `代理链接 1..9` 互不相同，**禁止只探父体图位再套给全部子体**；必须逐行按该行自身图片集合选主图写 `main_product_image_locator`、其余顺延到附图位。探测统一用 `scripts/probe_main_image.py`（参数见 `口径.yaml`「主图 > 参数」，`workers=20 / timeout=15s / retries=2 / sibling_verify=sample`），一次下载同时算 `edge/bg/near/skin`，输出兼容 `white_bg_rows.json`：
@@ -188,13 +188,13 @@ S="<kit>/skills/amazon-de-pipeline-flash/scripts"
 
 - **落盘后、回话前必跑**：`python scripts/check_locks.py --dir <交付目录>`（可多次 `--dir`，可加 `--json` 存报告）。退出码 **0** 且输出「占用 0；锁文件 0」才算干净；`LOCKED`=文件被 WPS/Excel 独占，`LOCKFILE`=目录里有 `~$` 残留。
 - **检出占用只报告，不擅自处理**：脚本会从窗口标题匹配持有者的 PID/标题。把文件名 + 窗口标题告诉用户，请其关掉对应窗口/文档后重跑；**只有用户明确说「你关」**，才用 COM `wb.Close(SaveChanges=false)` 只关那一个工作簿并复核——绝不 `Quit` 用户常驻 WPS 实例，绝不杀 `wps/et` 进程。
-- **先拿证据再认领归属**：flash 脚本不含 COM 调用；交付模板出现在 WPS 里是会话里被打开过（用户查看或 WPS 恢复）。判断前先 `GetActiveObject('ket.Application')` 枚举 `Workbooks`、再看 wps 进程 `StartTime` 与 `MainWindowTitle`，报告里写清依据，别把用户/系统打开的窗口说成「脚本没关」。
+- **先拿证据再认领归属**：流程包脚本不含 COM 调用；交付模板出现在 WPS 里是会话里被打开过（用户查看或 WPS 恢复）。判断前先 `GetActiveObject('ket.Application')` 枚举 `Workbooks`、再看 wps 进程 `StartTime` 与 `MainWindowTitle`，报告里写清依据，别把用户/系统打开的窗口说成「脚本没关」。
 - **自开文档的硬约束**：以后任何脚本若用 COM 打开工作簿，必须 `try/finally` 只关自己打开的那一个（`Close(SaveChanges=false)`，仅 Close 不 Quit），关完再跑一次体检。
 
-## 自校验（不依赖稳定版）
+## 自校验
 
-flash 每次跑完做**自校验**，全程不读取稳定版任何文件：
-- `zip_diff_parts`（flash 自有 `lib/common.py`）：成品与官方空模板比对，只应有 `xl/worksheets/sheet5.xml` 不同；
+每次跑完做**自校验**：
+- `zip_diff_parts`（自有 `lib/common.py`）：成品与官方空模板比对，只应有 `xl/worksheets/sheet5.xml` 不同；
 - 内容自检：父体骨架行成组属性留空、SKU 唯一、变体键无重复、文案/价格/库存/图片逐行对齐源表、主图非空、本地预检 BLOCKER=0（按需补跑 `full` 时红框 `red_frame_fast.py` REDCOUNT=0 且阳性对照 PASS）；
 - 第 4 步自检：`batch_image_review.py` 的看图判读清单与最终「分类」列一致，面料/内里存疑款均已看 1600 原图裁切特写；
 - 绑定表自检：模板 SKU 与绑定表平台 SKU 交叉校验 0 未命中；

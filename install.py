@@ -1213,9 +1213,9 @@ def main():
         print("  1) 若尚未填写店铺品牌/GPSR邮箱/定价参数，先运行: python setup_config.py")
         print("  2) 新开一个 AI 会话，直接复制下面这句话发送（替换括号路径）：")
         if mode == "kit":
-            print(f"     「/{KIT_DIR_NAME} 请先读 AGENTS.md，用 flash 版跑这批：<你的批次文件夹路径>」")
+            print(f"     「/{KIT_DIR_NAME} 请先读 AGENTS.md，用流程包跑这批：<你的批次文件夹路径>」")
         else:
-            print("     「用 flash 版跑这批，批次目录：<你的批次文件夹绝对路径>」")
+            print("     「用流程包跑这批，批次目录：<你的批次文件夹绝对路径>」")
         print("  （如未立即识别到新 skill，重启一次对应客户端即可）")
         return 0
     if a.dest:
@@ -1226,7 +1226,7 @@ def main():
             return 2
         if status in ("copied", "would-copy"):
             print("下一步：把该文件夹放进你的 agent 工作区，新会话里说：")
-            print(f"  「读 {KIT_DIR_NAME}/AGENTS.md，然后按它执行：用 flash 版跑这批，批次目录 <路径>」")
+            print(f"  「读 {KIT_DIR_NAME}/AGENTS.md，然后按它执行：用流程包跑这批，批次目录 <路径>」")
         return 0
     ap.print_help()
     return 0
