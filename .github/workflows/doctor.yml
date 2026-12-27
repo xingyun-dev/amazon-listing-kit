@@ -118,6 +118,7 @@ jobs:
             --dedup-root --strip-colors-sizes
 
       - name: Smoke test example 03 (copy validation & scoring)
+        shell: bash
         run: |
           python skills/amazon-de-pipeline-flash/scripts/validate.py \
             "examples/03_配置与文案参数示例/copy_result_example.json" \
