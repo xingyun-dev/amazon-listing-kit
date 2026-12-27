@@ -1,5 +1,5 @@
 {
-  "_版本": "v1.1.1 2026-12-27",
+  "_版本": "v1.1.2 2026-12-27",
   "站点": "DE",
   "多站点配置": {
     "默认站点": "DE",
@@ -461,6 +461,10 @@
     "单步增强CLI": "inspect_tables.py（--out --summary + DE 风控摘要）；verify_merge.py（--json --strict-risks + 行列锚点校验）；audit_table.py（--out-md + de_risks 缺重量/尺寸/DE价/图/SKU重复/颜色尺码缺失/VAR_DUP）；color_variation_number.py（--dry-run/--verify 可省 --output，修复改前对比）；build_erp_columns.py（默认正则兼容 DE:20%利润价格 与 亚马逊-DE，插列后统一映射 SKU/父SKU/价格列）"
   },
   "_变更记录": {
+    "v1.1.2 2026-12-27": [
+      "250 词合规防呆加固：compliance_rules.py 补齐德语促销变格（kostenlose/kostenloser/kostenloses/kostenlosen、kostenfrei*、versandkostenfrei*），拦截 kostenloser versand 等免邮词。",
+      "pack_250_cells.py（含 vendor/ 镜像副本字节级同步）默认接入 compliance_rules.check() 合规过滤，被拦词记入『合规剔除』sheet 并在终端输出摘要，不进入 250词 / 回填关键词 / _gjc.txt；新增 --no-compliance 逃生开关兼容特殊调试场景。"
+    ],
     "v1.1.1 2026-12-27": [
       "Windows 原生编码（无 PYTHONUTF8=1 / cp936）与跨平台兼容修复：gate.py、install.py、setup_config.py（另将 U+2212 改为 ASCII -）、fill_new_variants.py、make_plan.py、aplus_studio.py、analyze_keywords.py、build_html.py、white_bg.py 及全部 6 对镜像脚本统一补齐安全 UTF-8 stdout/stderr reconfigure；A+ 及配套脚本 JSON 输入统一使用 utf-8-sig；install.py subprocess 补 encoding=\"utf-8\"。",
       "多服饰列、多站点与定价/合规深度修复：assert_filled.py 与 precheck_flatfile.py（含镜像）扫描全部 #1.size/#1.size_to 列（修 SHIRT_MEN 等上装误杀）；fit_modules.py 修复无 ICC 普通 RGB 图退出 with 后崩溃；merge_reverse.py 修复德语千分位 \"1.299\"、流量占比 1.0 放大与 --limit 249；build_erp_columns.py 拦截运费 NaN/Inf；compliance_rules.py/fill_keywords.py/supplement_words_fast.py/check_250_bytes.py 补齐多语种与 JP 500B/汉字支持；aplus_studio.py 传 lang、相对路径与列宽自适应，6 个 A+ 脚本补 Linux/macOS CJK 字体候选；setup_config.py 非交互切站保留已有 Hersteller；run_stage1.py --site JP 默认 tail=0 并提示 adapt_erp.py；fill_template_generic.py 子行标题回退父行；fix_flatfile_errors.py/fix_parent_length_desc.py/fill_new_variants.py/inspect_tables.py/verify_merge.py/patch_and_mark.py/build_change_log.py/rename_products.py 全面加固。",

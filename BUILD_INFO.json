@@ -1,8 +1,8 @@
 {
   "kit": "amazon-listing-kit",
-  "flash_version": "v1.1.1 2026-12-27",
-  "short_version": "v1.1.1",
-  "built_at": "2026-12-27 13:22:00",
+  "flash_version": "v1.1.2 2026-12-27",
+  "short_version": "v1.1.2",
+  "built_at": "2026-12-27 15:00:00",
   "built_from": "open-source-universal-release",
   "skills": {
     "amazon-aplus-studio": 24,
@@ -39,5 +39,5 @@
     "installer": "install.py（支持 antigravity/workbuddy/project/claude/codex/cursor/agents）",
     "gate": "skills/amazon-de-pipeline-flash/scripts/gate.py"
   },
-  "local_patch": "v1.1.1（全量审计 15 个配套 Skill 与洁净 Release 包实测修复：Windows 原生 cp936 编码崩溃清零、多服饰列 assert_filled/precheck 误杀修复、RGB 图 fit_modules 崩溃修复、merge_reverse/compliance_rules/fill_keywords/check_250_bytes/aplus_studio/fix_flatfile_errors 等多站点与 JP 修复、FALLBACK_SPEC_TARGETS 扩至 5/5、备份按目标隔离、新增 tests/test_cloud_e2e.py 共 24 项测试与三系统真实下载工作流 cloud-e2e.yml）；沿用 v1.1.0/v1.0.0 能力"
+  "local_patch": "v1.1.2（250 词合规防呆加固：compliance_rules.py 补齐德语促销变格 kostenloser/kostenlose/kostenfrei*/versandkostenfrei*；pack_250_cells.py 镜像默认启用合规过滤、输出『合规剔除』sheet 并提供 --no-compliance 开关；补充回归测试）；沿用 v1.1.1/v1.1.0/v1.0.0 能力"
 }

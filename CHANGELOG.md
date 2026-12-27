@@ -2,6 +2,13 @@
 
 后续如有功能升级或修复，将从下一版本开始按版本号递增记录。
 
+## v1.1.2（2026-12-27）
+
+- **250 词合规防呆加固**：
+  - `compliance_rules.py` 补齐德语免费/免邮促销词变格与复合词（`kostenlose` / `kostenloser` / `kostenloses` / `kostenlosen`、`kostenfrei` / `kostenfreie` / `kostenfreier` / `kostenfreies` / `kostenfreien`、`versandkostenfrei` / `versandkostenfreie` / `versandkostenfreier`），修复 `damen tshirt kostenloser versand` 等漏网问题。
+  - `pack_250_cells.py`（含 `vendor/pack_250_cells.py` 镜像副本）默认自动加载并执行 `compliance_rules.check(kw, language=_LANG)`：违规词不进入 `250词`、`回填关键词` 与 `_gjc.txt`，而是写入新增的 `合规剔除` sheet 并在终端打印拦截摘要；新增 `--no-compliance` 开关用于特殊调试或已上游清洗场景。
+  - `tests/test_v11_regression.py` 新增 `test_10_compliance_promo_inflections_and_pack_default_filter` 回归测试。
+
 ## v1.1.1（2026-12-27）
 
 - **Windows 原生编码（无 `PYTHONUTF8=1`）全量修复**：
