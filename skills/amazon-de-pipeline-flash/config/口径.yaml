@@ -1,5 +1,5 @@
 {
-  "_版本": "v1.1.2 2026-12-27",
+  "_版本": "v1.1.3 2026-12-27",
   "站点": "DE",
   "多站点配置": {
     "默认站点": "DE",
@@ -52,7 +52,8 @@
     "自定义SKU": "前缀 + 前缀字母小写(如 shop) + SKU 去掉开头品牌字母；父体行只写前缀",
     "自定义SKU示例": "SHOP260101shop261112005；父SKU 去掉开头品牌字母后补 shop",
     "平台SKU口径": "模板与绑定表一律用自定义SKU，父体也用自定义SKU原值",
-    "绑定表": "ImportSkuMap_<批次>_全部_已填.xlsx（两列 SKU / 平台SKU，模板落地即出，不等上架）"
+    "绑定表": "ImportSkuMap_<批次>_全部_已填.xlsx（两列 SKU / 平台SKU，模板落地即出，不等上架）",
+    "入料改名与待上架归位": "收到原始纯数字/时间戳命名的 product_*.xls/.xlsx 未整理目录时，默认先走第 −1 步按产品内容改 2–8 字中文短名（product_<中文短名>.xls）+ 生成 文件名修改对照表.xlsx + 归位进批次目录 待上架\\ 后再跑阶段 1（0–3 步），不得把 待上架\\ 留空（除非用户明确要求跳过）；第 4/4.5 步回填至 交付\\ 时保留 *_03_列.xlsx 后缀（靠目录区分阶段，兼容填模板与 gate.py 默认扫描规则）[_用户口径2026-12-27]"
   },
   "定价": {
     "比例": 0.25,
@@ -461,6 +462,9 @@
     "单步增强CLI": "inspect_tables.py（--out --summary + DE 风控摘要）；verify_merge.py（--json --strict-risks + 行列锚点校验）；audit_table.py（--out-md + de_risks 缺重量/尺寸/DE价/图/SKU重复/颜色尺码缺失/VAR_DUP）；color_variation_number.py（--dry-run/--verify 可省 --output，修复改前对比）；build_erp_columns.py（默认正则兼容 DE:20%利润价格 与 亚马逊-DE，插列后统一映射 SKU/父SKU/价格列）"
   },
   "_变更记录": {
+    "v1.1.3 2026-12-27": [
+      "固化入料改名与待上架归位默认规范（_用户口径2026-12-27）：收到纯数字/时间戳命名的原始 product_*.xls/.xlsx 目录时，默认先执行第 −1 步按内容改 2–8 字中文短名、生成 文件名修改对照表.xlsx 并归位进批次目录 待上架\\ 后再跑阶段 1（0–3 步），避免待上架目录留空；同时明确 交付\\ 成品保留 *_03_列.xlsx 后缀（以目录区分阶段，兼容下游填模板与 gate.py 默认扫描规则）。"
+    ],
     "v1.1.2 2026-12-27": [
       "250 词合规防呆加固：compliance_rules.py 补齐德语促销变格（kostenlose/kostenloser/kostenloses/kostenlosen、kostenfrei*、versandkostenfrei*），拦截 kostenloser versand 等免邮词。",
       "pack_250_cells.py（含 vendor/ 镜像副本字节级同步）默认接入 compliance_rules.check() 合规过滤，被拦词记入『合规剔除』sheet 并在终端输出摘要，不进入 250词 / 回填关键词 / _gjc.txt；新增 --no-compliance 逃生开关兼容特殊调试场景。"
