@@ -303,12 +303,14 @@ def build_one(product_type, prof, common, rowpos, fb_map, args, cfg):
                   mat_map=prof.get("mat_map") or common["mat_map"],
                   tpl_dir=args.tpl_dir, data_dir=args.data_dir, out_dir=args.out_dir,
                   fb_map=fb_map, common=common, site=site_code,
-                  fulfillment_channel=getattr(args, "fulfillment_channel", "") or "")
+                  fulfillment_channel=getattr(args, "fulfillment_channel", "") or "",
+                  image_mode=("probe" if getattr(args, "rowpos", "") else "original"),
+                  start_pos=int(getattr(args, "start_pos", 1) or 1))
 
 
 def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, LEAD,
            ACTION, IDTYPE, THEME, SIZE_MAP, FAM_MAP, mat_map, tpl_dir, data_dir, out_dir, fb_map,
-           common=None, site=None, fulfillment_channel=""):
+           common=None, site=None, fulfillment_channel="", image_mode="probe", start_pos=1):
     common = common or {}
     site_code = get_site_code(explicit=site)
     site_prof = load_site_profile(site=site_code)
@@ -345,7 +347,8 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
 
     grid = {}
     warns = []
-    stats = {"parents": 0, "children": 0, "skipped": 0, "split": 0, "nodes": collections.Counter()}
+    stats = {"parents": 0, "children": 0, "skipped": 0, "split": 0,
+             "image_fallback_rows": 0, "nodes": collections.Counter()}
 
     def put(row, col, value, tag=""):
         if col is None or value in (None, ""):
@@ -681,17 +684,28 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                             put(row, C("rise#1.style#1.value"), rs)
                 else:
                     put(row, C("parentage_level#1.value"), PARENT_VAL)
-                # 图片：逐行按自身判定结果把白底图放主图位，其余按原顺序放附图位
+                # 图片：probe 模式按 rowpos 取白底主图；original 模式按 --start-pos 零下载直填原表图位
                 urls = [g(img_r, f"代理链接 {k}") for k in range(1, 10)]
                 rsku = g(img_r, "SKU")
-                info = rowpos.get(rsku, {})
-                main_url = info.get("main_url") or info.get("fallback_url")
-                fb = fb_map.get(ps)
-                if not main_url and is_parent and img_r is p and fb:
-                    main_url = urls[fb - 1] if len(urls) >= fb else None
-                if not main_url:
-                    warns.append(f"行 {rsku} 无可用主图")
-                    main_url = urls[0] if urls else None
+                if image_mode == "original":
+                    main_url = urls[start_pos - 1] if len(urls) >= start_pos else ""
+                    if not main_url:
+                        fallback_u = next((u for u in urls if u), None)
+                        if fallback_u:
+                            main_url = fallback_u
+                            stats["image_fallback_rows"] += 1
+                            warns.append(f"R{row} {rsku} 主图位 {start_pos} 无图，已回退首个非空图位")
+                        else:
+                            warns.append(f"行 {rsku} 无可用主图")
+                else:
+                    info = rowpos.get(rsku, {})
+                    main_url = info.get("main_url") or info.get("fallback_url")
+                    fb = fb_map.get(ps)
+                    if not main_url and is_parent and img_r is p and fb:
+                        main_url = urls[fb - 1] if len(urls) >= fb else None
+                    if not main_url:
+                        warns.append(f"行 {rsku} 无可用主图")
+                        main_url = next((u for u in urls if u), None)
                 put(row, C("main_product_image_locator#1.media_location"), main_url)
                 k = 1
                 for u in urls:
@@ -706,7 +720,7 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
 
             ref = kids[0]  # 父体主图取代表子体图（与历史一致）
             parent_img_r = ref
-            if fb_map.get(ps) and not rowpos.get(g(ref, "SKU"), {}).get("main_url"):
+            if image_mode == "probe" and fb_map.get(ps) and not rowpos.get(g(ref, "SKU"), {}).get("main_url"):
                 parent_img_r = p
             row = 7 + stats["parents"] + stats["children"]
             common_row(row, csku, p, True, nd, img_r=parent_img_r)
@@ -734,12 +748,19 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
     print(f"[{product_type}] site={site_code} 父体 {stats['parents']} + 子体 {stats['children']} = "
           f"{stats['parents'] + stats['children']} 行；跳过汇总行 {stats['skipped']}；告警 {len(warns)}")
     print(f"  写后断言通过: {chk['rows']} 行（父 {chk['parents']} / 子 {chk['children']}）")
+    if image_mode == "original":
+        print(f"  主图模式: original (start_pos={start_pos}, 空位回退 {stats['image_fallback_rows']} 行) — "
+              "已跳过白底探测，上传前请抽查主图防 100581/18027")
+    else:
+        print(f"  主图模式: probe (空位回退 {stats['image_fallback_rows']} 行)")
     print(f"  节点: {dict(stats['nodes'])}")
     if warns:
         print(f"  告警分类: {wc.most_common(10)}")
     print(f"  输出: {outp.name} {outp.stat().st_size} bytes {out_p_info}")
     return {"type": product_type, "out": str(outp), "parents": stats["parents"],
-            "children": stats["children"], "skipped": stats["skipped"], "warns": warns}
+            "children": stats["children"], "skipped": stats["skipped"],
+            "image_mode": image_mode, "start_pos": start_pos,
+            "image_fallback_rows": stats["image_fallback_rows"], "warns": warns}
 
 
 def main():
@@ -748,7 +769,8 @@ def main():
     ap.add_argument("--data-dir", required=True, help="产品表目录（含 product_*_03_列.xlsx）")
     ap.add_argument("--tpl-dir", required=True, help="官方空白模板目录（SHIRT.xlsm / PANTS.xlsm …）")
     ap.add_argument("--out-dir", required=True, help="成品模板输出目录")
-    ap.add_argument("--rowpos", required=True, help="主图位 JSON（white_bg_rows.json：SKU -> main_url）")
+    ap.add_argument("--rowpos", default="", help="可选：主图位 JSON（不传则走 original 零下载直填模式，按 --start-pos 取原表 代理链接）")
+    ap.add_argument("--start-pos", type=int, default=1, help="original 模式起始图位号（1..9，默认 1）")
     ap.add_argument("--type", default="", help="只跑某几个类型，逗号分隔；默认配置里的全部")
     ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
     ap.add_argument("--fulfillment-channel", default="", help="配送渠道代码（覆盖默认，如 FBA: AMAZON_EU / AMAZON_NA / AMAZON_JP）")
@@ -760,7 +782,15 @@ def main():
     common = profile["common"]
     fb_map = {k: int(v) for k, v in profile.get("parent_image_fallback", {}).items()
               if not k.startswith("_")}
-    rowpos = json.loads(Path(a.rowpos).read_text(encoding="utf-8"))
+    if not (1 <= a.start_pos <= 9):
+        raise SystemExit(f"--start-pos 必须在 1..9 之间，收到: {a.start_pos}")
+    if a.rowpos:
+        rp_path = Path(a.rowpos)
+        if not rp_path.is_file():
+            raise SystemExit(f"找不到 --rowpos 指定的主图位文件: {rp_path}")
+        rowpos = json.loads(rp_path.read_text(encoding="utf-8"))
+    else:
+        rowpos = {}
     ensure_no_lock(a.data_dir)
     ensure_no_lock(a.tpl_dir)
 

@@ -205,7 +205,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tpl", required=True)
     ap.add_argument("--data", required=True, help="产品表 xlsx（含文案列+分类+自定义SKU）")
-    ap.add_argument("--mainpos", required=True, help="主图位 json")
+    ap.add_argument("--mainpos", default="", help="可选：主图位 JSON（不传则走 original 零下载直填模式，按 --start-pos 取原表 代理链接）")
+    ap.add_argument("--start-pos", type=int, default=1, help="original 模式起始图位号（1..9，默认 1）")
     ap.add_argument("--out", required=True)
     ap.add_argument("--product-type", default="PANTS")
     ap.add_argument("--mapping", default="", help="可选：自定义品类映射 JSON 路径（默认读 config/mappings/<product_type>.json）")
@@ -244,8 +245,18 @@ def main():
     ACTION = mp.get("action") or site_prof["default_action"]
     COND = mp.get("condition_type") or site_prof["default_condition"]
     FULFILL = args.fulfillment_channel or mp.get("fulfillment_channel") or DEF_FULFILL
+    if not (1 <= args.start_pos <= 9):
+        raise SystemExit(f"--start-pos 必须在 1..9 之间，收到: {args.start_pos}")
     IDTYPE = mp["id_type"]; THEME = mp["theme"]
-    main_pos = json.loads(Path(args.mainpos).read_text(encoding="utf-8"))
+    if args.mainpos:
+        mp_path = Path(args.mainpos)
+        if not mp_path.is_file():
+            raise SystemExit(f"找不到 --mainpos 指定的主图位文件: {mp_path}")
+        main_pos = json.loads(mp_path.read_text(encoding="utf-8"))
+        image_mode = "probe"
+    else:
+        main_pos = {}
+        image_mode = "original"
 
     wb = openpyxl.load_workbook(args.data, read_only=True, data_only=True)
     ws = wb[wb.sheetnames[0]]
@@ -296,7 +307,7 @@ def main():
             if nd not in node_valid:
                 raise SystemExit("节点不在合法值: %s" % nd)
 
-    grid = {}; warn = []
+    grid = {}; warn = []; img_fallback_rows = 0
     def put(row, col, value, tag):
         if col is None:
             raise KeyError(f"列定位失败（{tag}）：模板里找不到对应列，拒绝静默跳过")
@@ -450,6 +461,7 @@ def main():
 
     def fill_images(row, urls_by_pos, main_idx, tag, main_url_override=None):
         """按 1-based 原图位号取主图（防中间空图位偏移、防 main_idx=None 崩溃）。"""
+        nonlocal img_fallback_rows
         ordered = [(k, urls_by_pos[k]) for k in sorted(urls_by_pos) if urls_by_pos[k]]
         if not ordered:
             warn.append("R%d %s 无可用图片" % (row, tag)); return
@@ -457,6 +469,7 @@ def main():
         used_pos = main_idx if (main_url and main_idx in urls_by_pos and urls_by_pos[main_idx] == main_url) else None
         if not main_url:
             used_pos, main_url = ordered[0]
+            img_fallback_rows += 1
             warn.append("R%d %s 主图位 %r 无图，已回退图位 %d" % (row, tag, main_idx, used_pos))
         put(row, C("main_product_image_locator"), main_url, tag + "main")
         k = 1
@@ -468,6 +481,8 @@ def main():
             if k > 8: break
 
     def _pick_main(sku_key, fallback_sku=None):
+        if image_mode == "original":
+            return args.start_pos, None
         info = main_pos.get(sku_key) or (main_pos.get(fallback_sku) if fallback_sku else None) or {}
         if isinstance(info, int):
             return info, None
@@ -544,6 +559,11 @@ def main():
     print(f"[fill] site={site_code} 写后断言通过: {chk['rows']} 行（父 {chk['parents']} / 子 {chk['children']}），"
           f"价格列 {chk['price_col']} / GPSR {chk['gpsr_maker_coverage']}")
     print(f"[fill] 父体 {len(groups)} + 子体 {len(stats)} = {len(groups)+len(stats)} 行；跳过空壳 {len(skipped)}")
+    if image_mode == "original":
+        print(f"[fill] 主图模式: original (start_pos={args.start_pos}, 空位回退 {img_fallback_rows} 行) — "
+              "已跳过白底探测，上传前请抽查主图防 100581/18027")
+    else:
+        print(f"[fill] 主图模式: probe (空位回退 {img_fallback_rows} 行)")
     print(f"[fill] 写出 {args.out} ({Path(args.out).stat().st_size} 字节) {info}")
     if warn:
         wc = collections.Counter(re.sub(r" = .*", "", re.sub(r"^R\d+ C\d+ ", "", w)) for w in warn)
@@ -555,7 +575,9 @@ def main():
     if args.stats_out:
         Path(args.stats_out).write_text(json.dumps(
             {"parent_count": len(groups), "child_count": len(stats), "skipped": skipped,
-             "rows": len(groups) + len(stats), "warnings": warn}, ensure_ascii=False, indent=1), encoding="utf-8")
+             "rows": len(groups) + len(stats), "image_mode": image_mode,
+             "start_pos": args.start_pos, "image_fallback_rows": img_fallback_rows,
+             "warnings": warn}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

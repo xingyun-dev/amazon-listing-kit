@@ -194,7 +194,8 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
     IDTYPE = opt("id_type", "GTIN-Freistellung" if site_code == "DE" else "GTIN Exemption")
     THEME = opt("theme", "")
     USE_COLOR = bool(opt("use_color", True))
-    START_POS = int(opt("start_pos", 1))
+    START_POS = int(args.start_pos) if getattr(args, "start_pos", None) is not None else int(opt("start_pos", 1))
+    image_mode = "probe" if getattr(args, "rowpos", "") else "original"
     FAM_MAP = merge_dict(common.get("fam_map"), prof.get("fam_map"))
     COLUMN_MAP = merge_dict(common.get("column_map"), prof.get("column_map"))
     NUMERIC_COLS = set(opt("numeric_columns", []))
@@ -210,7 +211,8 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
 
     grid = {}
     warns = []
-    stats = {"parents": 0, "children": 0, "singles": 0, "skipped": 0, "nodes": collections.Counter()}
+    stats = {"parents": 0, "children": 0, "singles": 0, "skipped": 0,
+             "image_fallback_rows": 0, "nodes": collections.Counter()}
 
     def put(row, col, value, tag=""):
         if col is None or value in (None, ""):
@@ -346,11 +348,18 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
         # 图片：rowpos 优先，否则按 start_pos 从 代理链接 1..9 顺取
         urls = [g(img_r, f"代理链接 {k}") for k in range(1, 10)]
         rsku = g(img_r, "SKU")
-        info = rowpos.get(rsku, {})
+        info = rowpos.get(rsku, {}) if image_mode == "probe" else {}
         main_url = info.get("main_url") or info.get("fallback_url")
         if not main_url and urls:
             idx0 = max(0, min(len(urls) - 1, START_POS - 1))
-            main_url = urls[idx0] or next((u for u in urls if u), None)
+            if urls[idx0]:
+                main_url = urls[idx0]
+            else:
+                fb_u = next((u for u in urls if u), None)
+                if fb_u:
+                    main_url = fb_u
+                    stats["image_fallback_rows"] += 1
+                    warns.append(f"R{row} {rsku} 主图位 {START_POS} 无图，已回退首个非空图位")
         if not main_url:
             warns.append(f"行 {rsku} 无可用主图")
         put(row, C("main_product_image_locator#1.media_location"), main_url)
@@ -432,10 +441,17 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
     print(f"[{product_type}] site={site_code} 父体 {stats['parents']} + 子体 {stats['children']} + 单品 {stats['singles']} = "
           f"{total_rows} 行；跳过汇总行 {stats['skipped']}；告警 {len(warns)}")
     print(f"  写后断言通过: {chk['rows']} 行（父 {chk['parents']} / 子 {chk['children']}）")
+    if image_mode == "original":
+        print(f"  主图模式: original (start_pos={START_POS}, 空位回退 {stats['image_fallback_rows']} 行) — "
+              "已跳过白底探测，上传前请抽查主图防 100581/18027")
+    else:
+        print(f"  主图模式: probe (空位回退 {stats['image_fallback_rows']} 行)")
     if warns:
         print(f"  告警分类: {wc.most_common(10)}")
     print(f"  输出: {outp.name} {outp.stat().st_size} bytes {info}")
-    return {"type": product_type, "out": str(outp), **stats, "nodes": dict(stats["nodes"]), "warns": warns}
+    return {"type": product_type, "out": str(outp), **stats,
+            "image_mode": image_mode, "start_pos": START_POS,
+            "nodes": dict(stats["nodes"]), "warns": warns}
 
 
 def main():
@@ -444,7 +460,8 @@ def main():
     ap.add_argument("--data-dir", required=True, help="产品表目录")
     ap.add_argument("--tpl-dir", required=True, help="官方空白模板目录")
     ap.add_argument("--out-dir", required=True, help="成品模板输出目录")
-    ap.add_argument("--rowpos", default="", help="可选：主图位 JSON（不传则按 start_pos 取原表 代理链接）")
+    ap.add_argument("--rowpos", default="", help="可选：主图位 JSON（不传则走 original 零下载直填模式，按 --start-pos 取原表 代理链接）")
+    ap.add_argument("--start-pos", type=int, default=None, help="可选：original 模式起始图位号（1..9，覆盖 profile.start_pos，默认 1）")
     ap.add_argument("--type", default="", help="只跑某几个类型，逗号分隔；默认配置里的全部")
     ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml）")
     ap.add_argument("--fulfillment-channel", default="", help="配送渠道代码（覆盖默认 DEFAULT，如 FBA: AMAZON_EU / AMAZON_NA / AMAZON_JP）")
@@ -455,7 +472,15 @@ def main():
     cfg = load_cfg()
     profile = json.loads(Path(a.profile).read_text(encoding="utf-8"))
     common = profile.get("common", {})
-    rowpos = json.loads(Path(a.rowpos).read_text(encoding="utf-8")) if a.rowpos and Path(a.rowpos).exists() else {}
+    if a.start_pos is not None and not (1 <= a.start_pos <= 9):
+        raise SystemExit(f"--start-pos 必须在 1..9 之间，收到: {a.start_pos}")
+    if a.rowpos:
+        rp_path = Path(a.rowpos)
+        if not rp_path.is_file():
+            raise SystemExit(f"找不到 --rowpos 指定的主图位文件: {rp_path}")
+        rowpos = json.loads(rp_path.read_text(encoding="utf-8"))
+    else:
+        rowpos = {}
     ensure_no_lock(a.data_dir)
     ensure_no_lock(a.tpl_dir)
 

@@ -2,6 +2,14 @@
 
 后续如有功能升级或修复，将从下一版本开始按版本号递增记录。
 
+## v1.1.4（2026-12-27）
+
+- **主图模式二选一（`probe` 白底探测 / `original` 0 秒直填）**：
+  - `fill_template.py`、`fill_template_adult.py`、`fill_template_generic.py` 三套填表器统一将 `--mainpos` / `--rowpos` 设为可选，并新增 `--start-pos 1..9`（默认 `1`）；显式传入不存在的 JSON 路径立即报错退出。
+  - 未传主图 JSON 时自动进入 `original`（零下载按原表 `代理链接 1..9` 顺序直填）模式；若某行第 `N` 位为空则告警并回退首个非空图位；终端与 `--stats-out` JSON 输出 `image_mode`、`start_pos`、`image_fallback_rows`，并在交付时提醒抽查主图防 `100581`/`18027`（不支持留空半成品，不改动 `gate.py`）。
+  - 在 `AGENTS.md`、`skills/amazon-de-pipeline-flash/SKILL.md`、`config/口径.yaml` 明确进第 5.5 步填模板前由 AI 主动请用户二选一。
+  - `tests/test_v11_regression.py` 新增 `test_11_fill_templates_original_image_mode_and_start_pos` 回归测试覆盖三套填表器。
+
 ## v1.1.3（2026-12-27）
 
 - **固化入料改名与待上架归位默认规范**：
