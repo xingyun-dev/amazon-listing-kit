@@ -19,7 +19,10 @@ import io
 import json
 import os
 import sys
+import tempfile
 import warnings
+import xml.etree.ElementTree as ET
+import zipfile
 
 import openpyxl
 from openpyxl.styles import Font
@@ -52,6 +55,21 @@ def find_col(header, cands):
     return None
 
 
+def _count_zip_drawings(raw_bytes):
+    ns_xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+    total = 0
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
+            for name in zf.namelist():
+                if name.startswith("xl/drawings/") and name.endswith(".xml"):
+                    root = ET.fromstring(zf.read(name))
+                    total += len(root.findall(f"{{{ns_xdr}}}twoCellAnchor"))
+                    total += len(root.findall(f"{{{ns_xdr}}}oneCellAnchor"))
+    except Exception:
+        return None
+    return total
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src")
@@ -76,7 +94,9 @@ def main():
         wb.close()
         sys.exit(f"找不到工作表: {a.sheet}")
     ws = wb[a.sheet] if a.sheet else wb.worksheets[0]
-    img_before = len(getattr(ws, "_images", []))
+    img_before = _count_zip_drawings(raw)
+    if img_before is None:
+        img_before = len(getattr(ws, "_images", []))
     header = [ws.cell(1, c).value for c in range(1, ws.max_column + 1)]
     col = find_col(header, (a.column,))
     if col is None:
@@ -130,41 +150,59 @@ def main():
     dst_dir = os.path.dirname(os.path.abspath(a.dst))
     if dst_dir:
         os.makedirs(dst_dir, exist_ok=True)
+    ws_title = ws.title
     img_after_mem = len(getattr(ws, "_images", []))
-    wb.save(a.dst)
-    wb.close()
+    fd, tmp_path = tempfile.mkstemp(prefix=".patch_", suffix=".xlsx", dir=dst_dir or None)
+    os.close(fd)
+    try:
+        wb.save(tmp_path)
+        wb.close()
 
-    # 差异校验：只允许目标格的 “空 → 值” 或 “旧值 → 新值”
-    with open(a.dst, "rb") as fh:
-        wb2 = openpyxl.load_workbook(io.BytesIO(fh.read()), read_only=True, data_only=True)
-    ws2 = wb2[ws.title]
-    after_all = [[c for c in row] for row in ws2.iter_rows(values_only=True)]
-    wb2.close()
-    diffs = []
-    max_r = max(len(before_all), len(after_all))
-    for i in range(max_r):
-        x = before_all[i] if i < len(before_all) else []
-        y = after_all[i] if i < len(after_all) else []
-        max_c = max(len(x), len(y))
-        for j in range(max_c):
-            u = x[j] if j < len(x) else None
-            v = y[j] if j < len(y) else None
-            if norm(u) != norm(v):
-                diffs.append({"row": i + 1, "col": j + 1, "before": norm(u), "after": norm(v)})
-    unexpected = [d for d in diffs if d["col"] != col]
-    chg_dir = os.path.dirname(os.path.abspath(a.changes))
-    if chg_dir:
-        os.makedirs(chg_dir, exist_ok=True)
-    with open(a.changes, "w", encoding="utf-8") as f:
-        json.dump({"file": a.dst, "field": a.column, "value": a.value,
-                   "changed": len(records), "images_before": img_before,
-                   "images_after": img_after_mem, "records": records, "diffs": diffs}, f,
-                  ensure_ascii=False, indent=2)
-    print(f"已修改 {len(records)} 个单元格；全表差异 {len(diffs)} 处，其中非目标列 {len(unexpected)} 处；图片 {img_before}->{img_after_mem}")
-    if img_before != img_after_mem:
-        sys.exit(f"图片数量发生变化（{img_before} -> {img_after_mem}），请核查")
-    if unexpected:
-        sys.exit(f"存在目标列以外的改动，请检查: {unexpected[:5]}")
+        # 差异校验：先写临时文件校验通过后再原子替换目标文件（真正做到「报错不保存」）
+        with open(tmp_path, "rb") as fh:
+            after_raw = fh.read()
+        img_after = _count_zip_drawings(after_raw)
+        if img_after is None:
+            img_after = img_after_mem
+        wb2 = openpyxl.load_workbook(io.BytesIO(after_raw), read_only=True, data_only=True)
+        try:
+            ws2 = wb2[ws_title]
+            after_all = [[c for c in row] for row in ws2.iter_rows(values_only=True)]
+        finally:
+            wb2.close()
+        diffs = []
+        max_r = max(len(before_all), len(after_all))
+        for i in range(max_r):
+            x = before_all[i] if i < len(before_all) else []
+            y = after_all[i] if i < len(after_all) else []
+            max_c = max(len(x), len(y))
+            for j in range(max_c):
+                u = x[j] if j < len(x) else None
+                v = y[j] if j < len(y) else None
+                if norm(u) != norm(v):
+                    diffs.append({"row": i + 1, "col": j + 1, "before": norm(u), "after": norm(v)})
+        unexpected = [d for d in diffs if d["col"] != col]
+        chg_dir = os.path.dirname(os.path.abspath(a.changes))
+        if chg_dir:
+            os.makedirs(chg_dir, exist_ok=True)
+        with open(a.changes, "w", encoding="utf-8") as f:
+            json.dump({"file": a.dst, "field": a.column, "value": a.value,
+                       "changed": len(records), "images_before": img_before,
+                       "images_after": img_after, "records": records, "diffs": diffs}, f,
+                      ensure_ascii=False, indent=2)
+        print(f"已修改 {len(records)} 个单元格；全表差异 {len(diffs)} 处，其中非目标列 {len(unexpected)} 处；图片 {img_before}->{img_after}")
+        if img_before != img_after:
+            sys.exit(f"图片数量发生变化（{img_before} -> {img_after}），未覆盖目标文件，请核查")
+        if unexpected:
+            sys.exit(f"存在目标列以外的改动，未覆盖目标文件，请检查: {unexpected[:5]}")
+        os.replace(tmp_path, a.dst)
+        tmp_path = None
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":

@@ -30,10 +30,18 @@ import argparse
 import json
 import math
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 W = 970
 NR = 3
@@ -46,27 +54,47 @@ _FONT_CANDIDATES = {
               r"C:\Windows\Fonts\arialbd.ttf",
               r"C:\Windows\Fonts\segoeuib.ttf",
               r"C:\Windows\Fonts\msyhbd.ttc",
+              "/System/Library/Fonts/PingFang.ttc",
+              "/System/Library/Fonts/Hiragino Sans GB.ttc",
               "/System/Library/Fonts/Supplemental/Arial Black.ttf",
               "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+              "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+              "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+              "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
               "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
               "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"],
     "bold": [r"C:\Windows\Fonts\segoeuib.ttf",
              r"C:\Windows\Fonts\arialbd.ttf",
              r"C:\Windows\Fonts\msyhbd.ttc",
+             "/System/Library/Fonts/PingFang.ttc",
+             "/System/Library/Fonts/Hiragino Sans GB.ttc",
              "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+             "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+             "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+             "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
              "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"],
     "regular": [r"C:\Windows\Fonts\segoeui.ttf",
                 r"C:\Windows\Fonts\arial.ttf",
                 r"C:\Windows\Fonts\msyh.ttc",
+                "/System/Library/Fonts/PingFang.ttc",
+                "/System/Library/Fonts/Hiragino Sans GB.ttc",
                 "/System/Library/Fonts/Supplemental/Arial.ttf",
+                "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+                "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                 "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"],
     "semibold": [r"C:\Windows\Fonts\seguisb.ttf",
                  r"C:\Windows\Fonts\segoeuib.ttf",
                  r"C:\Windows\Fonts\arialbd.ttf",
                  r"C:\Windows\Fonts\msyhbd.ttc",
+                 "/System/Library/Fonts/PingFang.ttc",
+                 "/System/Library/Fonts/Hiragino Sans GB.ttc",
                  "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+                 "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+                 "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+                 "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
                  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                  "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"],
 }
@@ -479,9 +507,15 @@ def mod_table(cfg, ctx, out_dir, pl, name):
         for i in range(nc):
             cells = [cols[i][0], cols[i][1]] + [str(r[i]) for r in rows]
             wts.append(max((len(s) for s in cells), default=1) + 2.5)
-        widths = [max(48, int(total * w / sum(wts))) for w in wts]
+        min_w = min(48, max(8, total // max(1, nc)))
+        raw_w = [max(min_w, int(total * w / sum(wts))) for w in wts]
+        raw_sum = sum(raw_w)
+        if raw_sum > total and raw_sum > 0:
+            widths = [max(1, int(w * total / raw_sum)) for w in raw_w]
+        else:
+            widths = raw_w
         diff = total - sum(widths)
-        widths[-1] += diff
+        widths[-1] = max(1, widths[-1] + diff)
     total_w = sum(widths)
     nr = len(rows)
     row_h = min(57, (552 - (y0 + head_h)) // max(1, nr))
@@ -576,13 +610,25 @@ def preview(out_dir: Path, n: int):
     return sheet.size
 
 
+_SITE_TO_LANG = {
+    "DE": "de", "US": "en", "UK": "en", "GB": "en", "CA": "en", "AU": "en",
+    "FR": "fr", "IT": "it", "ES": "es", "JP": "ja",
+}
+
+
 def _run_copy_lint(cfg, out_dir: Path):
     """渲染前扫一遍图内文案（禁用词/绝对化/促销/中文/emoji），写入 _copy_lint.txt。"""
     try:
-        import sys
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from lint_copy import report
-        text, n = report(cfg)
+        raw_lang = cfg.get("lang") or cfg.get("language")
+        if raw_lang:
+            eff_lang = str(raw_lang).strip().lower()
+        elif cfg.get("site"):
+            eff_lang = _SITE_TO_LANG.get(str(cfg["site"]).strip().upper(), "de")
+        else:
+            eff_lang = "de"
+        text, n = report(cfg, lang=eff_lang)
         (out_dir / "_copy_lint.txt").write_text(text, encoding="utf-8")
         print(text.splitlines()[0])
         if n:
@@ -593,9 +639,11 @@ def _run_copy_lint(cfg, out_dir: Path):
 
 def render(campaign_path: str | Path, out_override: str | None = None):
     cfg_path = Path(campaign_path).resolve()
-    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-    out_dir = Path(out_override) if out_override else Path(cfg["out"])
-    pl = Path(cfg["plates"])
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+    out_raw = Path(out_override) if out_override else Path(cfg["out"])
+    out_dir = out_raw if out_override or out_raw.is_absolute() else (cfg_path.parent / out_raw)
+    pl_raw = Path(cfg["plates"])
+    pl = pl_raw if pl_raw.is_absolute() else (cfg_path.parent / pl_raw)
     out_dir.mkdir(parents=True, exist_ok=True)
     _run_copy_lint(cfg, out_dir)
     mods = cfg.get("modules") or legacy_to_modules(cfg)

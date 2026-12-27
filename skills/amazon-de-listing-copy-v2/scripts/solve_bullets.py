@@ -27,8 +27,17 @@ import importlib.util
 import json
 import os
 import re
+import sys
 from itertools import combinations
 from pathlib import Path
+
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 _FALLBACK_SITE_SPECS = {
     "DE": {"code": "DE", "language": "de", "bullet_range": [200, 254], "bullet5_header": "Lieferumfang:"},
@@ -58,6 +67,10 @@ def _load_site_profile(site=None):
     code = "UK" if code == "GB" else code
     if code not in _FALLBACK_SITE_SPECS:
         raise ValueError(f"不支持的站点代码: {site!r}（可选: {', '.join(_FALLBACK_SITE_SPECS)}）")
+    print(
+        f"[WARN] 未找到 lib/site_profile.py，独立模式默认退回内置站点配置（site={code}，不读取 口径.yaml）。",
+        file=sys.stderr,
+    )
     return dict(_FALLBACK_SITE_SPECS[code])
 
 

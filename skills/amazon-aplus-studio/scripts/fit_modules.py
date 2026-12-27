@@ -19,6 +19,13 @@ import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageFilter, ImageStat
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 PRESETS = {
     "header": (970, 600),
     "banner": (970, 300),
@@ -48,6 +55,7 @@ def collect(paths: list[str]) -> list[str]:
 
 
 def to_srgb(im: Image.Image) -> Image.Image:
+    orig = im
     if im.mode == "CMYK":
         im = im.convert("RGB")
     elif im.mode in ("RGBA", "LA", "P"):
@@ -68,7 +76,7 @@ def to_srgb(im: Image.Image) -> Image.Image:
             )
         except Exception:
             pass
-    return im
+    return im.copy() if im is orig else im
 
 
 def cover_crop(im: Image.Image, tw: int, th: int, focus: float) -> tuple[Image.Image, bool]:
@@ -151,7 +159,12 @@ def _load_preview_font(size: int = 16):
         r"C:\Windows\Fonts\segoeui.ttf",
         r"C:\Windows\Fonts\arial.ttf",
         r"C:\Windows\Fonts\msyh.ttc",
+        "/System/Library/Fonts/PingFang.ttc",
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
         "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     ):
         if os.path.exists(p):
@@ -201,6 +214,8 @@ def main() -> int:
     tw, th = PRESETS[args.module]
     if args.size:
         tw, th = (int(v) for v in args.size.lower().split("x"))
+        if tw <= 0 or th <= 0:
+            ap.error(f"--size 宽高必须为正整数，收到：{args.size}")
 
     files = collect(args.inputs)
     if not files:

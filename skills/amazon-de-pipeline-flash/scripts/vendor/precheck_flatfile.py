@@ -29,6 +29,14 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+try:
     from openpyxl import load_workbook, Workbook
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -51,6 +59,11 @@ for _cand_lib in (
             break
         except Exception:
             _SITE_PROFILE_MOD = None
+if _SITE_PROFILE_MOD is None:
+    print(
+        "[WARN] 未找到 lib/site_profile.py，独立模式默认退回内置站点配置（默认 DE，不读取 口径.yaml）。",
+        file=sys.stderr,
+    )
 
 _FALLBACK_TPL_SHEETS = (
     "Vorlage", "Template", "Modèle", "Modele", "Modello", "Plantilla", "テンプレート",
@@ -424,16 +437,19 @@ def main():
         {"startswith": "list_price#1.value_with_tax"},
         {"startswith": "list_price", "exclude_sub": ("currency",)},
     )
-    c_size = t.first_col(
-        {"suffix": "bottoms_size#1.size"}, {"suffix": "apparel_size#1.size"},
-        {"suffix": "shirt_size#1.size"}, {"suffix": "skirt_size#1.size"},
-        {"suffix": "#1.size"},
-    )
-    c_to = t.first_col(
-        {"suffix": "bottoms_size#1.size_to"}, {"suffix": "apparel_size#1.size_to"},
-        {"suffix": "shirt_size#1.size_to"}, {"suffix": "skirt_size#1.size_to"},
-        {"suffix": "#1.size_to"},
-    )
+    c_sizes = [i for i, a in enumerate(t.api) if a.endswith("#1.size")]
+    c_tos = [i for i, a in enumerate(t.api) if a.endswith("#1.size_to")]
+    api_to_col = {}
+    for i, a in enumerate(t.api):
+        if a and a not in api_to_col:
+            api_to_col[a] = i
+    size_pairs = []
+    for i, a in enumerate(t.api):
+        if a.endswith("#1.size"):
+            pref = a[:-len("#1.size")]
+            size_pairs.append((i, api_to_col.get(pref + "#1.size_to")))
+    c_size = c_sizes[0] if c_sizes else None
+    c_to = c_tos[0] if c_tos else None
     c_age = t.col(startswith="age_range_description")
     c_color = t.col(suffix="color#1.value")            # Farbe（具体颜色，变体键用这个）
     nodes = t.cols("recommended_browse_nodes")
@@ -473,22 +489,32 @@ def main():
                 r + 1, sku.get(r, ""), f"{t.label[c]} = {v}",
                 "清空父体行整组尺码字段；height_type=Regular 只写子体行，红框不要见红就填")
 
-    # R02 90193 size == size_to
-    if c_size is not None and c_to is not None:
-        vs, vt = t.vals(c_size), t.vals(c_to)
-        for r in kids:
-            if vs.get(r) and vs.get(r) == vt.get(r):
-                add("BLOCKER", "90193", "尺码区间冲突：size 与 size_to 同值",
-                    r + 1, sku.get(r, ""), f"{vs[r]}", "清空 size_to（单尺码商品区间上限留空）")
+    # R02 90193 size == size_to（按同前缀成对检查全部 *_size#1.size / *_size#1.size_to 列）
+    size_vals_by_col = {c: t.vals(c) for c in set(c_sizes) | set(c_tos)}
+    vs_all = {
+        r: next((size_vals_by_col[c].get(r, "") for c in c_sizes if size_vals_by_col[c].get(r, "")), "")
+        for r in data_rows
+    } if c_sizes else {}
+    vt_all = {
+        r: next((size_vals_by_col[c].get(r, "") for c in c_tos if size_vals_by_col[c].get(r, "")), "")
+        for r in data_rows
+    } if c_tos else {}
+    for r in kids:
+        for c_s, c_t in size_pairs:
+            if c_t is not None:
+                psv = size_vals_by_col[c_s].get(r, "")
+                ptv = size_vals_by_col[c_t].get(r, "")
+                if psv and ptv and psv == ptv:
+                    add("BLOCKER", "90193", "尺码区间冲突：size 与 size_to 同值",
+                        r + 1, sku.get(r, ""), f"{psv}", "清空 size_to（单尺码商品区间上限留空）")
+                    break
 
     # R02b CASCADE_AGE_SIZE 月龄尺码与年龄组级联下拉冲突（多语种 DE/EN/FR/IT/ES/JP）
     if c_size is not None and c_age is not None:
-        vs = t.vals(c_size)
-        vt = t.vals(c_to) if c_to is not None else {}
         va = t.vals(c_age)
         for r in kids:
-            sv = vs.get(r) or ""
-            tv = vt.get(r) or ""
+            sv = vs_all.get(r) or ""
+            tv = vt_all.get(r) or ""
             av = va.get(r) or ""
             av_low = av.strip().lower()
             size_joined = f"{sv} {tv}".strip()
@@ -533,7 +559,7 @@ def main():
 
     # R07/R08 variation_theme 一致性 / 变体值缺失 / 同父变体键重复
     vc = t.vals(c_color) if c_color is not None else {}
-    vs = t.vals(c_size) if c_size is not None else {}
+    vs = vs_all
     vth = t.vals(c_theme) if c_theme is not None else {}
     parent_row_by_sku = {sku[r]: r for r in parents if sku.get(r)}
     kids_by_par = defaultdict(list)

@@ -14,6 +14,13 @@ from pathlib import Path
 
 import openpyxl
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 _FALLBACK_SITE_SPECS = {
     "DE": {"code": "DE", "domain": "amazon.de", "marketplace_id": "A1PA6795UKMFR9", "locale": "de_DE", "language": "de", "search_term_max_bytes": 249},
     "US": {"code": "US", "domain": "amazon.com", "marketplace_id": "ATVPDKIKX0DER", "locale": "en_US", "language": "en", "search_term_max_bytes": 249},
@@ -173,7 +180,7 @@ def main():
                 return "超长堆砌"
             if re.search(r"\b\d{2,3}\b", low) or re.search(r"(x|×)\s?\d{2,3}", low):
                 return "单一尺码/尺寸限定"
-            return check(w) if lang == "de" else None
+            return check(w, language=lang)
 
         base = []
         for b in raw_base:
@@ -217,14 +224,18 @@ def main():
         summary.append([label, len(base), len(kept), len(words), len(rows), max_b])
         print(f"[ok] {label}: 原{len(base)} + 联想{len(kept)} = {len(words)} 词 / {len(rows)} 格 (max={max_b}B)", flush=True)
 
-    wb = openpyxl.Workbook()
-    wb.remove(wb.active)
-    for label, rows in sheets.items():
-        ws = wb.create_sheet(label[:31])
-        ws.column_dimensions["A"].width = 120
-        for i, t in enumerate(rows, 1):
-            ws.cell(row=i, column=1, value=t)
-    wb.save(os.path.join(out_dir, "补词_汇总.xlsx"))
+    if sheets:
+        wb = openpyxl.Workbook()
+        wb.remove(wb.active)
+        for label, rows in sheets.items():
+            safe_title = re.sub(r'[\\/*?:\[\]]', "_", str(label))[:31] or "Sheet"
+            ws = wb.create_sheet(safe_title)
+            ws.column_dimensions["A"].width = 120
+            for i, t in enumerate(rows, 1):
+                ws.cell(row=i, column=1, value=t)
+        wb.save(os.path.join(out_dir, "补词_汇总.xlsx"))
+    else:
+        print("⚠ 补词计划为空，已跳过生成 补词_汇总.xlsx", flush=True)
     with open(os.path.join(out_dir, "补词汇总.csv"), "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
         w.writerow(["品类", "原词数", "新增联想词", "合计词数", "格数", "最长格字节"])

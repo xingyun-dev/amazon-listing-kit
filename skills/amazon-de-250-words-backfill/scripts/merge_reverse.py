@@ -18,6 +18,13 @@ import os
 import re
 import sys
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 try:
     import openpyxl
 except ImportError:
@@ -47,6 +54,8 @@ def _to_int(v):
         return 0
     if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", s):
         s = s.replace(",", "")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+(,\d+)?", s):
+        s = s.replace(".", "").replace(",", ".")
     else:
         s = s.replace(",", ".")
     try:
@@ -56,12 +65,12 @@ def _to_int(v):
 
 
 def _to_float_pct(v):
-    """解析流量占比为百分数值（兼容 '12.3%'、'1,5%'、0.123、空值→-1.0）。"""
+    """解析流量占比为百分数值（兼容 '12.3%'、'1,5%'、0.123、1.0→1.0、空值→-1.0）。"""
     if v is None or v == "":
         return -1.0
     if isinstance(v, (int, float)):
         val = float(v)
-        return val * 100.0 if 0.0 < val <= 1.0 else val
+        return val * 100.0 if 0.0 < val < 1.0 else val
     s = str(v).strip().replace(" ", "")
     if not s or s in ("-", "--", "N/A", "n/a"):
         return -1.0
@@ -69,7 +78,7 @@ def _to_float_pct(v):
     s = s.rstrip("%").replace(",", ".")
     try:
         val = float(s)
-        return val if has_pct else (val * 100.0 if 0.0 < val <= 1.0 else val)
+        return val if has_pct else (val * 100.0 if 0.0 < val < 1.0 else val)
     except ValueError:
         return -1.0
 
@@ -119,7 +128,7 @@ def main():
     ap.add_argument("--glob", default="ReverseASIN*.xlsx")
     ap.add_argument("--label", required=True)
     ap.add_argument("--out-dir", default=".")
-    ap.add_argument("--limit", type=int, default=250)
+    ap.add_argument("--limit", type=int, default=249)
     ap.add_argument("--mode", choices=["bytes", "count"], default="bytes")
     ap.add_argument("--window", default="30天", help="反查时间窗标签，写进词表『反查窗口』列（默认 30天，季节款必须显式确认）")
     ap.add_argument("--min-vol", type=int, default=0,

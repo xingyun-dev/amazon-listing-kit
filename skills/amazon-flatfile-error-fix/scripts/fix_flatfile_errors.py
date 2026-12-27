@@ -19,6 +19,13 @@
 import argparse, os, re, sys, zipfile
 from collections import Counter, defaultdict
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 try:
     from openpyxl import load_workbook, Workbook
     from openpyxl.styles import Font, PatternFill
@@ -43,13 +50,41 @@ HDR_FILL = PatternFill("solid", fgColor="1F4E79")
 HDR_FONT = Font(bold=True, color="FFFFFF")
 
 
+SUMMARY_SHEET_TOKENS = (
+    "feedverarbeitung", "processing summary", "résumé du traitement", "resume du traitement",
+    "riepilogo elaborazione", "resumen de procesamiento", "処理概要", "サマリー",
+)
+ERROR_CODE_HEADERS = (
+    "Fehlercode", "Error code", "Error Code", "Code d'erreur", "Code d’erreur",
+    "Codice errore", "Código de error", "エラーコード",
+)
+TOTAL_ERROR_LABELS = (
+    "Gesamtanzahl der Fehler", "Total number of errors", "Total errors",
+    "Nombre total d'erreurs", "Numero totale di errori", "Número total de errores", "エラー総数",
+)
+TEMPLATE_SHEET_CANDS = (
+    "Vorlage", "Template", "Modèle", "Modele", "Modello", "Plantilla", "テンプレート",
+)
+PARENT_VAL_SET = {"eltern", "parent", "親", "padre"}
+CHILD_VAL_SET = {"kind", "child", "enfant", "figlio", "hijo", "子"}
+
+
+def _is_parent_level(val):
+    return str(val or "").strip().lower() in PARENT_VAL_SET
+
+
+def _is_child_level(val):
+    return str(val or "").strip().lower() in CHILD_VAL_SET
+
+
 def find_summary_sheet(wb):
     for ws in wb.worksheets:
-        if "feedverarbeitung" in ws.title.lower():
+        tl = ws.title.lower()
+        if any(tok in tl for tok in SUMMARY_SHEET_TOKENS):
             return ws
     for ws in wb.worksheets:
         for r in ws.iter_rows(min_row=1, max_row=40, max_col=8, values_only=True):
-            if r and any(isinstance(c, str) and c == "Fehlercode" for c in r):
+            if r and any(isinstance(c, str) and c.strip() in ERROR_CODE_HEADERS for c in r):
                 return ws
     return None
 
@@ -58,57 +93,126 @@ def parse_summary(path):
     wb = load_workbook(path, read_only=True, data_only=True)
     ws = find_summary_sheet(wb)
     if ws is None:
-        sys.exit("未找到 processing-summary 表（Feedverarbeitung）")
+        wb.close()
+        sys.exit("未找到 processing-summary 表（Feedverarbeitung / Processing Summary / 処理概要 等）")
     data = list(ws.iter_rows(min_row=1, max_col=8, values_only=True))
     wb.close()
-    heads = [i for i, r in enumerate(data) if r and str(r[2]) == "Fehlercode"]
+    heads = [
+        i for i, r in enumerate(data)
+        if r and len(r) > 2 and str(r[2] or "").strip() in ERROR_CODE_HEADERS
+    ]
     if len(heads) < 2:
         sys.exit("未识别到“按错误代码 / 按 SKU”两张错误表")
     s0, k0 = heads
     summary = []
     for r in data[s0 + 1:k0]:
-        if r[1] and str(r[1]).strip() == "Gesamtanzahl der Fehler":
+        if len(r) > 1 and r[1] and str(r[1]).strip() in TOTAL_ERROR_LABELS:
             break
-        if r[2]:
+        if len(r) > 2 and r[2]:
             summary.append(r)
-    per_sku = [r for r in data[k0 + 1:] if r[2]]
+    per_sku = [r for r in data[k0 + 1:] if len(r) > 2 and r[2]]
     return summary, per_sku
+
+
+def _pick_template_sheet(sheetnames, preferred=None):
+    if preferred:
+        if preferred in sheetnames:
+            return preferred
+        sys.exit(f"模板中找不到指定工作表: {preferred}（可选: {sheetnames}）")
+    for cand in TEMPLATE_SHEET_CANDS:
+        if cand in sheetnames:
+            return cand
+    lower_map = {n.strip().lower(): n for n in sheetnames}
+    for cand in TEMPLATE_SHEET_CANDS:
+        hit = lower_map.get(cand.lower())
+        if hit:
+            return hit
+    return sheetnames[0]
+
+
+def _sku_belongs_to_parent(child_sku, parent_sku):
+    if not child_sku or not parent_sku or child_sku == parent_sku:
+        return False
+    if not child_sku.startswith(parent_sku):
+        return False
+    if len(child_sku) == len(parent_sku):
+        return False
+    nxt = child_sku[len(parent_sku)]
+    # 边界保护：防止父 SKU "AB1" 误匹配 "AB10" / "AB100"（只有后接非数字分隔符或变体后缀字母时才匹配）
+    if parent_sku[-1].isdigit() and nxt.isdigit():
+        return False
+    return True
 
 
 class Template:
     """按表头 API 名定位列，直接改工作表 XML（保留全部格式/校验/VBA）。"""
 
-    def __init__(self, path, sheet_name="Vorlage"):
-        self.path, self.sheet_name = path, sheet_name
+    def __init__(self, path, sheet_name=None):
+        self.path = path
         wb = load_workbook(path, read_only=True, data_only=True)
-        ws = wb[sheet_name]
+        self.sheet_name = _pick_template_sheet(wb.sheetnames, preferred=sheet_name)
+        ws = wb[self.sheet_name]
         rows = list(ws.iter_rows(min_row=1, max_row=ws.max_row, values_only=True))
         wb.close()
+        if not rows:
+            sys.exit(f"工作表为空：{self.sheet_name}")
         self.ncols = max(len(r) for r in rows)
-        self.label_row = next((i + 1 for i, r in enumerate(rows[:15])
-                               if str(r[0] or "").strip() == "SKU"), None)
+        sku_labels = {"sku", "seller sku", "seller-sku", "contribution_sku", "出品sku"}
+        self.label_row = next(
+            (i + 1 for i, r in enumerate(rows[:15])
+             if r and str(r[0] or "").strip().lower() in sku_labels),
+            None,
+        )
         if not self.label_row:
-            sys.exit("模板中找不到表头行（A 列为 'SKU'）")
+            self.label_row = next(
+                (i + 1 for i, r in enumerate(rows[:15])
+                 if r and any("contribution_sku" in str(c or "").lower() for c in r[:5])),
+                None,
+            )
+            if self.label_row and self.label_row > 1:
+                self.label_row -= 1
+        if not self.label_row:
+            sys.exit("模板中找不到表头行（A 列为 'SKU' 或含 contribution_sku）")
         self.api_row = self.label_row + 1
         self.first_data = self.label_row + 3
         self.last_row = len(rows)
-        self.label = {c: rows[self.label_row - 1][c - 1] for c in range(1, self.ncols + 1)}
-        self.api = {c: str(rows[self.api_row - 1][c - 1] or "") for c in range(1, self.ncols + 1)}
-        self.sku = {r: str(rows[r - 1][0] or "") for r in range(self.first_data, self.last_row + 1)}
+        self.label = {c: rows[self.label_row - 1][c - 1] for c in range(1, min(self.ncols, len(rows[self.label_row - 1])) + 1)}
+        api_row_vals = rows[self.api_row - 1] if self.api_row - 1 < len(rows) else ()
+        self.api = {c: str(api_row_vals[c - 1] or "") for c in range(1, min(self.ncols, len(api_row_vals)) + 1)}
+        sku_c = next((c for c, api in self.api.items() if "contribution_sku" in api.lower()), 1)
+        self.sku = {
+            r: str(rows[r - 1][sku_c - 1] or "")
+            for r in range(self.first_data, self.last_row + 1)
+            if sku_c - 1 < len(rows[r - 1])
+        }
         lvl_c = next((c for c, api in self.api.items() if "parentage_level" in api), 4)
-        self.level = {r: rows[r - 1][lvl_c - 1] for r in range(self.first_data, self.last_row + 1)}
+        self.level = {
+            r: (rows[r - 1][lvl_c - 1] if lvl_c - 1 < len(rows[r - 1]) else None)
+            for r in range(self.first_data, self.last_row + 1)
+        }
         self.sheet_file = self._locate_sheet_xml()
 
     def _locate_sheet_xml(self):
+        import xml.etree.ElementTree as ET
+        ns_main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        ns_r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        ns_rel = "http://schemas.openxmlformats.org/package/2006/relationships"
         with zipfile.ZipFile(self.path) as z:
-            wbx = z.read("xl/workbook.xml").decode("utf-8")
-            rels = z.read("xl/_rels/workbook.xml.rels").decode("utf-8")
-        rid = next((m.group(2) for m in re.finditer(r'<sheet[^>]*name="([^"]*)"[^>]*r:id="([^"]*)"', wbx)
-                    if m.group(1) == self.sheet_name), None)
-        target = next((m.group(1) for m in re.finditer(
-            r'<Relationship[^>]*Id="%s"[^>]*Target="([^"]*)"' % re.escape(rid or ""), rels)), None)
+            wb_root = ET.fromstring(z.read("xl/workbook.xml"))
+            rels_root = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+        rid = None
+        for sh in wb_root.findall(f".//{{{ns_main}}}sheet"):
+            if sh.attrib.get("name") == self.sheet_name:
+                rid = sh.attrib.get(f"{{{ns_r}}}id")
+                break
+        target = None
+        if rid:
+            for rel in rels_root.findall(f"{{{ns_rel}}}Relationship"):
+                if rel.attrib.get("Id") == rid:
+                    target = rel.attrib.get("Target")
+                    break
         if not target:
-            sys.exit("定位 Vorlage 工作表 XML 失败")
+            sys.exit(f"定位 {self.sheet_name} 工作表 XML 失败")
         t = target.lstrip("/")
         return t if t.startswith("xl/") else "xl/" + t
 
@@ -225,7 +329,7 @@ def main():
         size_grp_prefixes = tuple(f"{p}#1." for p in SIZE_PREFIXES)
         grp = [c for c, api in tpl.api.items()
                if re.sub(r"\[[^\]]*\]", "", api).startswith(size_grp_prefixes)]
-        parents = [r for r, sk in tpl.sku.items() if str(tpl.level.get(r)) == "Eltern"]
+        parents = [r for r, sk in tpl.sku.items() if _is_parent_level(tpl.level.get(r))]
         targets = {}
         for c in grp:
             v = tpl.read_column(c)
@@ -249,13 +353,17 @@ def main():
         img_c = tpl.col_by_api("main_product_image_locator", startswith=True)
         if img_c:
             letter = get_column_letter(img_c)
-            parents = [sk for r, sk in tpl.sku.items() if str(tpl.level.get(r)) == "Eltern"]
+            parents = sorted(
+                (sk for r, sk in tpl.sku.items() if _is_parent_level(tpl.level.get(r)) and sk),
+                key=len,
+                reverse=True,
+            )
             kids = defaultdict(list)
             for r, sk in tpl.sku.items():
-                if str(tpl.level.get(r)) != "Kind":
+                if not _is_child_level(tpl.level.get(r)):
                     continue
                 for ps in parents:
-                    if sk.startswith(ps):
+                    if _sku_belongs_to_parent(sk, ps):
                         kids[ps].append(r)
                         break
             bad = sorted({s for c in ("100581", "18027") for s in skus_by_code.get(c, ())})
@@ -279,24 +387,32 @@ def main():
             xml = zin.read(tpl.sheet_file).decode("utf-8")
 
         def _extract_cell_body(text, col_letter, row_num):
-            pat = re.compile(rf'(<c\b[^>]*\br="{col_letter}{row_num}"[^>]*>)(.*?)(</c>)', re.S)
-            m = pat.search(text)
-            if not m:
-                return None
-            return m.group(0), m.group(1), m.group(2), m.group(3)
+            pat_full = re.compile(rf'(<c\b[^>]*\br="{col_letter}{row_num}"[^>]*)(?<!/)>(.*?)(</c>)', re.S)
+            m = pat_full.search(text)
+            if m:
+                return m.group(0), m.group(1) + ">", m.group(2), m.group(3), False
+            pat_self = re.compile(rf'<c\b[^>]*\br="{col_letter}{row_num}"[^>]*/>')
+            m2 = pat_self.search(text)
+            if m2:
+                open_tag = m2.group(0)[:-2] + ">"
+                return m2.group(0), open_tag, "", "</c>", True
+            return None
+
+        from openpyxl.utils import column_index_from_string as _col_idx
 
         replaced_cnt = 0
         for _, (col_l, prow, crow), _f in manual:
-            p_cell = _extract_cell_body(xml, col_l, prow)
             c_cell = _extract_cell_body(xml, col_l, crow)
-            if not p_cell or not c_cell:
+            if not c_cell:
                 continue
-            p_full, p_open, p_inner, p_close = p_cell
-            _, c_open, c_inner, _ = c_cell
+            _, c_open, c_inner, _, _c_self = c_cell
+            if not (re.search(r'<is>.*?</is>', c_inner, re.S) or re.search(r'<v>.*?</v>', c_inner, re.S)):
+                continue
             c_t = re.search(r'\bt="([^"]*)"', c_open)
             c_t_val = c_t.group(1) if c_t else ""
-            # 只替换子体内部载荷 <v>...</v> 或 <is>...</is> 并同步 t 属性，不动 r= / s=
-            if re.search(r'<is>.*?</is>', c_inner, re.S) or re.search(r'<v>.*?</v>', c_inner, re.S):
+            p_cell = _extract_cell_body(xml, col_l, prow)
+            if p_cell:
+                p_full, p_open, _p_inner, p_close, _p_self = p_cell
                 new_open = p_open
                 if c_t_val:
                     if re.search(r'\bt="[^"]*"', new_open):
@@ -308,6 +424,22 @@ def main():
                 new_p = f"{new_open}{c_inner}{p_close}"
                 xml = xml.replace(p_full, new_p, 1)
                 replaced_cnt += 1
+            else:
+                # 若父行主图格在 XML 中被完全省略（openpyxl 空单元格），按列序插入新 <c> 节点
+                t_attr = f' t="{c_t_val}"' if c_t_val else ""
+                new_p = f'<c r="{col_l}{prow}"{t_attr}>{c_inner}</c>'
+                m_row = re.search(rf'(<row\b[^>]*\br="{prow}"[^>]*>)(.*?)(</row>)', xml, re.S)
+                if m_row:
+                    r_open, r_inner, r_close = m_row.group(1), m_row.group(2), m_row.group(3)
+                    target_ci = _col_idx(col_l)
+                    cells = list(re.finditer(r'<c\b[^>]*\br="([A-Z]+)\d+"[^>]*?(?:/>|>.*?</c>)', r_inner, re.S))
+                    ins_pos = next((cm.start() for cm in cells if _col_idx(cm.group(1)) > target_ci), None)
+                    if ins_pos is not None:
+                        new_inner = r_inner[:ins_pos] + new_p + r_inner[ins_pos:]
+                    else:
+                        new_inner = r_inner + new_p
+                    xml = xml[:m_row.start()] + r_open + new_inner + r_close + xml[m_row.end():]
+                    replaced_cnt += 1
         if replaced_cnt == 0:
             log.append(("主图违规（100581/18027）", "告警：实际替换 0 处（请确认父子行主图列存在有效 URL/sharedString）"))
         else:

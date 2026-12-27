@@ -27,23 +27,46 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
 
 FONTS = {
     "sans_bold": [r"C:\Windows\Fonts\seguisb.ttf", r"C:\Windows\Fonts\segoeuib.ttf",
                   r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\msyhbd.ttc",
+                  "/System/Library/Fonts/PingFang.ttc",
+                  "/System/Library/Fonts/Hiragino Sans GB.ttc",
                   "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+                  "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+                  "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+                  "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
                   "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                   "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"],
     "sans": [r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\arial.ttf",
              r"C:\Windows\Fonts\msyh.ttc",
+             "/System/Library/Fonts/PingFang.ttc",
+             "/System/Library/Fonts/Hiragino Sans GB.ttc",
              "/System/Library/Fonts/Supplemental/Arial.ttf",
+             "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+             "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+             "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
              "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
              "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"],
     "serif": [r"C:\Windows\Fonts\georgia.ttf", r"C:\Windows\Fonts\times.ttf",
               r"C:\Windows\Fonts\msyh.ttc",
+              "/System/Library/Fonts/PingFang.ttc",
+              "/System/Library/Fonts/Hiragino Sans GB.ttc",
               "/System/Library/Fonts/Supplemental/Georgia.ttf",
+              "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+              "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+              "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
               "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
               "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf"],
     "serif_italic": [r"C:\Windows\Fonts\georgiai.ttf", r"C:\Windows\Fonts\timesi.ttf",
@@ -53,7 +76,12 @@ FONTS = {
                      "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"],
     "display": [r"C:\Windows\Fonts\bahnschrift.ttf", r"C:\Windows\Fonts\arialbd.ttf",
                 r"C:\Windows\Fonts\georgia.ttf", r"C:\Windows\Fonts\msyhbd.ttc",
+                "/System/Library/Fonts/PingFang.ttc",
+                "/System/Library/Fonts/Hiragino Sans GB.ttc",
                 "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+                "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+                "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+                "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"],
 }
 
@@ -84,7 +112,11 @@ def draw_tracked(draw, xy, text: str, f, tracking: float, size: int, fill):
 
 
 def hex_rgb(s: str):
-    s = s.lstrip("#")
+    s = str(s).strip().lstrip("#")
+    if len(s) == 3:
+        s = "".join(ch * 2 for ch in s)
+    if len(s) != 6:
+        raise ValueError(f"非法颜色值: {s!r}（需为 #RGB 或 #RRGGBB）")
     return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
 
 
@@ -147,11 +179,13 @@ def main() -> int:
     ap.add_argument("-o", "--out")
     ap.add_argument("--size", help="WxH，等比缩放底图后排版")
     args = ap.parse_args()
-    with open(args.layout, encoding="utf-8") as f:
+    with open(args.layout, encoding="utf-8-sig") as f:
         layout = json.load(f)
     size = None
     if args.size:
         w, h = (int(v) for v in args.size.lower().split("x"))
+        if w <= 0 or h <= 0:
+            ap.error(f"--size 宽高必须为正整数，收到：{args.size}")
         size = (w, h)
     out = args.out or os.path.splitext(args.base)[0] + "_type.jpg"
     render(args.base, layout, out, size)

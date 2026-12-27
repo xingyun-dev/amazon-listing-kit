@@ -13,6 +13,14 @@ from pathlib import Path
 import openpyxl
 
 try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
+try:
     from lib.common import ensure_no_lock
 except ImportError:
     def ensure_no_lock(directory):
@@ -29,6 +37,10 @@ except ImportError:
 try:
     from lib.site_profile import resolve_sheet_name
 except ImportError:
+    print(
+        "[WARN] 未找到 lib/site_profile.py，独立模式默认退回内置工作表匹配规则（不读取 口径.yaml）。",
+        file=sys.stderr,
+    )
     def resolve_sheet_name(sheetnames, kind, site=None):
         cands = ("Vorlage", "Template", "Modèle", "Modele", "Modello", "Plantilla", "テンプレート")
         for c in cands:

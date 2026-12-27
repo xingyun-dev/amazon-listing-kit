@@ -21,11 +21,138 @@ variants.json 结构见 references/field-mapping.md；bullets 为 5 条，descri
 """
 
 import argparse
+import importlib.util
 import json
 import sys
 from pathlib import Path
 
 import openpyxl
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+_SITE_DEFAULTS = {
+    "DE": {
+        "sheet": ["Vorlage", "Template"],
+        "catalog_hit": ["In deinem Katalog gefunden"],
+        "recommended_action": "Neue Variante hinzufügen",
+        "record_action": "Erstellen oder Ersetzen (Vollständige Aktualisierung)",
+        "child": "Kind",
+        "gtin_exempt": "GTIN-Freistellung",
+        "voltage": "100 bis 240 Volt und 50 Hertz",
+    },
+    "US": {
+        "sheet": ["Template", "Vorlage"],
+        "catalog_hit": ["Found in your catalog"],
+        "recommended_action": "Add a new variation",
+        "record_action": "Create or Replace (Full Update)",
+        "child": "Child",
+        "gtin_exempt": "GTIN Exempt",
+        "voltage": "100 to 240 Volts and 50 Hertz",
+    },
+    "UK": {
+        "sheet": ["Template", "Vorlage"],
+        "catalog_hit": ["Found in your catalogue", "Found in your catalog"],
+        "recommended_action": "Add a new variation",
+        "record_action": "Create or Replace (Full Update)",
+        "child": "Child",
+        "gtin_exempt": "GTIN Exempt",
+        "voltage": "100 to 240 Volts and 50 Hertz",
+    },
+    "CA": {
+        "sheet": ["Template", "Vorlage"],
+        "catalog_hit": ["Found in your catalog"],
+        "recommended_action": "Add a new variation",
+        "record_action": "Create or Replace (Full Update)",
+        "child": "Child",
+        "gtin_exempt": "GTIN Exempt",
+        "voltage": "100 to 240 Volts and 50 Hertz",
+    },
+    "AU": {
+        "sheet": ["Template", "Vorlage"],
+        "catalog_hit": ["Found in your catalog"],
+        "recommended_action": "Add a new variation",
+        "record_action": "Create or Replace (Full Update)",
+        "child": "Child",
+        "gtin_exempt": "GTIN Exempt",
+        "voltage": "100 to 240 Volts and 50 Hertz",
+    },
+    "FR": {
+        "sheet": ["Modèle", "Modele", "Template"],
+        "catalog_hit": ["Trouvé dans votre catalogue"],
+        "recommended_action": "Ajouter une nouvelle variante",
+        "record_action": "Créer ou remplacer (Mise à jour complète)",
+        "child": "Enfant",
+        "gtin_exempt": "Exemption GTIN",
+        "voltage": "100 à 240 volts et 50 hertz",
+    },
+    "IT": {
+        "sheet": ["Modello", "Template"],
+        "catalog_hit": ["Trovato nel tuo catalogo"],
+        "recommended_action": "Aggiungi una nuova variante",
+        "record_action": "Crea o sostituisci (Aggiornamento completo)",
+        "child": "Figlio",
+        "gtin_exempt": "Esenzione GTIN",
+        "voltage": "100-240 Volt e 50 Hertz",
+    },
+    "ES": {
+        "sheet": ["Plantilla", "Template"],
+        "catalog_hit": ["Encontrado en tu catálogo"],
+        "recommended_action": "Añadir una nueva variante",
+        "record_action": "Crear o reemplazar (Actualización completa)",
+        "child": "Hijo",
+        "gtin_exempt": "Exención de GTIN",
+        "voltage": "100 a 240 voltios y 50 hercios",
+    },
+    "JP": {
+        "sheet": ["テンプレート", "Template"],
+        "catalog_hit": ["カタログで見つかりました"],
+        "recommended_action": "新しいバリエーションを追加",
+        "record_action": "作成または置換（完全更新）",
+        "child": "子",
+        "gtin_exempt": "製品コード免除",
+        "voltage": "100～240ボルト、50ヘルツ",
+    },
+}
+
+
+def _load_site_defaults(site=None):
+    code = str(site).strip().upper() if site else None
+    if code == "GB":
+        code = "UK"
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "site_profile.py", here.parent.parent / "lib" / "site_profile.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "site_profile.py")
+    prof = None
+    for p in candidates:
+        if p.is_file():
+            try:
+                spec = importlib.util.spec_from_file_location("_flash_site_profile", str(p))
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                prof = mod.load_site_profile(site=code)
+                code = prof.get("code", code or "DE")
+                break
+            except Exception:
+                break
+    code = code if code in _SITE_DEFAULTS else "DE"
+    d = dict(_SITE_DEFAULTS[code])
+    if prof:
+        tpl_sheets = prof.get("template_sheets", {}).get("template")
+        if tpl_sheets:
+            d["sheet"] = list(tpl_sheets)
+        if prof.get("default_action"):
+            d["record_action"] = prof["default_action"]
+        ch = prof.get("parentage", {}).get("child")
+        if ch:
+            d["child"] = ch[0]
+    d["code"] = code
+    return d
 
 # 身份列 API 父片段（这些列不继承样例，按新建子体固定填）
 IDENTITY_API = {
@@ -57,11 +184,17 @@ def build_col_map(ws):
     return by_key, by_full
 
 
-def find_sample_row(ws):
+def find_sample_row(ws, markers=None):
+    all_markers = list(markers or [])
+    if not all_markers:
+        for d in _SITE_DEFAULTS.values():
+            all_markers.extend(d["catalog_hit"])
     for r in range(7, ws.max_row + 1):
         v = ws.cell(row=r, column=1).value
-        if v and "In deinem Katalog gefunden" in str(v):
-            return r
+        if v:
+            sv = str(v)
+            if any(m in sv for m in all_markers):
+                return r
     return None
 
 
@@ -106,21 +239,30 @@ def main():
     ap.add_argument("--template", required=True)
     ap.add_argument("--data", required=True)
     ap.add_argument("--out")
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
     ap.add_argument("--prune", action="store_true", help="删除非提交行（父体/样例/示例行）")
     ap.add_argument("--dry-run", action="store_true", help="只体检与核对，不写文件")
     args = ap.parse_args()
 
+    sdef = _load_site_defaults(args.site)
     tpl = Path(args.template)
-    data = json.loads(Path(args.data).read_text(encoding="utf-8"))
+    data = json.loads(Path(args.data).read_text(encoding="utf-8-sig"))
     variants = data["variants"]
 
     wb = openpyxl.load_workbook(tpl, data_only=False, keep_vba=True)
-    ws = wb["Vorlage"] if "Vorlage" in wb.sheetnames else wb.active
+    ws = None
+    for sname in sdef["sheet"]:
+        if sname in wb.sheetnames:
+            ws = wb[sname]
+            break
+    if ws is None:
+        all_tpls = [s for d in _SITE_DEFAULTS.values() for s in d["sheet"]]
+        ws = next((wb[s] for s in all_tpls if s in wb.sheetnames), wb.active)
     by_key, by_full = build_col_map(ws)
 
-    sample_r = find_sample_row(ws)
+    sample_r = find_sample_row(ws, markers=sdef["catalog_hit"] + [m for d in _SITE_DEFAULTS.values() for m in d["catalog_hit"]])
     if sample_r is None:
-        print("⚠ 未找到目录已有子体样例行（C1 含 'In deinem Katalog gefunden'），将跳过继承。")
+        print(f"⚠ 未找到目录已有子体样例行（站点 {sdef['code']}），将跳过继承。")
     else:
         print(f"✓ 样例行：R{sample_r}  SKU={ws.cell(sample_r, 2).value}")
 
@@ -170,12 +312,12 @@ def main():
             if c:
                 owned.add(c)
 
-        put_identity("::recommended_action", "Neue Variante hinzufügen")
-        put_identity("::record_action", "Erstellen oder Ersetzen (Vollständige Aktualisierung)")
-        put_identity("parentage_level", "Kind")
+        put_identity("::recommended_action", v.get("recommended_action") or sdef["recommended_action"])
+        put_identity("::record_action", v.get("record_action") or sdef["record_action"])
+        put_identity("parentage_level", v.get("parentage_level") or sdef["child"])
         put_identity("child_parent_sku_relationship", v.get("parent_sku") or sample_parent)
         put_identity("variation_theme", v.get("variation_theme") or sample_theme)
-        put_identity("amzn1.volt.ca.product_id_type", "GTIN-Freistellung")
+        put_identity("amzn1.volt.ca.product_id_type", v.get("product_id_type") or sdef["gtin_exempt"])
         put_identity("amzn1.volt.ca.product_id_value", None)
         put_identity("contribution_sku", sku)
 
@@ -241,7 +383,7 @@ def main():
         else:
             c_vf = find_col(by_full, "accepted_voltage_frequency")
             if c_vf:
-                set_cell(ws, r, c_vf, "100 bis 240 Volt und 50 Hertz")
+                set_cell(ws, r, c_vf, sample_snapshot.get(c_vf) or sdef["voltage"])
                 owned.add(c_vf)
         put("directions", v.get("directions"))
 

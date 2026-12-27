@@ -170,7 +170,7 @@ def main(argv=None):
     ap.add_argument("--out", default=None, help="另存报告的目录")
     a = ap.parse_args(argv)
     eff_lang = (a.lang or (_SITE_TO_LANG.get(a.site.strip().upper(), "de") if a.site else "de")).lower()
-    cfg = json.loads(Path(a.campaign).read_text(encoding="utf-8"))
+    cfg = json.loads(Path(a.campaign).read_text(encoding="utf-8-sig"))
     text, n = report(cfg, lang=eff_lang)
     print(text)
     if a.out:

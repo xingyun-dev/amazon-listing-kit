@@ -10,6 +10,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import sys
 
 import openpyxl
@@ -51,7 +52,9 @@ def main():
 
     wb = openpyxl.Workbook()
     ws = wb.active
-    ws.title = f"{field}修改记录"
+    raw_title = f"{field}修改记录"
+    safe_title = re.sub(r'[\\/*?:\[\]]', "_", raw_title).strip()
+    ws.title = (safe_title[:31] if safe_title else "修改记录")
     thin = Side(style="thin", color=PALETTE["line"])
     ncol = len(HEADS)
 

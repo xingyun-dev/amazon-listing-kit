@@ -24,6 +24,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 KIT = Path(__file__).resolve().parent
 FLASH_SCRIPTS = KIT / "skills" / "amazon-de-pipeline-flash" / "scripts"
 CFG_PATH = KIT / "skills" / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
@@ -397,7 +405,12 @@ def main() -> int:
         currency_decimals = int(site_info.get("currency_decimals", 0 if currency == "JPY" else 2))
         default_site_tail = site_info.get("default_tail", 0 if currency_decimals == 0 else 0.98)
         brand = _clean(args.brand) if args.brand is not None else cur_brand
-        mfr = _clean(args.manufacturer) if args.manufacturer is not None else brand
+        if args.manufacturer is not None:
+            mfr = _clean(args.manufacturer)
+        elif cur_mfr not in ("", "YOUR_BRAND"):
+            mfr = cur_mfr
+        else:
+            mfr = brand
         origin = _clean(args.origin) if args.origin is not None else cur_origin
         if gpsr_req:
             e_resp = _clean(args.email_resp) if args.email_resp is not None else cur_email_resp
@@ -501,7 +514,7 @@ def main() -> int:
             )
 
         print(f"\n[3/4] {site_name}（{site_code}）定价公式参数（币种：{currency}）")
-        print(f"      口径 1 公式: 最终展示售价 = trunc({site_code}建议价 ÷ 比例 × 倍率) + 尾数 − 运费")
+        print(f"      口径 1 公式: 最终展示售价 = trunc({site_code}建议价 ÷ 比例 × 倍率) + 尾数 - 运费")
         print("      重要提示: 0.19 ÷ 0.25 = 0.76 仅为历史参考系数（并非加价 19%），请按各站 VAT、佣金、运费与目标毛利自行测算。")
         ratio = prompt_float("成本占比 / 除数 (比例)", cur_ratio, must_positive=True)
         mult = prompt_float("利润档位 / 乘数 (倍率)", cur_mult, must_positive=True)

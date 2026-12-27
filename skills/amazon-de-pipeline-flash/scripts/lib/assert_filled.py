@@ -431,13 +431,23 @@ def assert_filled(path, sheet=None, label_row=3, api_row=4, first_row=6, include
 
     # 6) 尺码区间冲突(90193)、级联下拉冲突(R02b)、variation_theme 一致性与同父变体键唯一(VAR_DUP)
     c_color = find_col_hint(api, labels, "color#1.value")
-    c_size = next((c for a, c in api.items() if a.endswith("#1.size")), None)
-    c_size_to = next((c for a, c in api.items() if a.endswith("#1.size_to")), None)
+    c_sizes = [c for a, c in api.items() if a.endswith("#1.size")]
+    c_size_tos = [c for a, c in api.items() if a.endswith("#1.size_to")]
+    c_size = c_sizes[0] if c_sizes else None
+    c_size_to = c_size_tos[0] if c_size_tos else None
+    size_pairs = []
+    for a, c in api.items():
+        if a.endswith("#1.size"):
+            pref = a[:-len("#1.size")]
+            size_pairs.append((c, api.get(pref + "#1.size_to")))
     c_age = find_col_hint(api, labels, "age_range_description")
     c_theme = find_col_hint(api, labels, "variation_theme#1.name") or find_col_hint(api, labels, "variation_theme")
     v_color = vals(c_color) if c_color else {}
-    v_size = vals(c_size) if c_size else {}
-    v_size_to = vals(c_size_to) if c_size_to else {}
+    v_by_col = {c: vals(c) for c in set(c_sizes) | set(c_size_tos)}
+    v_size = {r: next((v_by_col[c].get(r, "") for c in c_sizes if v_by_col[c].get(r, "")), "")
+              for r in data_rows} if c_sizes else {}
+    v_size_to = {r: next((v_by_col[c].get(r, "") for c in c_size_tos if v_by_col[c].get(r, "")), "")
+                 for r in data_rows} if c_size_tos else {}
     v_age = vals(c_age) if c_age else {}
     v_theme = vals(c_theme) if c_theme else {}
 
@@ -446,8 +456,13 @@ def assert_filled(path, sheet=None, label_row=3, api_row=4, first_row=6, include
         sv = v_size.get(r, "")
         tv = v_size_to.get(r, "")
         av = v_age.get(r, "")
-        if sv and tv and sv == tv:
-            errors.append("R%d [%s] 尺码区间冲突(90193): size 与 size_to 同值 %r" % (r + 1, tag, sv))
+        for c_s, c_t in size_pairs:
+            if c_t is not None:
+                psv = v_by_col[c_s].get(r, "")
+                ptv = v_by_col[c_t].get(r, "")
+                if psv and ptv and psv == ptv:
+                    errors.append("R%d [%s] 尺码区间冲突(90193): size 与 size_to 同值 %r" % (r + 1, tag, psv))
+                    break
         if c_age:
             size_joined = f"{sv} {tv}".strip()
             av_low = av.strip().lower()

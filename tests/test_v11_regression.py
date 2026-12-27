@@ -196,7 +196,7 @@ class V11RegressionTests(unittest.TestCase):
         fake_home.mkdir()
         home_env = {"HOME": str(fake_home), "USERPROFILE": str(fake_home)}
 
-        # --uninstall 默认保留 config/口径.yaml（原地保留或备份至 ~/.amazon-listing-kit/口径.yaml.bak）
+        # --uninstall 默认保留 config/口径.yaml（原地保留或按目标备份至 ~/.amazon-listing-kit/backups/<target|dest-hash>.口径.yaml.bak）
         dest1 = self.tmp / "un_keep"
         kit1 = dest1 / "amazon-listing-kit"
         cfg1 = kit1 / "skills" / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
@@ -206,13 +206,17 @@ class V11RegressionTests(unittest.TestCase):
 
         p_un = run_py([REPO / "install.py", "--uninstall", "--dest", dest1], env=home_env)
         self.assertEqual(p_un.returncode, 0, f"--uninstall failed: {p_un.stderr}\n{p_un.stdout}")
-        bak1 = fake_home / ".amazon-listing-kit" / "口径.yaml.bak"
-        preserved = (cfg1.is_file() and "KEEP_ME_SENTINEL" in cfg1.read_text(encoding="utf-8")) or (
-            bak1.is_file() and "KEEP_ME_SENTINEL" in bak1.read_text(encoding="utf-8")
+        bak_dir1 = fake_home / ".amazon-listing-kit" / "backups"
+        baks1 = sorted(bak_dir1.glob("*.口径.yaml.bak")) if bak_dir1.is_dir() else []
+        preserved = (cfg1.is_file() and "KEEP_ME_SENTINEL" in cfg1.read_text(encoding="utf-8")) or any(
+            "KEEP_ME_SENTINEL" in b.read_text(encoding="utf-8") for b in baks1
         )
-        self.assertTrue(preserved, f"config/口径.yaml was lost on --uninstall! out={p_un.stdout}")
+        self.assertTrue(
+            preserved,
+            f"config/口径.yaml was lost on --uninstall! baks={baks1} out={p_un.stdout}",
+        )
 
-        # --uninstall --purge 彻底删除
+        # --uninstall --purge 彻底删除（含对应目标备份）
         dest2 = self.tmp / "un_purge"
         kit2 = dest2 / "amazon-listing-kit"
         cfg2 = kit2 / "skills" / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
@@ -226,8 +230,11 @@ class V11RegressionTests(unittest.TestCase):
         self.assertEqual(p_purge.returncode, 0, f"--uninstall --purge failed: {p_purge.stderr}\n{p_purge.stdout}")
         self.assertFalse(kit2.exists(), f"--purge left kit dir behind: {kit2}")
         self.assertFalse(cfg2.exists(), f"--purge left config behind: {cfg2}")
-        self.assertFalse((fake_home2 / ".amazon-listing-kit" / "口径.yaml.bak").exists(),
-                         "--purge should not keep config backup")
+        bak_root2 = fake_home2 / ".amazon-listing-kit"
+        leftover_baks2 = (
+            sorted(bak_root2.rglob("*口径.yaml.bak")) if bak_root2.exists() else []
+        )
+        self.assertEqual(leftover_baks2, [], f"--purge should not keep config backup: {leftover_baks2}")
 
         # --dest . 自嵌套拦截
         p_nest = run_py([REPO / "install.py", "--dest", ".", "--dry-run"], cwd=REPO)

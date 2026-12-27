@@ -314,7 +314,7 @@ def main():
     ap.add_argument("--prefix", default=None, help="自定义SKU 前缀（如 SHOP261224）；apply 模式必填（除非 --skip-step3）")
     ap.add_argument("--ratio", type=float, default=p_def["ratio"], help=f"成本占比（默认读口径 {p_def['ratio']}）")
     ap.add_argument("--multiplier", type=float, default=p_def["multiplier"], help=f"利润档位（默认读口径 {p_def['multiplier']}）")
-    ap.add_argument("--tail", type=float, default=p_def["tail"], help=f"尾数（默认读口径 {p_def['tail']}）")
+    ap.add_argument("--tail", type=float, default=None, help=f"尾数（默认零小数币种取 0，其余读口径 {p_def['tail']}）")
     ap.add_argument("--freight", type=float, default=p_def["freight"], help=f"统一运费（默认读口径 {p_def['freight']}）")
     ap.add_argument("--freight-table", default=None, help="可选：按 SKU 运费表 (.xlsx)")
     ap.add_argument("--mode", choices=["suggest", "apply"], default="suggest", help="suggest=只读体检与合并建议（默认）；apply=一路执行至 03_加列")
@@ -348,6 +348,14 @@ def main():
 
     site_code = (get_site_code(args.site, cfg_path=str(CFG_PATH)) if get_site_code else (str(args.site or "DE").strip().upper()))
     site_prof = load_site_profile(site_code, cfg_path=str(CFG_PATH)) if load_site_profile else {"code": site_code, "name_zh": site_code}
+    if args.tail is None:
+        _cur = str(site_prof.get("currency", "EUR")).upper()
+        _dec = int(site_prof.get("currency_decimals", 0 if _cur == "JPY" else 2))
+        if _dec == 0:
+            args.tail = float(site_prof.get("default_tail", 0))
+            print(f"[提示] 目标站点 {site_code}（{_cur}）为零小数币种，未显式传 --tail，已自动采用默认尾数 {args.tail:g}。")
+        else:
+            args.tail = p_def["tail"]
     batch = args.batch or infer_batch(in_dir, site_code)
     out_dir = Path(args.out_dir).resolve() if args.out_dir else infer_out_dir(in_dir).resolve()
     report_path = Path(args.report).resolve() if args.report else (out_dir / f"{batch}_阶段1汇总报告.md")
@@ -551,7 +559,10 @@ def main():
         rc, out, err, sec = run_py(bcmd)
         rec["step3"] = parse_build_summary(out)
         if rc != 0 or not s3_out.is_file():
-            rec["errors"].append(f"Step 3 建列失败 (exit={rc}): {(err or out).strip()[:240]}")
+            err_msg = (err or out).strip()[:240]
+            if "父SKU" in (err or out):
+                err_msg += "；建议：当前表可能为非标准 ERP 表头，请先运行 adapt_erp.py 转换为标准列后再执行 run_stage1.py"
+            rec["errors"].append(f"Step 3 建列失败 (exit={rc}): {err_msg}")
             rec["status"] = "FAIL"
             logs.append(f"  [Step 3 FAIL] {rec['errors'][-1]}")
         else:

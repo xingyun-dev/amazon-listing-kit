@@ -30,7 +30,12 @@ _SEMI_CANDIDATES = (
     r"C:\Windows\Fonts\arialbd.ttf",
     r"C:\Windows\Fonts\segoeuib.ttf",
     r"C:\Windows\Fonts\msyhbd.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
 )
@@ -38,7 +43,12 @@ _UI_CANDIDATES = (
     r"C:\Windows\Fonts\segoeui.ttf",
     r"C:\Windows\Fonts\arial.ttf",
     r"C:\Windows\Fonts\msyh.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
 )
@@ -47,7 +57,12 @@ _UIB_CANDIDATES = (
     r"C:\Windows\Fonts\segoeuib.ttf",
     r"C:\Windows\Fonts\arialbd.ttf",
     r"C:\Windows\Fonts\msyhbd.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
 )
@@ -169,9 +184,9 @@ def m01():
     lay.putalpha(Image.fromarray(ga))
     c.alpha_composite(lay)
 
-    photo = Image.open(ROOT / "参考" / "02.jpg")
-    # 右侧产品：正片叠底贴到纸面，白背景自动融进纸色
-    multiply_subject(c, photo, (548 * NR, 24 * NR, 396 * NR, 534 * NR))
+    with Image.open(ROOT / "参考" / "02.jpg") as photo:
+        # 右侧产品：正片叠底贴到纸面，白背景自动融进纸色
+        multiply_subject(c, photo, (548 * NR, 24 * NR, 396 * NR, 534 * NR))
 
     # 左侧文字
     text_block(c, 62 * NR, 148 * NR, ["JUNGE · WAFFELSTRICK"], font(F_UIB, 12 * NR), 12 * NR, OLIVE, 0.26)
@@ -204,7 +219,8 @@ def m02():
     gap = (970 - 2 * 62 - 3 * tile) / 2
     for i, (fn, num, head, body) in enumerate(cols):
         x = 62 + i * (tile + gap)
-        im = Image.open(OUT / fn).convert("RGB")
+        with Image.open(OUT / fn) as _raw_im:
+            im = _raw_im.convert("RGB")
         c.paste(cover(im, tile * NR, (tile - 26) * NR), (int(x * NR), 200 * NR))
         text_block(c, x * NR, 452 * NR, [num], font(F_UIB, 11 * NR), 11 * NR, BRASS, 0.22)
         text_block(c, x * NR, 476 * NR, [head], font(F_UIB, 15 * NR), 15 * NR, INK, 0.10)
@@ -218,7 +234,8 @@ def m02():
 # ---------------- 03 场景条 ----------------
 def m03():
     w, h = 970, 300
-    base = Image.open(ROOT / "raw" / "v5" / "03.jpg").convert("RGB")
+    with Image.open(ROOT / "raw" / "v5" / "03.jpg") as _raw_base:
+        base = _raw_base.convert("RGB")
     base = cover(base, w * NR, h * NR)
     c = base.convert("RGBA")
     # 单侧压暗
@@ -276,8 +293,8 @@ def m04():
 def m05():
     w, h = 970, 600
     c = paper_canvas(w, h)
-    photo = Image.open(ROOT / "参考" / "02.jpg")
-    multiply_subject(c, photo, (596 * NR, 16 * NR, 366 * NR, 560 * NR))
+    with Image.open(ROOT / "参考" / "02.jpg") as photo:
+        multiply_subject(c, photo, (596 * NR, 16 * NR, 366 * NR, 560 * NR))
     hairline(c, 576 * NR, 56 * NR, 2 * NR, 470 * NR, HAIR)
 
     text_block(c, 62 * NR, 56 * NR, ["MATERIAL & GRÖSSEN"], font(F_UIB, 11 * NR), 11 * NR, OLIVE, 0.26)

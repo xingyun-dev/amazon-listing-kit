@@ -2,6 +2,24 @@
 
 后续如有功能升级或修复，将从下一版本开始按版本号递增记录。
 
+## v1.1.1（2026-12-27）
+
+- **Windows 原生编码（无 `PYTHONUTF8=1`）全量修复**：
+  - `gate.py`（并改 `↔` 为 `<->`）、`install.py`（`subprocess.run` 补 `encoding="utf-8"`）、`setup_config.py`（`U+2212 −` 改 ASCII `-`）、`fill_new_variants.py`、`make_plan.py`、`aplus_studio.py`、`analyze_keywords.py`、`build_html.py`、`white_bg.py` 及全部 6 对镜像脚本统一补齐安全 UTF-8 `stdout/stderr reconfigure`。
+  - A+ 与配套脚本 JSON 读取统一改为 `utf-8-sig`，兼容 Windows PowerShell 5.1 输出的 UTF-8 BOM。
+- **多服饰列、A+ 渲染与管道 P0/P1 修复**：
+  - `lib/assert_filled.py` 与 `vendor/precheck_flatfile.py`（含镜像）改为扫描全部 `#1.size` / `#1.size_to` 列（按同前缀配对检 `90193`），修复 `SHIRT_MEN` 等上装填在 `shirt_size#1.size` 被空的 `bottoms_size#1.size` 误杀的 bug。
+  - `amazon-aplus-studio/scripts/fit_modules.py` 修复无 ICC 普通 RGB JPG/PNG 退出 `with` 后触发 `AttributeError: 'NoneType' object has no attribute 'seek'`；`aplus_studio.py` 传入 `lang`（避免 JP 文案误杀）、基于配置文件目录解析相对 `plates`/`out`、宽表列宽等比缩放防负宽；6 个 A+ 渲染脚本补齐 Linux/macOS 常见 CJK 字体候选；`paper_studio.py` 改 `with Image.open()`。
+  - `setup_config.py` 非交互切站未传 `--manufacturer` 时保留已有 `Hersteller`；`run_stage1.py --site JP` 未传 `--tail` 时默认使用 `0`（零小数币种）并在缺 `父SKU` 时提示先运行 `adapt_erp.py`；`fill_template_generic.py` 子行标题为空时回退父行标题。
+  - `build_erp_columns.py` 用 `math.isfinite()` 拦截运费表 `NaN/Inf`；`patch_and_mark.py` 改为先写临时文件校验通过后再 `os.replace` 覆盖；`build_change_log.py` / `rename_products.py` 清洗非法字符。
+- **多站点文案/反查词/修复工具增强**：
+  - `merge_reverse.py` 修复德语千分位 `"1.299"` 解析与 `流量占比=1.0` 误放大 100 倍，默认 `--limit 249` 与 `check_250_bytes.py` 对齐。
+  - `compliance_rules.py` 按 `language` 限定 DE 专属误杀规则并扩展多语种材质 `%` 豁免；`fill_keywords.py` 支持 `--site/--lang`（JP 不丢汉字 250 词行）；`supplement_words_fast.py` 非 DE 站同样执行合规检查并防空 `--plan {}` 崩溃；`check_250_bytes.py` 新增 `--site/--limit`（JP 默认 `500B`）。
+  - `analyze_keywords.py` 兼容 JSON list 输入与 JP/FR/ES 分词；`fix_flatfile_errors.py` / `fix_parent_length_desc.py` / `fill_new_variants.py` / `inspect_tables.py` / `verify_merge.py` 增强多站点兼容、自闭合/省略空父格修复与德语逗号小数解析。
+- **安装隔离与云端洁净实测基建**：
+  - `install.py` 将 `solve_title_hl.py`、`validate.py`、`pack_250_cells.py` 纳入 `FALLBACK_SPEC_TARGETS`（**5/5 零漂移**）；`--uninstall` 按目标隔离备份至 `~/.amazon-listing-kit/backups/<target|dest-hash>.口径.yaml.bak`；独立运行缺少 `site_profile.py` 时向 `stderr` 输出 WARN。
+  - 新增无 `.git/` 依赖的 `tests/test_cloud_e2e.py`（全量测试扩至 **24 项**）及 `.github/workflows/cloud-e2e.yml`（直接从 GitHub Releases 下载真实 `amazon-listing-kit.zip` 在 Ubuntu / Windows / macOS 原生编码环境下实测）。
+
 ## v1.1.0（2026-12-27）
 
 - **多站点管道、FBA 与定价修复**：

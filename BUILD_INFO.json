@@ -1,8 +1,8 @@
 {
   "kit": "amazon-listing-kit",
-  "flash_version": "v1.1.0 2026-12-27",
-  "short_version": "v1.1.0",
-  "built_at": "2026-12-27 12:21:30",
+  "flash_version": "v1.1.1 2026-12-27",
+  "short_version": "v1.1.1",
+  "built_at": "2026-12-27 13:22:00",
   "built_from": "open-source-universal-release",
   "skills": {
     "amazon-aplus-studio": 24,
@@ -23,7 +23,7 @@
     "erp-product-table-patch-log": 5
   },
   "skill_count": 16,
-  "file_count": 168,
+  "file_count": 170,
   "file_count_note": "file_count 与仓库实际跟踪文件总数一致（含 cache/README.txt、.gitattributes 与全部示例/模板）；skills 分项口径与 install.py --doctor 一致（不计入 cache/ 目录）",
   "entrypoints": {
     "agents": "AGENTS.md（Codex/Antigravity/Cursor/Claude/豆包 等通用入口）",
@@ -39,5 +39,5 @@
     "installer": "install.py（支持 antigravity/workbuddy/project/claude/codex/cursor/agents）",
     "gate": "skills/amazon-de-pipeline-flash/scripts/gate.py"
   },
-  "local_patch": "v1.1.0（多站点/FBA/千分位/US\\$ 正则/多语种文案合规/日文分词/建议节点/安装器备份与卸载/setup_config 护栏全量修复，新增 tests/test_v11_regression.py 共 16 项回归测试、5 腿跨平台 CI、Node 24 action-gh-release@v3、workflow.svg 与 SECURITY.md，README 接入星云文档 7 篇专栏）；沿用 v1.0.0 与首个公开版能力"
+  "local_patch": "v1.1.1（全量审计 15 个配套 Skill 与洁净 Release 包实测修复：Windows 原生 cp936 编码崩溃清零、多服饰列 assert_filled/precheck 误杀修复、RGB 图 fit_modules 崩溃修复、merge_reverse/compliance_rules/fill_keywords/check_250_bytes/aplus_studio/fix_flatfile_errors 等多站点与 JP 修复、FALLBACK_SPEC_TARGETS 扩至 5/5、备份按目标隔离、新增 tests/test_cloud_e2e.py 共 24 项测试与三系统真实下载工作流 cloud-e2e.yml）；沿用 v1.1.0/v1.0.0 能力"
 }

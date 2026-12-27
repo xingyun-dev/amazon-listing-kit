@@ -1,0 +1,199 @@
+name: Cloud E2E
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to download (leave empty for latest release)"
+        required: false
+        type: string
+      source_mode:
+        description: "Source mode: release (download published ZIP) or head (run current ref)"
+        required: true
+        default: "release"
+        type: choice
+        options:
+          - release
+          - head
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cloud-e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.11"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository (head mode only)
+        if: inputs.source_mode == 'head'
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Download and verify published Release ZIP
+        if: inputs.source_mode == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          DL_DIR="$TMP_ROOT/cloud_dl"
+          KIT_DIR="$TMP_ROOT/cloud_kit"
+          rm -rf "$DL_DIR" "$KIT_DIR"
+          mkdir -p "$DL_DIR" "$KIT_DIR"
+          if [ -n "$RELEASE_TAG" ]; then
+            gh release download "$RELEASE_TAG" --repo "$REPO" --dir "$DL_DIR" \
+              --pattern "amazon-listing-kit.zip" --pattern "SHA256SUMS.txt"
+          else
+            gh release download --repo "$REPO" --dir "$DL_DIR" \
+              --pattern "amazon-listing-kit.zip" --pattern "SHA256SUMS.txt"
+          fi
+          DL_DIR="$DL_DIR" KIT_DIR="$KIT_DIR" python - <<'PY'
+          import hashlib, os, pathlib, sys, zipfile
+
+          dl_dir = pathlib.Path(os.environ["DL_DIR"])
+          kit_dir = pathlib.Path(os.environ["KIT_DIR"])
+          zip_path = dl_dir / "amazon-listing-kit.zip"
+          sums_path = dl_dir / "SHA256SUMS.txt"
+          if not zip_path.is_file() or not sums_path.is_file():
+              sys.exit("Missing amazon-listing-kit.zip or SHA256SUMS.txt in release assets")
+
+          expected = None
+          for line in sums_path.read_text(encoding="utf-8-sig").splitlines():
+              parts = line.strip().split()
+              if len(parts) >= 2 and parts[-1].lstrip("*").endswith("amazon-listing-kit.zip"):
+                  expected = parts[0].lower()
+                  break
+          if not expected:
+              sys.exit("Could not find SHA-256 entry for amazon-listing-kit.zip in SHA256SUMS.txt")
+
+          actual = hashlib.sha256(zip_path.read_bytes()).hexdigest().lower()
+          if actual != expected:
+              sys.exit(f"SHA-256 mismatch: expected={expected} actual={actual}")
+          print(f"[OK] SHA-256 verified: {actual}")
+
+          with zipfile.ZipFile(zip_path, "r") as zf:
+              members = zf.namelist()
+              tops = {m.split("/", 1)[0] for m in members if m and not m.startswith("/")}
+              strip_prefix = f"{next(iter(tops))}/" if len(tops) == 1 else ""
+              for info in zf.infolist():
+                  name = info.filename
+                  if strip_prefix and name.startswith(strip_prefix):
+                      rel = name[len(strip_prefix):]
+                  else:
+                      rel = name
+                  if not rel or rel.endswith("/"):
+                      continue
+                  target = (kit_dir / rel).resolve()
+                  if not target.is_relative_to(kit_dir.resolve()):
+                      sys.exit(f"Unsafe zip path traversal detected: {name}")
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with zf.open(info, "r") as src, open(target, "wb") as dst:
+                      dst.write(src.read())
+
+          if (kit_dir / ".git").exists():
+              sys.exit("Extracted release directory unexpectedly contains .git/")
+          print(f"[OK] Extracted clean release kit to {kit_dir}")
+          PY
+
+      - name: Prepare clean kit copy (head mode)
+        if: inputs.source_mode == 'head'
+        shell: bash
+        run: |
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          KIT_DIR="$TMP_ROOT/cloud_kit"
+          rm -rf "$KIT_DIR"
+          mkdir -p "$KIT_DIR"
+          KIT_DIR="$KIT_DIR" python - <<'PY'
+          import os, pathlib, shutil
+
+          src = pathlib.Path.cwd()
+          dst = pathlib.Path(os.environ["KIT_DIR"])
+          ignore = shutil.ignore_patterns(".git", "__pycache__", "*.pyc", "*.pyo")
+          for entry in src.iterdir():
+              if entry.name == ".git":
+                  continue
+              target = dst / entry.name
+              if entry.is_dir():
+                  shutil.copytree(entry, target, ignore=ignore)
+              else:
+                  shutil.copy2(entry, target)
+          print(f"[OK] Prepared clean kit copy at {dst}")
+          PY
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          python -m pip install -r "$TMP_ROOT/cloud_kit/requirements.txt"
+
+      - name: Run clean doctor and Cloud E2E (native encoding)
+        shell: bash
+        run: |
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          KIT_DIR="$TMP_ROOT/cloud_kit"
+          REPORT_DIR="$TMP_ROOT/cloud_report"
+          rm -rf "$REPORT_DIR"
+          mkdir -p "$REPORT_DIR"
+          unset PYTHONUTF8
+          unset PYTHONIOENCODING
+          python -c "import locale, sys; print('Encoding:', locale.getpreferredencoding(False), 'stdout:', sys.stdout.encoding, 'utf8_mode:', sys.flags.utf8_mode)" > "$REPORT_DIR/encoding.txt"
+          cat "$REPORT_DIR/encoding.txt"
+          cd "$KIT_DIR"
+          doctor_rc=0
+          python install.py --doctor || doctor_rc=$?
+          if [ ! -f "tests/test_cloud_e2e.py" ]; then
+            echo "::error::This release ZIP does not contain tests/test_cloud_e2e.py yet. Use a newer release tag or source_mode=head."
+            exit 1
+          fi
+          e2e_rc=0
+          python tests/test_cloud_e2e.py --report-dir "$REPORT_DIR" || e2e_rc=$?
+          echo "doctor_rc=$doctor_rc e2e_rc=$e2e_rc"
+          if [ "$doctor_rc" -ne 0 ] || [ "$e2e_rc" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Write step summary
+        if: always()
+        shell: bash
+        run: |
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          REPORT_DIR="$TMP_ROOT/cloud_report"
+          {
+            echo "## Cloud E2E (${{ matrix.os }} / Python ${{ matrix.python-version }} / ${{ inputs.source_mode }})"
+            if [ -f "$REPORT_DIR/encoding.txt" ]; then
+              echo ""
+              echo '```text'
+              cat "$REPORT_DIR/encoding.txt"
+              echo '```'
+            fi
+            if [ -f "$REPORT_DIR/cloud_e2e_report.md" ]; then
+              echo ""
+              cat "$REPORT_DIR/cloud_e2e_report.md"
+            else
+              echo ""
+              echo "No cloud_e2e_report.md generated."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Cloud E2E report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-e2e-${{ matrix.os }}
+          path: ${{ runner.temp }}/cloud_report
+          if-no-files-found: warn

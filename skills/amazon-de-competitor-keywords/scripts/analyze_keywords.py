@@ -19,6 +19,13 @@ import re
 import sys
 from collections import Counter, defaultdict
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 STOP = set("""der die das den dem des ein eine einer eines einem einen und oder aber
 fuer für mit ohne aus bei von zu im in am an auf ueber über unter vor nach durch
 ist sind war wird werden kann koennen können sich ihre ihren ihrem ihr auch sehr mehr nur schon
@@ -36,15 +43,27 @@ DEFAULT_BRANDS = (
 )
 
 
+_CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
+
+
 def de_tokens(s, keep_umlauts=False):
     s = str(s or "").lower()
     if keep_umlauts:
-        s = re.sub(r"[^a-zäöüß0-9]+", " ", s)
+        s = re.sub(r"[^a-zà-öø-ÿœšžß0-9\u3040-\u30ff\u4e00-\u9fffー]+", " ", s)
     else:
         for a, b in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):
             s = s.replace(a, b)
-        s = re.sub(r"[^a-z0-9]+", " ", s)
-    return [w for w in s.split() if len(w) > 2 and w not in STOP and not w.isdigit()]
+        s = re.sub(r"[^a-zà-öø-ÿœšž0-9\u3040-\u30ff\u4e00-\u9fffー]+", " ", s)
+    out = []
+    for w in s.split():
+        if w in STOP or w.isdigit():
+            continue
+        if _CJK_RE.search(w):
+            if len(w) >= 2:
+                out.append(w)
+        elif len(w) > 2:
+            out.append(w)
+    return out
 
 
 def main():
@@ -61,7 +80,12 @@ def main():
     brands = {b.strip().lower() for b in a.brands.split(",") if b.strip()}
     with open(a.corpus, encoding="utf-8-sig") as fh:
         data = json.load(fh)
-    items = data.get("items") or []
+    if isinstance(data, list):
+        items = data
+    elif isinstance(data, dict):
+        items = data.get("items") or []
+    else:
+        sys.exit("语料 JSON 格式错误（需为 {\"items\": [...]} 或 [...]）：%s" % a.corpus)
     if not items:
         sys.exit("语料为空：%s" % a.corpus)
 

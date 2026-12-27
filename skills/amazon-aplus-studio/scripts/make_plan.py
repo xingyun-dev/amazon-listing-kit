@@ -19,7 +19,94 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+_SITE_TO_LANG = {
+    "DE": "de", "US": "en", "UK": "en", "GB": "en", "CA": "en", "AU": "en",
+    "FR": "fr", "IT": "it", "ES": "es", "JP": "ja",
+}
+_TABLE_LABELS = {
+    "de": {
+        "size_title": "Größentabelle",
+        "size_sub": "Alle Maße in cm – gemessen am liegenden Produkt.",
+        "size_cols": [["Etiketten-", "größe"], ["Alter", ""], ["Bundweite", "cm"], ["Hüftumfang", "cm"], ["Länge", "cm"], ["Gewicht", "ca."]],
+        "size_foot": "Bundweite = halber Umfang, flach gemessen. Gewicht laut Hersteller.",
+        "spec_title": "Produktdetails",
+        "spec_sub": "Alle Angaben laut Hersteller.",
+        "spec_cols": ["Merkmal", "Detail"],
+        "spec_foot": "Alle Angaben ohne Gewähr.",
+        "material": "Material", "composition": "Zusammensetzung", "weight": "Gewicht",
+        "colors": "Farben", "variants": "{n} Varianten",
+    },
+    "en": {
+        "size_title": "Size Chart",
+        "size_sub": "All measurements in cm – measured flat.",
+        "size_cols": [["Tag", "Size"], ["Age", ""], ["Waist", "cm"], ["Hip", "cm"], ["Length", "cm"], ["Weight", "approx."]],
+        "size_foot": "Waist measured flat (half circumference). Weight per manufacturer.",
+        "spec_title": "Product Details",
+        "spec_sub": "All details per manufacturer.",
+        "spec_cols": ["Feature", "Detail"],
+        "spec_foot": "All details subject to change.",
+        "material": "Material", "composition": "Composition", "weight": "Weight",
+        "colors": "Colors", "variants": "{n} options",
+    },
+    "fr": {
+        "size_title": "Guide des tailles",
+        "size_sub": "Toutes les mesures en cm – à plat.",
+        "size_cols": [["Taille", "étiquette"], ["Âge", ""], ["Taille", "cm"], ["Hanches", "cm"], ["Longueur", "cm"], ["Poids", "env."]],
+        "size_foot": "Mesures prises à plat. Poids selon le fabricant.",
+        "spec_title": "Détails du produit",
+        "spec_sub": "Informations fournies par le fabricant.",
+        "spec_cols": ["Caractéristique", "Détail"],
+        "spec_foot": "Sous réserve de modifications.",
+        "material": "Matière", "composition": "Composition", "weight": "Poids",
+        "colors": "Couleurs", "variants": "{n} variantes",
+    },
+    "it": {
+        "size_title": "Tabella delle taglie",
+        "size_sub": "Tutte le misure in cm – misurate in piano.",
+        "size_cols": [["Taglia", "etichetta"], ["Età", ""], ["Vita", "cm"], ["Fianchi", "cm"], ["Lunghezza", "cm"], ["Peso", "ca."]],
+        "size_foot": "Misure prese in piano. Peso secondo il produttore.",
+        "spec_title": "Dettagli del prodotto",
+        "spec_sub": "Dati secondo il produttore.",
+        "spec_cols": ["Caratteristica", "Dettaglio"],
+        "spec_foot": "Salvo modifiche.",
+        "material": "Materiale", "composition": "Composizione", "weight": "Peso",
+        "colors": "Colori", "variants": "{n} varianti",
+    },
+    "es": {
+        "size_title": "Tabla de tallas",
+        "size_sub": "Todas las medidas en cm – medidas en plano.",
+        "size_cols": [["Talla", "etiqueta"], ["Edad", ""], ["Cintura", "cm"], ["Cadera", "cm"], ["Largo", "cm"], ["Peso", "aprox."]],
+        "size_foot": "Medidas en plano. Peso según fabricante.",
+        "spec_title": "Detalles del producto",
+        "spec_sub": "Datos según el fabricante.",
+        "spec_cols": ["Característica", "Detalle"],
+        "spec_foot": "Sujeto a cambios.",
+        "material": "Material", "composition": "Composición", "weight": "Peso",
+        "colors": "Colores", "variants": "{n} variantes",
+    },
+    "ja": {
+        "size_title": "サイズ表",
+        "size_sub": "すべて平置き採寸（単位：cm）。",
+        "size_cols": [["タグ", "サイズ"], ["対象年齢", ""], ["ウエスト", "cm"], ["ヒップ", "cm"], ["丈", "cm"], ["重量", "約"]],
+        "size_foot": "平置き実寸（若干の誤差が生じる場合があります）。",
+        "spec_title": "商品仕様",
+        "spec_sub": "メーカー公表値に基づく仕様です。",
+        "spec_cols": ["項目", "内容"],
+        "spec_foot": "仕様は予告なく変更される場合があります。",
+        "material": "素材", "composition": "組成", "weight": "重量",
+        "colors": "カラー", "variants": "{n}色展開",
+    },
+}
 
 # ------------------------------------------------------------ 品类原型规则
 ARCHETYPES = [
@@ -199,7 +286,9 @@ def parse_features(bullets):
     return feats
 
 
-def build_table(profile):
+def build_table(profile, lang="de"):
+    lb = _TABLE_LABELS.get(str(lang or "de").lower()[:2], _TABLE_LABELS["de"])
+    is_de = str(lang or "de").lower().startswith("de")
     rows_src = profile.get("size_rows") or []
     if rows_src:
         rows = []
@@ -208,40 +297,38 @@ def build_table(profile):
             rows.append([r["size"], r["age"], str(r["waist_cm"]), str(r["hip_cm"]),
                          str(r["length_cm"]), f"{w} g" if w else "–"])
         return {
-            "kind": "size", "title": "Größentabelle",
-            "subtitle": "Alle Maße in cm – gemessen am liegenden Produkt.",
-            "cols": [["Etiketten-", "größe"], ["Alter", ""], ["Bundweite", "cm"],
-                     ["Hüftumfang", "cm"], ["Länge", "cm"], ["Gewicht", "ca."]],
+            "kind": "size", "title": lb["size_title"],
+            "subtitle": lb["size_sub"],
+            "cols": lb["size_cols"],
             "rows": rows,
-            "footnote": "Bundweite = halber Umfang, flach gemessen. Gewicht laut Hersteller.",
+            "footnote": lb["size_foot"],
         }
 
     rows = []
     mat = (profile.get("material") or "").strip()
-    fab = de_text(profile.get("fabric") or "")
+    raw_fab = (profile.get("fabric") or "").strip()
+    fab = de_text(raw_fab) if is_de else raw_fab
     if mat:
-        rows.append(["Material", MATERIAL_DE.get(mat.lower(), de_text(mat))])
+        rows.append([lb["material"], MATERIAL_DE.get(mat.lower(), de_text(mat)) if is_de else mat])
     if fab:
-        rows.append(["Zusammensetzung", fab])
+        rows.append([lb["composition"], fab])
     weights = []
     for c in profile.get("colors") or []:
         if str(c.get("weight_g", "")).strip().isdigit():
             weights.append(int(c["weight_g"]))
     if weights:
         lo, hi = min(weights), max(weights)
-        rows.append(["Gewicht", f"{lo}–{hi} g" if lo != hi else f"{lo} g"])
-    if profile.get("size_rows"):
-        rows.append(["Größen", f"{profile['size_rows'][0]['size']}–{profile['size_rows'][-1]['size']}"])
+        rows.append([lb["weight"], f"{lo}–{hi} g" if lo != hi else f"{lo} g"])
     ncol = len(profile.get("colors") or [])
     if ncol:
-        rows.append(["Farben", f"{ncol} Varianten"])
+        rows.append([lb["colors"], lb["variants"].format(n=ncol)])
     if not rows:
         return None
     return {
-        "kind": "spec", "title": "Produktdetails",
-        "subtitle": "Alle Angaben laut Hersteller.",
-        "cols": ["Merkmal", "Detail"], "rows": rows,
-        "footnote": "Alle Angaben ohne Gewähr.",
+        "kind": "spec", "title": lb["spec_title"],
+        "subtitle": lb["spec_sub"],
+        "cols": lb["spec_cols"], "rows": rows,
+        "footnote": lb["spec_foot"],
     }
 
 
@@ -250,7 +337,7 @@ def _safe_color_file(name: str) -> str:
     return f"colors/{safe}.jpg"
 
 
-def make_plan(profile, main_color=None):
+def make_plan(profile, main_color=None, lang="de"):
     text = " ".join([profile.get("title", ""), profile.get("highlights", ""),
                      " ".join(profile.get("bullets") or [])])
     arch = detect_archetype(text)
@@ -267,7 +354,7 @@ def make_plan(profile, main_color=None):
     mods = ["hero", "trio", "banner"]
     if len(names) >= 3:
         mods.append("colors")
-    table = build_table(profile)
+    table = build_table(profile, lang=lang)
     if table:
         mods.append("table")
 
@@ -315,10 +402,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("profile")
     ap.add_argument("--main-color", default=None)
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU）")
+    ap.add_argument("--lang", default=None, help="语言代码（de/en/fr/it/es/ja，覆盖 --site）")
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    prof = json.loads(Path(a.profile).read_text(encoding="utf-8"))
-    plan = make_plan(prof, a.main_color)
+    prof = json.loads(Path(a.profile).read_text(encoding="utf-8-sig"))
+    eff_lang = (a.lang or (_SITE_TO_LANG.get(a.site.strip().upper(), "de") if a.site else prof.get("lang") or "de")).lower()
+    plan = make_plan(prof, a.main_color, lang=eff_lang)
     txt = json.dumps(plan, ensure_ascii=False, indent=2)
     if a.out:
         out_p = Path(a.out)

@@ -25,6 +25,13 @@ import sys
 import numpy as np
 from PIL import Image
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 MODULES = {
     "header": (970, 600), "overlay": (970, 300), "logo": (600, 180),
     "tile300": (300, 300), "tile220": (220, 220), "sidebar-main": (300, 400),
@@ -155,7 +162,9 @@ def main():
     ap.add_argument("--quality", type=int, default=92)
     a = ap.parse_args()
 
-    tw, th = MODULES[a.module] if a.module else map(int, a.size.lower().split("x"))
+    tw, th = MODULES[a.module] if a.module else (int(v) for v in a.size.lower().split("x"))
+    if tw <= 0 or th <= 0:
+        ap.error(f"--size 宽高必须为正整数，收到：{a.size}")
     with Image.open(a.image) as raw:
         img = raw.convert("RGB")
     if a.watermark == "workbuddy":

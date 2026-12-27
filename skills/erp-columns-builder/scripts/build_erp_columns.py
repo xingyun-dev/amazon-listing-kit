@@ -373,9 +373,16 @@ def main():
             for r in range(2, fs.max_row + 1):
                 sku = fs.cell(r, ski + 1).value
                 if sku:
-                    fval = float(fs.cell(r, fri + 1).value or 0)
-                    if fval < 0:
-                        sys.exit(f"运费表第 {r} 行（SKU={sku}）运费不能为负数：{fval}")
+                    raw_fv = fs.cell(r, fri + 1).value
+                    if raw_fv is None or str(raw_fv).strip() == "":
+                        fval = 0.0
+                    else:
+                        try:
+                            fval = float(raw_fv)
+                        except (TypeError, ValueError):
+                            sys.exit(f"运费表第 {r} 行（SKU={sku}）运费不是有效数字：{raw_fv!r}")
+                    if not math.isfinite(fval) or fval < 0:
+                        sys.exit(f"运费表第 {r} 行（SKU={sku}）运费必须为有限非负数：{fval}")
                     fmap[str(sku).strip()] = fval
         finally:
             fw.close()

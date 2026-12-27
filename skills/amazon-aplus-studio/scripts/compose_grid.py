@@ -31,8 +31,20 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 
 from PIL import Image, ImageDraw
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
 
 from render_type import draw_tracked, hex_rgb, load_font, tracked_width
 
@@ -72,7 +84,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
     args = ap.parse_args()
-    with open(args.spec, encoding="utf-8") as fh:
+    with open(args.spec, encoding="utf-8-sig") as fh:
         sp = json.load(fh)
 
     W, H = sp["size"]
@@ -116,9 +128,13 @@ def main() -> int:
 
     for i, box in enumerate(sp["cells"]):
         x0, y0, x1, y1 = box
-        ins = sp.get("inset", 2)  # 削掉源图每一格边缘 2px，避免带上原来的亮边 / 阴影
-        crop = src.crop((int(x0 * sx) + ins, int(y0 * sy) + ins,
-                         int(x1 * sx) - ins, int(y1 * sy) - ins))
+        ins = max(0, int(sp.get("inset", 2)))  # 削掉源图每一格边缘 2px，避免带上原来的亮边 / 阴影
+        cx0, cy0, cx1, cy1 = int(x0 * sx), int(y0 * sy), int(x1 * sx), int(y1 * sy)
+        if cx1 - cx0 > 2 * ins and cy1 - cy0 > 2 * ins:
+            cx0, cy0, cx1, cy1 = cx0 + ins, cy0 + ins, cx1 - ins, cy1 - ins
+        if cx1 <= cx0 or cy1 <= cy0:
+            raise ValueError(f"第 {i} 格裁剪框无效: {box}")
+        crop = src.crop((cx0, cy0, cx1, cy1))
         cell = cover(crop, int(cw), int(ch))
         px = int(ml + i * (cw + gap))
         canvas.paste(cell, (px, int(cells_y[0])))

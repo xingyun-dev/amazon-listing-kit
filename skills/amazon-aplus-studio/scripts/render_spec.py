@@ -17,15 +17,32 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 
 from PIL import Image, ImageDraw, ImageFont
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
 
 FONT_CANDIDATES = [
     r"C:\Windows\Fonts\seguisb.ttf",
     r"C:\Windows\Fonts\segoeuib.ttf",
     r"C:\Windows\Fonts\arialbd.ttf",
     r"C:\Windows\Fonts\msyhbd.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
 ]
@@ -33,7 +50,12 @@ REG_CANDIDATES = [
     r"C:\Windows\Fonts\segoeui.ttf",
     r"C:\Windows\Fonts\arial.ttf",
     r"C:\Windows\Fonts\msyh.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
 ]
@@ -41,7 +63,12 @@ SERIF_CANDIDATES = [
     r"C:\Windows\Fonts\georgia.ttf",
     r"C:\Windows\Fonts\times.ttf",
     r"C:\Windows\Fonts\msyh.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/Hiragino Sans GB.ttc",
     "/System/Library/Fonts/Supplemental/Georgia.ttf",
+    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
     "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
 ]
@@ -71,11 +98,24 @@ def wrap(draw, text: str, f, max_w: int) -> list[str]:
     words, lines, cur = text.split(), [], ""
     for w in words:
         trial = f"{cur} {w}".strip()
-        if draw.textlength(trial, font=f) <= max_w or not cur:
+        if draw.textlength(trial, font=f) <= max_w:
             cur = trial
-        else:
+            continue
+        if cur:
             lines.append(cur)
+            cur = ""
+        if draw.textlength(w, font=f) <= max_w:
             cur = w
+        else:
+            # 无空格长句（如日文/中文）或超长复合词按字符断行，防止溢出
+            chunk = ""
+            for ch in w:
+                if chunk and draw.textlength(chunk + ch, font=f) > max_w:
+                    lines.append(chunk)
+                    chunk = ch
+                else:
+                    chunk += ch
+            cur = chunk
     if cur:
         lines.append(cur)
     return lines
@@ -286,9 +326,11 @@ def main() -> int:
     ap.add_argument("--editorial", action="store_true", help="编辑风满版参数页（不使用卡片）")
     args = ap.parse_args()
 
-    with open(args.spec, encoding="utf-8") as f:
+    with open(args.spec, encoding="utf-8-sig") as f:
         spec = json.load(f)
     w, h = (int(v) for v in args.size.lower().split("x"))
+    if w <= 0 or h <= 0:
+        ap.error(f"--size 宽高必须为正整数，收到：{args.size}")
     out = args.out or os.path.splitext(args.spec)[0] + ".jpg"
     if args.editorial:
         render_editorial(spec, (w, h), out)

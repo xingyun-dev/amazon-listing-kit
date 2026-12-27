@@ -231,9 +231,9 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
                 return val
         return ""
 
-    def write_row(row, psku_val, r, *, is_parent, is_single, parent_csku, node, img_r, g):
+    def write_row(row, psku_val, r, *, is_parent, is_single, parent_csku, node, img_r, g, fallback_title=""):
         cls = g(r, "分类")
-        title = g_first(r, title_cands, g)
+        title = g_first(r, title_cands, g) or fallback_title
         hl = g_first(r, hl_cands, g)
         desc = g_first(r, desc_cands, g)
         bullets = [g_first(r, list(copy_cols.get(f"bullets_{i}", [])) + [f"五点{i}"], g) for i in range(1, 6)]
@@ -400,6 +400,7 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
                 continue
 
             row = 7 + stats["parents"] + stats["children"] + stats["singles"]
+            p_title = g_first(p, title_cands, g)
             write_row(row, csku, p, is_parent=True, is_single=False, parent_csku="",
                       node=nd, img_r=kids[0], g=g)
             stats["parents"] += 1
@@ -407,7 +408,7 @@ def build_one(product_type, prof, common, rowpos, args, cfg):
                 row = 7 + stats["parents"] + stats["children"] + stats["singles"]
                 kcsku = g(r, "自定义SKU") or g(r, "SKU")
                 write_row(row, kcsku, r, is_parent=False, is_single=False, parent_csku=csku,
-                          node=nd, img_r=r, g=g)
+                          node=nd, img_r=r, g=g, fallback_title=p_title)
                 stats["children"] += 1
 
         if children:

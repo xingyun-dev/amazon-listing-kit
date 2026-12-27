@@ -134,12 +134,16 @@ add("无意义人名地名", [
     "yoreva", "tarts", "takis", "random", "dingsbums", "umoving",
 ])
 
-# 9b) 非德语/非英语的外语词（西/意/法/波/荷/土），德语站无检索价值
-add("外语词", [
+# 9b) 非德语/非英语的外语词（西/意/法/波/荷/土），仅德语站无检索价值
+DE_ONLY_FOREIGN_WORDS = {
     "vliegtuig", "slapen", "giyim", "kadın", "kadin", "ropa", "bolsas", "calcetines",
     "indumenti", "vestiti", "ubrania", "couette", "sottovuoto", "prozniowe", "próżniowe",
     "worki", "sac", "para", "borsa", "con",
-])
+}
+add("外语词", sorted(DE_ONLY_FOREIGN_WORDS))
+
+# 德语站专属：在英语等站点为高频通用词，仅在德语站按竞品品牌剔除
+DE_ONLY_BRAND_COLLISIONS = {"only", "pieces"}
 
 # 10) 无检索价值的填充词（整条只由这些词组成时剔除）
 STOPWORDS = set("""
@@ -158,8 +162,18 @@ _CJK_RE = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")
 
 
 _MATERIAL_PCT_RE = re.compile(
-    r"100\s*%(?!\s*(?:(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|"
-    r"seide|leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|cotton|silk|wool|linen)\b|"
+    r"100\s*%(?!\s*(?:(?:polyester|poliester|poli[eé]ster|poliestere|"
+    r"elasthan|elastan|elastane|elastano|[eé]lasthanne|elastanne|"
+    r"baumwolle|cotton|coton|cotone|algod[oó]n|"
+    r"viskose|viscose|viscosa|polyamid|polyamide|poliamida|poliammide|"
+    r"acryl|polyacryl|acrylique|acrilico|acr[ií]lico|"
+    r"wolle|wool|laine|lana|seide|silk|soie|seta|seda|"
+    r"leinen|linen|lin|lino|lyocell|modal|tencel|rayon|spandex|nylon|"
+    r"kaschmir|cashmere|cachemire|cachemira|"
+    r"hanf|hemp|chanvre|canapa|c[aá][ñn]amo|"
+    r"bambus|bamboo|bambou|bamb[uù]|bambu|"
+    r"leder|leather|cuir|pelle|cuero|pu|polyurethan|polyurethane|polyur[eé]thane|poliuretano|"
+    r"silikon|silicone|edelstahl|stainless|holz|wood|glas|glass|keramik|ceramic)\b|"
     r"ポリエステル|綿|コットン|ナイロン|レーヨン|ウール|シルク|リネン|麻|"
     r"ポリウレタン|スパンデックス|アクリル|カシミヤ|モダール|テンセル|シリコン|ステンレス))",
     re.I,
@@ -174,8 +188,13 @@ def check(phrase, language=None):
     low = p.lower()
     if len(p) > MAX_PHRASE_LEN:
         return "超长（>60 字符）"
+    lang = str(language or "").strip().lower()
+    is_de = (not lang) or lang.startswith("de")
+    is_ja = lang.startswith("ja")
     # 优先匹配违禁规则，确保即使未显式传 language="ja" 也能精准报出日文/多语种违规原因
     for reason, w in RULES:
+        if not is_de and (reason == "外语词" or (reason == "竞品品牌" and w in DE_ONLY_BRAND_COLLISIONS)):
+            continue
         if w in ("100%", "100 %"):
             if _MATERIAL_PCT_RE.search(low):
                 return reason
@@ -187,7 +206,6 @@ def check(phrase, language=None):
             pat = r"(?<![a-zà-öø-ÿœšžÿß0-9])" + re.escape(w) + r"(?![a-zà-öø-ÿœšžÿß0-9])"
             if re.search(pat, low):
                 return reason
-    is_ja = str(language or "").strip().lower().startswith("ja")
     allowed = ALLOWED_CHARS_JA if is_ja else ALLOWED_CHARS
     if not allowed.match(low):
         return "含中文/乱码/非法字符"

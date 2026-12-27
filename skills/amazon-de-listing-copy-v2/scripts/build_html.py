@@ -7,6 +7,13 @@ import json
 import os
 import sys
 
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 CSS = """
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1c2128;--sub:#5b6673;--line:#e3e7ec;
 --blue:#2563eb;--green:#137a55;--green-bg:#eaf7f1;--amber:#9a6700;--amber-bg:#fff6e0}
@@ -53,6 +60,9 @@ function fallbackCopy(txt, msg){
 }
 function escHtml(s){
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escCell(s){
+  return String(s==null?'':s).replace(/[\t\r\n]+/g,' ');
 }
 """
 
@@ -105,7 +115,7 @@ def main():
         COPY_HELPER_JS
         + f"\nconst C={copy_payload};\n"
         + "function copyAll(){const s='父体SKU\\t标题\\t亮点\\n'+"
-        "C.map(d=>d.sku+'\\t'+d.title+'\\t'+d.highlight).join('\\n');"
+        "C.map(d=>escCell(d.sku)+'\\t'+escCell(d.title)+'\\t'+escCell(d.highlight)).join('\\n');"
         "copyText(s,'已复制，可直接粘贴到 Excel');}\n"
     )
     p1 = os.path.join(outdir, "标题亮点.html")
@@ -129,7 +139,7 @@ def main():
         + "s.innerHTML='<h2><span class=\"sku\">'+escHtml(d.sku)+'</span></h2>'+\n"
         + "'<div class=\"bullets\"><div class=\"p\">'+parts.join('<span class=\"sep\">\\n&lt;br&gt;&lt;br&gt;\\n</span>')+'</div></div>';\n"
         + "box.appendChild(s);});\n"
-        + "function copyAll(){const s='父体SKU\\t五点描述\\n'+B.map(d=>d.sku+'\\t'+d.bullets).join('\\n');\n"
+        + "function copyAll(){const s='父体SKU\\t五点描述\\n'+B.map(d=>escCell(d.sku)+'\\t'+escCell(d.bullets)).join('\\n');\n"
         + "copyText(s,'已复制，可直接粘贴到 Excel');}\n"
     )
     p2 = os.path.join(outdir, "五点描述.html")

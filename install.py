@@ -25,6 +25,7 @@
 """
 import argparse
 import ast
+import hashlib
 import json
 import os
 import platform
@@ -36,6 +37,14 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
 
 KIT = Path(__file__).resolve().parent
 KIT_DIR_NAME = "amazon-listing-kit"
@@ -79,7 +88,7 @@ def detect_powershell():
     try:
         r = subprocess.run(
             [exe, "-NoProfile", "-Command", "$PSVersionTable.PSVersion.ToString()"],
-            capture_output=True, text=True, timeout=8,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=8,
         )
         if r.returncode == 0:
             ver = (r.stdout or "").strip()
@@ -587,7 +596,14 @@ def _check_structure():
 FALLBACK_SPEC_TARGETS = (
     "skills/erp-columns-builder/scripts/build_erp_columns.py",
     "skills/erp-product-table-patch-log/scripts/audit_table.py",
+    "skills/amazon-de-pipeline-flash/scripts/solve_title_hl.py",
+    "skills/amazon-de-pipeline-flash/scripts/validate.py",
+    "skills/amazon-de-pipeline-flash/scripts/vendor/pack_250_cells.py",
 )
+_PRICE_REGEX_REQUIRED_TARGETS = {
+    "skills/erp-columns-builder/scripts/build_erp_columns.py",
+    "skills/erp-product-table-patch-log/scripts/audit_table.py",
+}
 
 
 def _extract_fallback_site_specs(py_path):
@@ -609,15 +625,15 @@ def _extract_fallback_site_specs(py_path):
 
 
 def _check_fallback_site_specs():
-    """校验 build_erp_columns.py / audit_table.py 的 _FALLBACK_SITE_SPECS 正则是否与 config/sites/*.json 同步。"""
+    """校验 5 个内置回退脚本的 _FALLBACK_SITE_SPECS 字段是否与 config/sites/*.json 同步。"""
     sites_dir = FLASH_ROOT / "config" / "sites"
-    expected = {}
+    expected_sites = {}
     if sites_dir.is_dir():
         for sf in sorted(sites_dir.glob("*.json")):
             try:
                 sdata = json.loads(sf.read_text(encoding="utf-8"))
                 code = str(sdata.get("code", sf.stem)).upper()
-                expected[code] = str(sdata.get("price_regex", ""))
+                expected_sites[code] = sdata
             except Exception:
                 pass
     drifted = []
@@ -636,15 +652,22 @@ def _check_fallback_site_specs():
         if not isinstance(specs, dict):
             drifted.append({"file": rel, "site": "*", "error": "未找到 _FALLBACK_SITE_SPECS 字典"})
             continue
-        for code, exp_rx in sorted(expected.items()):
+        require_price_rx = rel in _PRICE_REGEX_REQUIRED_TARGETS
+        for code, sdata in sorted(expected_sites.items()):
             entry = specs.get(code)
             if not isinstance(entry, dict):
                 drifted.append({"file": rel, "site": code, "error": f"缺少站点 {code}"})
                 continue
-            got_rx = str(entry.get("price_regex", ""))
-            if got_rx != exp_rx:
-                drifted.append({"file": rel, "site": code, "error": f"price_regex 与 config/sites/{code}.json 不一致"})
-    return {"total": len(FALLBACK_SPEC_TARGETS), "checked": checked, "sites": len(expected), "drifted": drifted}
+            if require_price_rx:
+                got_rx = str(entry.get("price_regex", ""))
+                exp_rx = str(sdata.get("price_regex", ""))
+                if got_rx != exp_rx:
+                    drifted.append({"file": rel, "site": code, "error": f"price_regex 与 config/sites/{code}.json 不一致"})
+                    continue
+            for k, got_val in entry.items():
+                if k in sdata and got_val != sdata[k]:
+                    drifted.append({"file": rel, "site": code, "error": f"{k} 与 config/sites/{code}.json 不一致"})
+    return {"total": len(FALLBACK_SPEC_TARGETS), "checked": checked, "sites": len(expected_sites), "drifted": drifted}
 
 
 MIRROR_PAIRS = (
@@ -973,7 +996,27 @@ def copy_whole_kit(dst, force, dry, reset_config=False):
     return "copied"
 
 
-def uninstall_target(mode, root, label, dry, purge=False):
+def _backup_key(target_key, root):
+    if target_key:
+        return re.sub(r"[^A-Za-z0-9_.-]+", "_", str(target_key))
+    digest = hashlib.sha1(str(root.resolve()).encode("utf-8")).hexdigest()[:8]
+    return f"dest-{digest}"
+
+
+def _list_other_backups(bak_root, current_bak):
+    found = []
+    legacy = bak_root / "口径.yaml.bak"
+    if legacy.is_file() and legacy.resolve() != current_bak.resolve():
+        found.append(legacy)
+    bak_dir = bak_root / "backups"
+    if bak_dir.is_dir():
+        for p in sorted(bak_dir.glob("*.口径.yaml.bak")):
+            if p.resolve() != current_bak.resolve():
+                found.append(p)
+    return found
+
+
+def uninstall_target(mode, root, label, dry, purge=False, target_key=None):
     targets = []
     if mode == "kit":
         if root.exists():
@@ -990,16 +1033,20 @@ def uninstall_target(mode, root, label, dry, purge=False):
         cfg_file = root / "skills" / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
     else:
         cfg_file = root / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
-    bak_file = Path.home() / f".{KIT_DIR_NAME}" / "口径.yaml.bak"
+    bak_root = Path.home() / f".{KIT_DIR_NAME}"
+    bak_key = _backup_key(target_key, root)
+    bak_file = bak_root / "backups" / f"{bak_key}.口径.yaml.bak"
     if dry:
         print(f"[{label}] 将删除以下路径（--dry-run，未实际删除）:")
         for t in targets:
             print("  -", t)
-        if cfg_file.is_file():
-            if purge:
+        if purge:
+            if cfg_file.is_file():
                 print(f"  - 同时删除用户配置（--purge）: {cfg_file}")
-            else:
-                print(f"  - 默认备份保留用户配置 -> {bak_file}")
+            if bak_file.is_file():
+                print(f"  - 同时删除该目标历史备份（--purge）: {bak_file}")
+        elif cfg_file.is_file():
+            print(f"  - 默认备份保留用户配置 -> {bak_file}")
         return 0
     if cfg_file.is_file() and not purge:
         bak_file.parent.mkdir(parents=True, exist_ok=True)
@@ -1009,10 +1056,23 @@ def uninstall_target(mode, root, label, dry, purge=False):
     for t in targets:
         shutil.rmtree(t)
         print("  已删除:", t)
-    if cfg_file.exists() is False and bak_file.is_file() and not purge:
+    if purge:
+        removed_bak = False
+        if bak_file.is_file():
+            bak_file.unlink()
+            removed_bak = True
+            print("  已删除备份:", bak_file)
+        others = _list_other_backups(bak_root, bak_file)
+        bak_note = "与该目标备份" if removed_bak else ""
+        if others:
+            other_names = ", ".join(p.name for p in others)
+            print(f"[{label}] 卸载完成（共删除 {len(targets)} 项，已清除当前目标用户配置{bak_note}；另保留其他备份: {other_names}）")
+        else:
+            print(f"[{label}] 卸载完成（共删除 {len(targets)} 项，已彻底清除用户配置{bak_note}）")
+    elif cfg_file.exists() is False and bak_file.is_file():
         print(f"[{label}] 卸载完成（共删除 {len(targets)} 项；用户配置已保留于 {bak_file}，重装时可手动拷回；如需彻底清除请加 --purge）")
     else:
-        print(f"[{label}] 卸载完成（共删除 {len(targets)} 项{'，已彻底清除用户配置' if purge else ''}）")
+        print(f"[{label}] 卸载完成（共删除 {len(targets)} 项）")
     return 0
 
 
@@ -1066,10 +1126,10 @@ def main():
                 root = (dest_path / KIT_DIR_NAME) if mode == "kit" else dest_path
             else:
                 root = root_fn()
-            return uninstall_target(mode, root, label, a.dry_run, purge=a.purge)
+            return uninstall_target(mode, root, label, a.dry_run, purge=a.purge, target_key=a.target)
         if a.dest:
             dst = Path(a.dest).expanduser().resolve() / KIT_DIR_NAME
-            return uninstall_target("kit", dst, "自定义工作区", a.dry_run, purge=a.purge)
+            return uninstall_target("kit", dst, "自定义工作区", a.dry_run, purge=a.purge, target_key=None)
         print("[错误] --uninstall 需要配合 --target <平台> 或 --dest <目录>", file=sys.stderr)
         return 2
     if a.target:

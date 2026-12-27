@@ -2,11 +2,48 @@
 """把各品类关键词清单与 250 词分组，按行回填到产品表（按表头名定位 关键词 / 250词，无则追加表尾）。"""
 import argparse
 import csv
+import importlib.util
 import os
 import re
 import shutil
+import sys
+from pathlib import Path
 
 import openpyxl
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+_SITE_TO_LANG = {
+    "DE": "de", "US": "en", "UK": "en", "GB": "en", "CA": "en", "AU": "en",
+    "FR": "fr", "IT": "it", "ES": "es", "JP": "ja",
+}
+
+
+def _resolve_lang(site=None, lang=None):
+    if lang and str(lang).strip():
+        return str(lang).strip().lower()
+    if site and str(site).strip():
+        code = str(site).strip().upper()
+        return _SITE_TO_LANG.get(code, "de")
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "lib" / "site_profile.py", here.parent.parent / "lib" / "site_profile.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-pipeline-flash" / "scripts" / "lib" / "site_profile.py")
+    for p in candidates:
+        if p.is_file():
+            try:
+                spec = importlib.util.spec_from_file_location("_flash_site_profile", str(p))
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                return str(mod.load_site_profile(site=site).get("language", "de")).lower()
+            except Exception:
+                break
+    return "de"
 
 # 默认批次根目录：通过环境变量 DE_PIPELINE_BASE 或 CLI --base 指定
 BASE = os.environ.get("DE_PIPELINE_BASE") or ""
@@ -50,7 +87,8 @@ def load_map_csv(base, clean_dir, supp_dir, map_csv=""):
     return mapping
 
 
-def load_words(label, folder):
+def load_words(label, folder, lang="de"):
+    is_ja = str(lang or "de").strip().lower().startswith("ja")
     kw_path = os.path.join(folder, f"{label}_gjc.txt")
     with open(kw_path, encoding="utf-8-sig") as fh:
         words = [l.strip() for l in fh if l.strip()]
@@ -65,7 +103,8 @@ def load_words(label, folder):
             s = str(row[0]).strip()
             sl = s.lower()
             if (not s or "250词" in s or "字节" in s or "关键词" in s
-                    or "<=249" in sl or "bytes" in sl or _CJK_RE.search(s)):
+                    or "<=249" in sl or "<=500" in sl or "bytes" in sl
+                    or (not is_ja and _CJK_RE.search(s))):
                 continue
             cells.append(s)
     finally:
@@ -75,12 +114,15 @@ def load_words(label, folder):
 
 def main():
     ap = argparse.ArgumentParser(description="把各品类关键词与 250 词回填到产品表")
+    ap.add_argument("--site", default=None, help="亚马逊站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml 或 DE）")
+    ap.add_argument("--lang", default=None, help="语言代码（覆盖 --site，JP/ja 保留日文汉字行）")
     ap.add_argument("--base", default=BASE, help="批次根目录（默认读 DE_PIPELINE_BASE）")
     ap.add_argument("--clean-dir", default="", help="合规版词池目录（默认 <base>/250词_合规版_字节版）")
     ap.add_argument("--supp-dir", default="", help="补词版词池目录（默认 <base>/250词_合规版_补词_字节版）")
     ap.add_argument("--backup-dir", default="", help="备份目录（默认 <base>/_backup_关键词回填）")
     ap.add_argument("--map-csv", default="", help="SKU->品类 映射 CSV（列：SKU,品类,词源）")
     args = ap.parse_args()
+    lang = _resolve_lang(site=args.site, lang=args.lang)
 
     base = args.base
     if not base or not os.path.isdir(base):
@@ -111,7 +153,7 @@ def main():
         if not folder or not os.path.isdir(folder):
             print(f"[SKIP] {name}（词源目录不存在：{folder}）", flush=True)
             continue
-        words, cells = load_words(label, folder)
+        words, cells = load_words(label, folder, lang=lang)
         if not words or not cells:
             print(f"[SKIP] {name}（{label} 词池或 250词 为空：words={len(words)}, cells={len(cells)}）", flush=True)
             continue

@@ -22,6 +22,7 @@ import csv
 import io
 import json
 import os
+import re
 import sys
 import warnings
 
@@ -67,6 +68,11 @@ def first_sku(path):
     return ''
 
 
+def _sanitize_filename_part(s):
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", str(s or "").strip())
+    return cleaned.strip(" .") or "unnamed"
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--folder', required=True)
@@ -92,8 +98,8 @@ def main():
     for old, short in spec.items():
         p = os.path.join(folder, old)
         ext = os.path.splitext(old)[1]
-        plan.append({'old': old, 'short': str(short).strip(), 'ext': ext,
-                     'exists': os.path.exists(p), 'sku': first_sku(p) if os.path.exists(p) else ''})
+        plan.append({'old': old, 'short': _sanitize_filename_part(short), 'ext': ext,
+                     'exists': os.path.exists(p), 'sku': _sanitize_filename_part(first_sku(p)) if os.path.exists(p) else ''})
 
     # 目标名冲突 → 追加 SKU（再冲突则追加递增序号，保证绝对唯一不覆盖）
     used = {}

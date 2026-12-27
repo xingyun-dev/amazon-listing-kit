@@ -41,6 +41,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 HERE = Path(__file__).resolve().parent
 VENDOR = HERE / "vendor"
 PY = sys.executable
@@ -298,7 +306,7 @@ def main():
         rc, out, secs = run_cmd(cmd)
         try:
             res = json.loads(Path(jf).read_text(encoding="utf-8"))
-            det = "模板 %d父/%d子 ↔ 源表 %d父/%d子（空壳行 %d 豁免）" % (
+            det = "模板 %d父/%d子 <-> 源表 %d父/%d子（空壳行 %d 豁免）" % (
                 res["tpl_parents"], res["tpl_children"], res["exp_parents"],
                 res["exp_children"], res.get("skipped_summary_rows", 0))
             if not res["ok"]:
