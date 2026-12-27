@@ -4,6 +4,13 @@
 主对话只收一行摘要，不收明细。"""
 import argparse, json, re, sys
 from pathlib import Path
+
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 import openpyxl
 from lib.common import (load_cfg, tpl_fingerprint, cache_get, cache_set,
                         norm_api, build_header_map, read_rows)

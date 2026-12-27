@@ -22,6 +22,13 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 try:
     from openpyxl import load_workbook
 except ImportError:

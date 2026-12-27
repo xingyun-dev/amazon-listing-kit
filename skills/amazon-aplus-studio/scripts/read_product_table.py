@@ -219,11 +219,12 @@ def extract(xlsx: str | Path, parent: str) -> dict:
 
 
 if __name__ == "__main__":
-    if hasattr(sys.stdout, "reconfigure"):
-        try:
-            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
+    for _s in (sys.stdout, sys.stderr):
+        if hasattr(_s, "reconfigure"):
+            try:
+                _s.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     ap = argparse.ArgumentParser(description="从 ERP 产品表提取 A+ 所需事实 JSON")
     ap.add_argument("xlsx")
     ap.add_argument("--parent", required=True)

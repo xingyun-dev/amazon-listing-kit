@@ -25,6 +25,13 @@ import os
 import subprocess
 import sys
 
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 IS_WIN = os.name == "nt"
 if IS_WIN:
     import ctypes

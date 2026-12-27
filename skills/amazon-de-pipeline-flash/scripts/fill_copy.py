@@ -10,11 +10,19 @@ Usage:
       [--backup-dir <备份目录>] [--out-dir <输出目录>] [--strict]
 """
 import os
+import sys
 import glob
 import json
 import shutil
 import argparse
 import collections
+
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 import openpyxl
 from lib.copy_rules import (
     COPY_COLS, KW_COLS, TITLE_LO, TITLE_MAX, HL_LO, HL_MAX, BULLET_LO,

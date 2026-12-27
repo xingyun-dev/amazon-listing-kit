@@ -6,10 +6,18 @@ Usage:
       --out-md <合规体检报告.md> --out-html <合规体检报告.html> [--batch 261223DE] [--notes <备注文件>]
 """
 import os
+import sys
 import json
 import argparse
 import collections
 import datetime
+
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 from lib.copy_rules import TITLE_MAX, HL_MAX, B250_MAX, get_site_copy_spec
 
 LEVEL_ORDER = {"BLOCKER": 0, "WARN": 1, "INFO": 2}

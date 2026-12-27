@@ -23,6 +23,13 @@ import sys
 import zipfile
 import xml.etree.ElementTree as ET
 
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 sys.path.insert(0, __file__.rsplit('\\', 1)[0].rsplit('/', 1)[0])
 from red_cols import red_dxf_ids, sheet_path_from_wb, resolve_template_sheet  # noqa: E402
 

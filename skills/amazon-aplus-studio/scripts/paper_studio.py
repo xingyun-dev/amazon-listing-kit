@@ -11,7 +11,15 @@ from __future__ import annotations
 
 import math
 import os
+import sys
 from pathlib import Path
+
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 

@@ -597,6 +597,12 @@ def assert_filled(path, sheet=None, label_row=3, api_row=4, first_row=6, include
 
 
 if __name__ == "__main__":
+    for _s in (sys.stdout, sys.stderr):
+        if hasattr(_s, "reconfigure"):
+            try:
+                _s.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     import argparse, json
     ap = argparse.ArgumentParser(description="填表器写后静态断言（支持多站点）")
     ap.add_argument("files", nargs="+", help="模板 .xlsm 文件")

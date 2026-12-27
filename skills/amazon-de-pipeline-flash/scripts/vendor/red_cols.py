@@ -17,6 +17,13 @@
 import sys, re, json, zipfile, argparse
 import xml.etree.ElementTree as ET
 
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 NS_MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 NS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 NS_PKG_REL = 'http://schemas.openxmlformats.org/package/2006/relationships'

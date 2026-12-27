@@ -13,10 +13,18 @@ Usage:
       [--pattern "product_*_03_列.xlsx"] [--exclude "_备份_"] [--roots "hose,rock,bluse"] [--batch 261223DE]
 """
 import os
+import sys
 import glob
 import json
 import argparse
 import collections
+
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 from lib.copy_rules import (
     TITLE_MAX, TITLE_LO, HL_MAX, HL_LO, B250_MAX, B250_LO, TITLE_REPEAT_MAX,
     TIME_WORDS, SUBJ_WORDS, BRAND_WORDS, FUNC_WORDS, BAD_TITLE_CHARS, SIZE_SYSTEM_RE,

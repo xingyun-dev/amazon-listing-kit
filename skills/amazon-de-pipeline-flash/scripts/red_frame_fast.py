@@ -23,6 +23,13 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 VENDOR = os.path.join(HERE, 'vendor')
 BATCH_PS1 = os.path.join(VENDOR, 'red_frame_batch.ps1')

@@ -6,10 +6,18 @@ Usage:
       [--pattern "product_*_03_列.xlsx"] [--exclude "_备份_,_KW扩词版"] [--json-out <x.json>] [--batch 261223DE]
 """
 import os
+import sys
 import glob
 import json
 import argparse
 import collections
+
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 from lib.copy_rules import (
     CFG, TITLE_LO, TITLE_MAX, HL_LO, HL_MAX, BULLET_LO, B250_LO, B250_MAX,
     check_title, check_hl, check_bullets, collect_links, read_table, header_map,

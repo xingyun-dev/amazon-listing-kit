@@ -4,6 +4,13 @@
 一批一调用，不再每批重写脚本。"""
 import argparse, re, sys, json, collections
 from pathlib import Path
+
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        try:
+            _s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 import openpyxl
 from lib.common import load_cfg, norm_api, build_header_map, color_family_of
 from lib.patch_xlsm import fill_sheet
