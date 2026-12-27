@@ -20,4 +20,4 @@ python install.py --target workbuddy             # WorkBuddy：装到 ~/.workbud
 python install.py --dest D:\work\my-agent        # Codex / Antigravity / 豆包：整包拷到工作区，让 agent 读 AGENTS.md
 ```
 
-当前状态：**v1.1.5（亚马逊多站点通用开源版）**。新手请直接看 `使用指南_小白版.md`，更新记录见 `CHANGELOG.md`。
+当前状态：**v1.0.0（亚马逊多站点通用开源版）**。新手请直接看 `使用指南_小白版.md`，更新记录见 `CHANGELOG.md`。

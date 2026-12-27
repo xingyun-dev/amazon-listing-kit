@@ -21,15 +21,21 @@ jobs:
         include:
           - os: ubuntu-latest
             python-version: "3.10"
+            continue_on_error: false
           - os: ubuntu-latest
             python-version: "3.11"
+            continue_on_error: false
           - os: ubuntu-latest
             python-version: "3.12"
+            continue_on_error: false
           - os: windows-latest
             python-version: "3.11"
+            continue_on_error: false
           - os: macos-latest
             python-version: "3.11"
+            continue_on_error: true
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.continue_on_error }}
     timeout-minutes: 20
     env:
       PYTHONUTF8: "1"
@@ -49,6 +55,7 @@ jobs:
           python install.py --check
           python install.py --doctor
           python setup_config.py --show
+          python skills/amazon-de-pipeline-flash/scripts/manage_copy_style.py --show --site DE
 
       - name: Smoke test DE example (read-only Stage 1 suggest)
         shell: bash

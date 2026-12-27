@@ -32,6 +32,15 @@ An **AI-driven, fully local listing pipeline for multi-marketplace Amazon seller
 >
 > UK note: listings shipped to Northern Ireland (BT postcodes) still fall under EU GPSR via the Windsor Framework.
 
+## Key capabilities
+
+- **9-marketplace config architecture**: driven by `config/sites/<SITE>.json` (DE battle-tested; US/UK/FR/IT/ES/JP/CA/AU generic support with first-run template probing).
+- **Universal ERP intake & auto-renaming**: adapts third-party ERP headers, plain numeric prices, and parentless SPU sheets via `adapt_erp.py`; automatically renames raw numeric/timestamp product files to short Chinese names with a rename log and stages them under `待上架\` before Stage 1.
+- **Customizable Listing generation logic**: shows a one-screen Chinese summary card before Step 4 copywriting with 3 choices (default / tweak / rewrite from your template). Uses three-layer config stacking (`copy_style.default.json` → persistent gitignored `copy_style.local.json` → per-batch `--style` override) and two-layer guardrails: house-style rules are 100% customizable, while Amazon official hard redlines stay locked (`exit 2`) unless explicitly acknowledged (`--ack-risk`, downgraded to `WARN`).
+- **250-byte search-term compliance**: `pack_250_cells.py` enforces compliance filtering by default (logging filtered terms in a dedicated sheet) and packs up to 249B (500B for JP).
+- **Two-mode main-image filling**: choose `probe` (auto white-background model-photo scoring) or 0-second `original` direct fill from `代理链接 1..9` (`--start-pos 1..9` with automatic non-empty fallback).
+- **5-check pure-Python delivery gate**: cross-platform `standard` tier catches pricing, SKU collisions, GPSR emails, parent-child mismatch, invalid enums, and file locks before upload.
+
 ## Quick start (3 steps)
 
 1. **Download and unzip.** Get the latest `amazon-listing-kit.zip` from [Releases](https://github.com/xingyun-dev/amazon-listing-kit/releases/latest) and unzip it to a fixed folder.
@@ -49,13 +58,13 @@ Want to practice first? Use the fictional demo sheets in [`examples/`](examples/
 | Path | Purpose |
 |---|---|
 | `AGENTS.md` | Universal entry for AI agents (orchestration rules, 10 iron rules, 14 pipeline nodes) |
-| `install.py` | Cross-platform installer and health check (`--check`, `--doctor`, `--target ...`, `--uninstall` keeps `口径.yaml` backup by default, add `--purge` to remove) |
+| `install.py` | Cross-platform installer and health check (`--check`, `--doctor`, `--target ...`, `--uninstall` keeps `口径.yaml` and `copy_style.local.json` backups by default, add `--purge` to remove) |
 | `setup_config.py` | Interactive store configuration wizard (`--non-interactive --site ...` for agents) |
-| `skills/` | 16 skills; main orchestrator `amazon-de-pipeline-flash` holds scripts, `config/口径.yaml` (single source of truth) and `config/sites/*.json` (9 marketplace profiles) |
+| `skills/` | 16 skills; main orchestrator `amazon-de-pipeline-flash` holds scripts, `config/口径.yaml` (single source of truth), `config/copy_style.default.json` and `config/sites/*.json` (9 marketplace profiles) |
 | `examples/` | 100% fictional offline demo sheets (DE, US, third-party ERP, non-apparel) |
 | `templates/` | Standard product sheet template |
-| `tests/` | Standalone `unittest` regression suite |
-| `.github/workflows/` | `doctor.yml` (CI on Ubuntu + Windows) and `release.yml` (tag-triggered release) |
+| `tests/` | Standalone `unittest` regression suite (27 tests) |
+| `.github/workflows/` | `doctor.yml` (Ubuntu + Windows + macOS), `release.yml` (tag-triggered release), and `cloud-e2e.yml` (clean release-ZIP end-to-end test) |
 
 > **Naming note**: directories named `skills/amazon-de-*` keep their historical names for backward compatibility. They already support all 9 marketplaces (DE/US/UK/FR/IT/ES/JP/CA/AU); a unified rename is planned for v2.
 

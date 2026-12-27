@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""amazon-listing-kit v1.1 回归测试（纯标准库 unittest，跨平台，零 scipy 依赖）。
+"""amazon-listing-kit 全量回归测试（纯标准库 unittest，跨平台，零 scipy 依赖）。
 
 运行方式（包根目录）：
   python -m unittest discover -s tests -v
