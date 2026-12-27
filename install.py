@@ -701,10 +701,25 @@ def _check_mirrors():
     return {"total": len(MIRROR_PAIRS), "ok": len(MIRROR_PAIRS) - len(drifted), "drifted": drifted}
 
 
-FORBIDDEN_XLSX_TERMS = (
-    "YBEBEWE", "xdh.tech", "Mengyei61127", "WHT26",
-    "192.3.126.45", "HAY261116016", "XQM260714001",
+# 脱敏黑名单改为 SHA-256[:16] 哈希集合，避免在公开源码中保留明文敏感词
+_FORBIDDEN_TOKEN_HASHES = frozenset({
+    "7802d45458c05cab",
+    "b8d1ffff9e44ad0b",
+    "ef6e8fe70be24f93",
+    "7067fd3cf647dcd3",
+    "a2a64e384600164c",
+    "ce6418ca4ce6d5bb",
+    "c4ef0cee33f8218b",
+})
+_REAL_EMAIL_RE = re.compile(r"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}")
+_ALLOWED_EMAIL_DOMAINS = (
+    "@example.com", "@example.org", "@example.net", "@yourdomain.com",
 )
+_PUBLIC_IP_URL_RE = re.compile(r"https?://(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?(?:/|\b)")
+_SAFE_IP_PREFIXES = (
+    "127.", "10.", "192.168.", "192.0.2.", "198.51.100.", "203.0.113.", "0.",
+)
+_TOKEN_RE = re.compile(r"[a-z0-9._-]{4,}")
 TOP_LEVEL_DOCS = (
     "README.md",
     "README.en.md",
@@ -719,6 +734,7 @@ TOP_LEVEL_DOCS = (
 
 def _check_sanitization_and_naming():
     """检查 examples/*.xlsx 与 templates/*.xlsx 原始 XML 脱敏残留，以及顶层文档是否意外出现旧包名。"""
+    import hashlib
     xlsx_hits = []
     xlsx_checked = 0
     for sub in ("examples", "templates"):
@@ -737,9 +753,26 @@ def _check_sanitization_and_naming():
                             continue
                         txt = zf.read(nm).decode("utf-8", errors="ignore")
                         low = txt.lower()
-                        for term in FORBIDDEN_XLSX_TERMS:
-                            if term.lower() in low:
-                                xlsx_hits.append({"file": rel, "part": nm, "term": term})
+                        hit_hashes = set()
+                        for tok in _TOKEN_RE.findall(low):
+                            cands = [tok]
+                            if len(tok) > 5:
+                                cands.append(tok[:5])
+                            if "." in tok:
+                                segs = tok.split(".")
+                                for i in range(len(segs) - 1):
+                                    cands.append(segs[i] + "." + segs[i + 1])
+                            for c in cands:
+                                h = hashlib.sha256(c.encode("utf-8")).hexdigest()[:16]
+                                if h in _FORBIDDEN_TOKEN_HASHES and h not in hit_hashes:
+                                    hit_hashes.add(h)
+                                    xlsx_hits.append({"file": rel, "part": nm, "term": f"命中脱敏黑名单哈希({h})"})
+                        for em in sorted(set(_REAL_EMAIL_RE.findall(low))):
+                            if not em.endswith(_ALLOWED_EMAIL_DOMAINS):
+                                xlsx_hits.append({"file": rel, "part": nm, "term": f"含疑似真实邮箱({em})"})
+                        for ip in sorted(set(_PUBLIC_IP_URL_RE.findall(low))):
+                            if not ip.startswith(_SAFE_IP_PREFIXES):
+                                xlsx_hits.append({"file": rel, "part": nm, "term": f"含疑似公网IP链接({ip})"})
             except Exception as exc:
                 xlsx_hits.append({"file": rel, "part": "<zip>", "term": f"读取失败: {exc}"})
 
