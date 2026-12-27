@@ -107,7 +107,10 @@ add("绝对化或排名", [
 
 # 6) 促销 / 价格 / 免费 / 库存紧迫
 add("促销价格词", [
-    "gratis", "kostenlos", "gutschein", "rabatt", "sale", "angebot", "ausverkauf",
+    "gratis", "kostenlos", "kostenlose", "kostenloser", "kostenloses", "kostenlosen",
+    "kostenfrei", "kostenfreie", "kostenfreier", "kostenfreies", "kostenfreien",
+    "versandkostenfrei", "versandkostenfreie", "versandkostenfreier",
+    "gutschein", "rabatt", "sale", "angebot", "ausverkauf",
     "black friday", "cyber monday", "prime day", "aktion", "sparen", "preis",
     "preisfehler", "fehlerpreis", "schnäppchen", "schnaeppchen",
     # EN / FR / IT / ES / JA

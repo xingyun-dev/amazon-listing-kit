@@ -492,6 +492,75 @@ class V11RegressionTests(unittest.TestCase):
             blen = len(c.encode("utf-8"))
             self.assertLessEqual(blen, 500, f"JP cell exceeds 500B ({blen}B): {c!r}")
 
+    def test_10_compliance_promo_inflections_and_pack_default_filter(self):
+        # 10a) compliance_rules 拦截德语促销变格且放行正常词
+        import importlib.util
+        cr_path = REPO / "skills" / "amazon-de-250-words-backfill" / "scripts" / "compliance_rules.py"
+        spec = importlib.util.spec_from_file_location("_test_cr", str(cr_path))
+        cr = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cr)
+        for bad_kw in ("damen tshirt kostenloser versand", "kostenlose lieferung", "versandkostenfrei shirt"):
+            self.assertEqual(cr.check(bad_kw, language="de"), "促销价格词", f"Expected promo block for {bad_kw!r}")
+        self.assertIsNone(cr.check("damen tshirt baumwolle", language="de"))
+
+        # 10b) pack_250_cells 默认启用合规过滤，剔除品牌词/促销变格/单字母残词
+        demo_rev = REPO / "examples" / "02_反查词表与250词示例" / "ReverseASIN_演示_TShirt.xlsx"
+        out_filtered = self.tmp / "demo02_filtered.xlsx"
+        p_def = run_py([
+            FLASH_VENDOR / "pack_250_cells.py",
+            "--site", "DE", "--xlsx", demo_rev, "--out", out_filtered,
+            "--dedup-root", "--strip-colors-sizes",
+        ])
+        self.assertEqual(p_def.returncode, 0, f"pack_250_cells default failed: {p_def.stdout}\n{p_def.stderr}")
+        wb = openpyxl.load_workbook(out_filtered, data_only=True)
+        try:
+            self.assertIn("合规剔除", wb.sheetnames)
+            blocked_terms = {
+                str(wb["合规剔除"].cell(r, 1).value or "").strip().lower()
+                for r in range(2, wb["合规剔除"].max_row + 1)
+                if wb["合规剔除"].cell(r, 1).value
+            }
+            self.assertIn("nike damen tshirt", blocked_terms)
+            self.assertIn("damen tshirt kostenloser versand", blocked_terms)
+            self.assertTrue(any("t shirt" in t for t in blocked_terms), f"Missing stray-letter block: {blocked_terms}")
+
+            st_text = " ".join(
+                str(wb["250词"].cell(r, 1).value or "").lower()
+                for r in range(1, wb["250词"].max_row + 1)
+            )
+            kw_text = " ".join(
+                str(wb["回填关键词"].cell(r, 2).value or "").lower()
+                for r in range(2, wb["回填关键词"].max_row + 1)
+            )
+            for forbidden in ("nike", "kostenloser", "versand"):
+                self.assertNotIn(forbidden, st_text, f"{forbidden!r} leaked into 250词: {st_text}")
+                self.assertNotIn(forbidden, kw_text, f"{forbidden!r} leaked into 回填关键词: {kw_text}")
+            for r in range(1, wb["250词"].max_row + 1):
+                val = str(wb["250词"].cell(r, 1).value or "")
+                if val:
+                    self.assertLessEqual(len(val.encode("utf-8")), 249)
+        finally:
+            wb.close()
+
+        # 10c) --no-compliance 逃生开关兼容旧行为
+        out_raw = self.tmp / "demo02_nocomp.xlsx"
+        p_raw = run_py([
+            FLASH_VENDOR / "pack_250_cells.py",
+            "--site", "DE", "--xlsx", demo_rev, "--out", out_raw,
+            "--dedup-root", "--strip-colors-sizes", "--no-compliance",
+        ])
+        self.assertEqual(p_raw.returncode, 0, f"pack_250_cells --no-compliance failed: {p_raw.stdout}\n{p_raw.stderr}")
+        wb_raw = openpyxl.load_workbook(out_raw, data_only=True)
+        try:
+            self.assertNotIn("合规剔除", wb_raw.sheetnames)
+            raw_st = " ".join(
+                str(wb_raw["250词"].cell(r, 1).value or "").lower()
+                for r in range(1, wb_raw["250词"].max_row + 1)
+            )
+            self.assertIn("nike", raw_st)
+        finally:
+            wb_raw.close()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

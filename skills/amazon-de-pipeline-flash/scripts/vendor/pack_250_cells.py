@@ -76,6 +76,24 @@ def _load_site_profile(site=None):
     return dict(_FALLBACK_SITE_SPECS[code])
 
 
+def _load_compliance_check():
+    """加载同包内的 compliance_rules.check；找不到时打印 WARN 并返回 None。"""
+    here = Path(__file__).resolve()
+    candidates = [here.parent / "compliance_rules.py"]
+    if len(here.parents) > 2:
+        candidates.append(here.parents[2] / "amazon-de-250-words-backfill" / "scripts" / "compliance_rules.py")
+    if len(here.parents) > 3:
+        candidates.append(here.parents[3] / "amazon-de-250-words-backfill" / "scripts" / "compliance_rules.py")
+    for p in candidates:
+        if p.is_file():
+            spec = importlib.util.spec_from_file_location("_backfill_compliance_rules", str(p))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return getattr(mod, "check", None)
+    print("[WARN] 未找到 compliance_rules.py，独立模式跳过内置合规过滤。", file=sys.stderr)
+    return None
+
+
 _LANG = "de"
 _SITE_CODE = "DE"
 
@@ -691,6 +709,8 @@ def main():
                     help="词池字节闸：打包后实际可入格字节低于此值直接退出并提示补词（默认随站点动态联动：DE=230 / JP=420，0=关闭）")
     ap.add_argument("--allow-short", action="store_true",
                     help="用户已拍板接受低于字节闸的短格时放行字节闸（默认模式同时将删短格下限降为 0 并写入说明页）")
+    ap.add_argument("--no-compliance", action="store_true",
+                    help="跳过内置 compliance_rules.check 合规过滤（默认启用，剔除项记入『合规剔除』sheet；仅用于已上游清洗或调试场景）")
     args = ap.parse_args()
 
     prof = _load_site_profile(args.site)
@@ -707,6 +727,25 @@ def main():
     terms = load_terms(args.src)
     if not terms:
         raise SystemExit("词表为空: %s" % args.src)
+    compliance_blocked = []
+    if not args.no_compliance:
+        check_fn = _load_compliance_check()
+        if check_fn is not None:
+            kept = []
+            for it in terms:
+                reason = check_fn(it["kw"], language=_LANG)
+                if reason:
+                    compliance_blocked.append([it["kw"], reason, int(it.get("vol") or 0), it.get("source") or ""])
+                else:
+                    kept.append(it)
+            terms = kept
+            if compliance_blocked:
+                preview = " / ".join(f"{r[0]}({r[1]})" for r in compliance_blocked[:8])
+                if len(compliance_blocked) > 8:
+                    preview += f" 等共 {len(compliance_blocked)} 条"
+                print(f"合规过滤：拦截 {len(compliance_blocked)} 条（{preview}）")
+            if not terms:
+                raise SystemExit("合规过滤后无可用词条（已拦截 %d 条），请检查词表或补充合规词" % len(compliance_blocked))
     # 词池归一化：严格保留 für / mit / for
     terms, audit = apply_normalize(terms)
 
@@ -719,6 +758,10 @@ def main():
     min_bytes = (args.min_bytes if args.min_bytes is not None
                  else (0 if (args.dedup_root or args.allow_short) else default_min_cell))
     extra_notes = []
+    if args.no_compliance:
+        extra_notes.append(("合规过滤", "已通过 --no-compliance 显式关闭"))
+    else:
+        extra_notes.append(("合规过滤", f"默认启用（compliance_rules.check，拦截 {len(compliance_blocked)} 条）"))
     if excl_roots:
         extra_notes.append(("排除词根数", "%d 个（来源 --exclude-text）" % len(excl_roots)))
 
@@ -831,6 +874,10 @@ def main():
 
     add_table_sheet(wb, "规范化", ["原词形", "规范后", "处理", "说明", "月搜索量"], audit,
                     [44, 40, 12, 40, 10], wrap_cols=(1, 2, 4))
+
+    if compliance_blocked:
+        add_table_sheet(wb, "合规剔除", ["原词", "剔除原因", "月搜索量", "来源"], compliance_blocked,
+                        [46, 22, 10, 14], wrap_cols=(1,))
 
     if short_cells:
         add_table_sheet(wb, "删短格", ["格字节数", "词数", "被删格内的词（仍在回填关键词）"],
