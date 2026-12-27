@@ -52,10 +52,11 @@ CFG_PATH = FLASH_DIR / "config" / "口径.yaml"
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 try:
-    from lib.site_profile import get_site_code, load_site_profile
+    from lib.site_profile import get_site_code, load_site_profile, _strip_json_comments
 except Exception:
     get_site_code = None
     load_site_profile = None
+    _strip_json_comments = None
 
 AUDIT_SCRIPT = SKILLS_ROOT / "erp-product-table-patch-log" / "scripts" / "audit_table.py"
 MERGE_SCRIPT = SKILLS_ROOT / "amazon-variation-link-merging" / "scripts" / "merge_variation_links.py"
@@ -69,8 +70,16 @@ def load_pricing_defaults():
         return defaults
     try:
         with open(CFG_PATH, "r", encoding="utf-8-sig") as fh:
-            raw = "\n".join(ln for ln in fh.read().splitlines() if not ln.lstrip().startswith("#"))
-        cfg = json.loads(raw)
+            raw = fh.read()
+        try:
+            cfg = json.loads(raw)
+        except json.JSONDecodeError:
+            cleaned = (
+                _strip_json_comments(raw)
+                if _strip_json_comments is not None
+                else "\n".join(ln for ln in raw.splitlines() if not ln.lstrip().startswith("#"))
+            )
+            cfg = json.loads(cleaned)
         p = cfg.get("定价", {})
         if "比例" in p:
             defaults["ratio"] = float(p["比例"])
@@ -80,8 +89,8 @@ def load_pricing_defaults():
             defaults["tail"] = float(p["尾数"])
         if "运费" in p:
             defaults["freight"] = float(p["运费"])
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"[警告] 解析 {CFG_PATH} 定价默认值失败（{exc}），将回退默认参数 {defaults}", file=sys.stderr)
     return defaults
 
 
@@ -351,6 +360,17 @@ def main():
     )
     if not files:
         print(f"[错误] 目录中未找到产品表 (.xls/.xlsx): {in_dir}", file=sys.stderr)
+        return 2
+
+    # 检测重复 stem（如 prod.xls 与 prod.xlsx 共存会导致 _in/prod.xlsx 路径碰撞覆盖）
+    by_stem = {}
+    for f in files:
+        by_stem.setdefault(f.stem.lower(), []).append(f.name)
+    dup_stems = {s: names for s, names in by_stem.items() if len(names) > 1}
+    if dup_stems:
+        print("[错误] 检测到同名不同扩展名的产品表（输出路径会碰撞覆盖），请先重命名后再运行：", file=sys.stderr)
+        for names in dup_stems.values():
+            print(f"  - {', '.join(names)}", file=sys.stderr)
         return 2
 
     extra_map = load_extra_map(args.extra_map) if args.extra_map else {}

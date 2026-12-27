@@ -11,7 +11,7 @@
   "gpsr_required": true,
   "currency_decimals": 2,
   "default_tail": 0.98,
-  "price_regex": "(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \\t]*(?:EUR|€)?[ \\t]*((?:[\\d]{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)(?![\\d.,]))[ \\t]*(?:EUR|€)?(?![ \\t]*(?:USD|GBP|JPY|CAD|AUD|\\$|£|¥|￥|円|CA\\$|AU\\$|C\\$|A\\$))",
+  "price_regex": "(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \\t]*(?:EUR|€)?[ \\t]*((?:[\\d]{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)(?![\\d.,]))[ \\t]*(?:EUR|€)?(?![ \\t]*(?:USD|US\\$|GBP|JPY|CAD|AUD|\\$|£|¥|￥|円|CA\\$|AU\\$|C\\$|A\\$))",
   "color_column_cands": ["亚马逊德国站颜色", "德国站颜色", "颜色", "color", "Color", "Farbe"],
   "copy_columns": {
     "title": ["德语标题", "标题", "Title", "Produktname"],

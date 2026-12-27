@@ -21,13 +21,13 @@ from pathlib import Path
 _FALLBACK_SITE_SPECS = {
     "DE": {"code": "DE", "language": "de", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Lieferumfang:", "crowd_words": ["Damen", "Herren", "Mädchen", "Jungen", "Kinder", "Baby", "Unisex"]},
     "US": {"code": "US", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "bullet_range": [150, 499], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
-    "UK": {"code": "UK", "language": "en", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Baby", "Unisex"]},
-    "FR": {"code": "FR", "language": "fr", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Contenu:", "crowd_words": ["Femme", "Homme", "Fille", "Garçon", "Enfant", "Bébé", "Unisexe"]},
-    "IT": {"code": "IT", "language": "it", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Contenuto:", "crowd_words": ["Donna", "Uomo", "Bambina", "Bambino", "Bambini", "Neonato", "Unisex"]},
-    "ES": {"code": "ES", "language": "es", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Contenido:", "crowd_words": ["Mujer", "Hombre", "Niña", "Niño", "Niños", "Bebé", "Unisex"]},
+    "UK": {"code": "UK", "language": "en", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
+    "FR": {"code": "FR", "language": "fr", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Contenu:", "crowd_words": ["Femme", "Femmes", "Homme", "Hommes", "Fille", "Filles", "Garçon", "Garçons", "Enfant", "Enfants", "Bébé", "Mixte", "Unisexe"]},
+    "IT": {"code": "IT", "language": "it", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Contenuto:", "crowd_words": ["Donna", "Uomo", "Bambina", "Bambino", "Bambini", "Ragazza", "Ragazzo", "Neonato", "Unisex"]},
+    "ES": {"code": "ES", "language": "es", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "bullet_range": [200, 254], "bullet5_header": "Contenido:", "crowd_words": ["Mujer", "Mujeres", "Hombre", "Hombres", "Niña", "Niñas", "Niño", "Niños", "Infantil", "Bebé", "Unisex"]},
     "JP": {"code": "JP", "language": "ja", "title_range": [60, 120], "highlight_enabled": False, "highlight_range": None, "bullet_range": [100, 250], "bullet5_header": "セット内容:", "crowd_words": ["レディース", "メンズ", "ガールズ", "ボーイズ", "キッズ", "ベビー", "男女兼用", "ユニセックス"]},
-    "CA": {"code": "CA", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "bullet_range": [150, 499], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Baby", "Unisex"]},
-    "AU": {"code": "AU", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "bullet_range": [150, 499], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Baby", "Unisex"]},
+    "CA": {"code": "CA", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "bullet_range": [150, 499], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
+    "AU": {"code": "AU", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "bullet_range": [150, 499], "bullet5_header": "Package Includes:", "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
 }
 
 
@@ -57,7 +57,8 @@ BANNED = [
     "nike", "adidas", "puma", "champion", "under armour", "fruit of the loom",
     "new balance", "calvin klein", "tommy hilfiger", "hugo boss", "ralph lauren",
     "tom tailor", "jack wolfskin", "the north face", "vero moda", "street one",
-    "s.oliver", "zara", "mango", "esprit", "uniqlo", "primark", "bonprix",
+    "s.oliver", "levi's", "g-star", "h&m", "c&a", "jack & jones", "jack and jones",
+    "zara", "mango", "esprit", "uniqlo", "primark", "bonprix",
     "superdry", "carhartt", "dickies", "disney", "marvel", "pokemon", "lego",
     "barbie", "amazon", "ebay", "temu", "shein", "zalando", "otto",
     "geschenk", "geschenkidee", "geburtstag", "weihnacht", "einschulung",
@@ -84,12 +85,31 @@ PROMO_RE = re.compile(
 )
 
 # 欧盟及多语种高危宣称（无证医疗/杀菌/100%保证/非材质 100% 为错误；抗菌/环保/有机/第三方认证为警告）
-MATERIAL_NOUNS = (
-    r"(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide|"
-    r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen)"
+MATERIAL_NOUNS_LAT = (
+    r"(?:polyester|elasthan|elastan|elastane|elastam|elastano|spandex|"
+    r"baumwolle|baumwoll|cotton|coton|cotone|algod[oó]n|"
+    r"viskose|viscose|viscosa|rayon|polyamid|polyamide|poliammide|poliamida|"
+    r"poli[eé]ster|acryl|acrylic|acrylique|acrilico|acr[ií]lico|"
+    r"wolle|wool|laine|lana|seide|silk|soie|seta|seda|"
+    r"leinen|linen|lin|lino|lyocell|modal|nylon|"
+    r"kaschmir|cashmere|cachemire|cachemira|"
+    r"hanf|hemp|chanvre|canapa|c[aá]ñamo|canamo|"
+    r"bambus|bamboo|bambou|bamb[uù]|bamb[uú]|"
+    r"leder|leather|cuir|pelle|cuoio|cuero|piel|pu|"
+    r"fleece|suede|daim|velvet|velours|velluto|terciopelo|denim|satin|chiffon|jersey|"
+    r"[eé]lasthanne|[eé]lastane)"
 )
+MATERIAL_NOUNS_JA = (
+    r"(?:ポリエステル|綿|コットン|ナイロン|レーヨン|ウール|シルク|リネン|麻|"
+    r"ポリウレタン|スパンデックス|アクリル|カシミヤ|カシミア|モダール|テンセル|"
+    r"シリコン|ステンレス|レザー|本革|合皮|フリース|デニム|ベルベット|サテン|シフォン|ジャージー|竹繊維|ヘンプ)"
+)
+MATERIAL_NOUNS = r"(?:" + MATERIAL_NOUNS_LAT + r"|" + MATERIAL_NOUNS_JA + r")"
 _LAT_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
 _LAT_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+_LAT_NUM_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])"
+_LAT_NUM_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])"
+_MAT_QUAL_RE = r"(?:(?:recycled|recycl[eé]e?s?|riciclat[oaie]|reciclad[oa]s?|再生|リサイクル)\s*)?"
 EU_MEDICAL_RE = re.compile(
     _LAT_L + r"(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
     r"therapeutisch\w*|medizinisch\w*|arthrose|rheuma\w*|durchblutung\w*|"
@@ -97,15 +117,17 @@ EU_MEDICAL_RE = re.compile(
     r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*|"
     r"cure[sd]?|curing|back\s+pain|fda[\s\-]?approved|"
     r"100\s*%\s*guarantee[d]?|100\s*%\s*garantie|garanzia\s+100\s*%|garant[ií]a\s+100\s*%)" + _LAT_R
-    + r"|(?:医療用|肩こり解消|腰痛解消|殺菌|除菌|100\s*%\s*保証|１００％保証)",
+    + r"|(?:医療用|肩こり解消|腰痛解消|治療|治る|殺菌|除菌|100\s*%\s*保証|１００％保証)",
     re.I,
 )
 EU_WARN_RE = re.compile(
     _LAT_L + r"(antibakteriell\w*|antimikrobiell\w*|hypoallergen\w*|"
     r"umweltfreundlich\w*|klimaneutral\w*|co2[\s\-]?neutral\w*|nachhaltig\w*|"
     r"ökologisch\w*|oekologisch\w*|biologisch\s+abbaubar|schadstofffrei\w*|"
-    r"oeko[\s\-]?tex|ökotex|gots|bluesign|fair[\s\-]?trade|tüv[\s\-]?geprüft\w*|"
-    r"ce[\s\-]?zertifiziert\w*|dermatologisch\s+getestet|klinisch\s+getestet|"
+    r"frei\s+von\s+schadstoffen|chemiefrei\w*|bio[\s\-]?zertifiziert\w*|100\s*%\s*bio|"
+    r"oeko[\s\-]?tex|ökotex|gots|grs[\s\-]?zertifiziert\w*|bluesign|fair[\s\-]?trade|"
+    r"tüv[\s\-]?geprüft\w*|tuv[\s\-]?geprueft\w*|ce[\s\-]?geprüft\w*|ce[\s\-]?zertifiziert\w*|"
+    r"dermatologisch\s+getestet|klinisch\s+getestet|fsc[\s\-]?zertifiziert\w*|reach[\s\-]?konform\w*|"
     r"antibacterial|antimicrobial|eco[\s\-]?friendly|organic|"
     r"antibact[eé]rien(?:ne|s)?|[eé]cologique(?:s)?|"
     r"antibatterico|ecologico|antibacteriano|ecol[oó]gico)" + _LAT_R
@@ -113,11 +135,16 @@ EU_WARN_RE = re.compile(
     re.I,
 )
 EU_CERT_RE = re.compile(
-    _LAT_L + r"(oeko[\s\-]?tex|ökotex|gots|bluesign|fair[\s\-]?trade|tüv[\s\-]?geprüft\w*|"
-    r"tuv[\s\-]?geprueft\w*|ce[\s\-]?zertifiziert\w*|ce[\s\-]?geprüft\w*)" + _LAT_R,
+    _LAT_L + r"(oeko[\s\-]?tex|ökotex|gots|grs[\s\-]?zertifiziert\w*|bluesign|"
+    r"fair[\s\-]?trade|tüv[\s\-]?geprüft\w*|tuv[\s\-]?geprueft\w*|ce[\s\-]?geprüft\w*|"
+    r"ce[\s\-]?zertifiziert\w*|dermatologisch\s+getestet|klinisch\s+getestet|"
+    r"fsc[\s\-]?zertifiziert\w*|reach[\s\-]?konform\w*)" + _LAT_R,
     re.I,
 )
-EU_ABS_100_RE = re.compile(r"100\s*%(?!\s*" + MATERIAL_NOUNS + r"\b)", re.I)
+EU_ABS_100_RE = re.compile(
+    r"100\s*%(?!\s*" + _MAT_QUAL_RE + r"(?:" + MATERIAL_NOUNS_LAT + _LAT_R + r"|" + MATERIAL_NOUNS_JA + r"))",
+    re.I,
+)
 
 BAD_CHARS = set("!$?_{}^¬¦~#<>*™®©€…†‡¢£¥±")
 CAPS_OK = {"XL", "XXL", "XXXL", "XS", "2XL", "3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "USA",
@@ -125,6 +152,24 @@ CAPS_OK = {"XL", "XXL", "XXXL", "XS", "2XL", "3XL", "4XL", "5XL", "6XL", "7XL", 
 FUNC_WORDS = {"mit", "für", "und", "oder", "der", "die", "das", "den", "dem", "des",
               "ein", "eine", "einen", "einem", "einer", "aus", "von", "bei", "am", "im",
               "in", "an", "auf", "zu", "zum", "zur", "the", "and", "or", "for", "with", "of"}
+FUNC_WORDS_BY_LANG = {
+    "de": {"mit", "für", "und", "oder", "der", "die", "das", "den", "dem", "des",
+           "ein", "eine", "einen", "einem", "einer", "aus", "von", "bei", "am", "im",
+           "in", "an", "auf", "zu", "zum", "zur"},
+    "en": {"the", "and", "or", "for", "with", "of", "in", "on", "at", "to", "a", "an", "by", "from"},
+    "fr": {"le", "la", "les", "de", "du", "des", "un", "une", "et", "ou", "en", "à", "au", "aux", "pour", "avec", "sans", "par", "sur", "dans"},
+    "it": {"il", "lo", "la", "i", "gli", "le", "di", "del", "dello", "della", "un", "uno", "una", "e", "o", "in", "a", "da", "con", "su", "per"},
+    "es": {"el", "la", "los", "las", "de", "del", "un", "una", "y", "o", "en", "a", "con", "sin", "para", "por", "al"},
+    "ja": set(),
+}
+_SIZE_TABLE_HINTS = {
+    "de": ("Größentabelle", "Maßtabelle"),
+    "en": ("size chart", "size guide"),
+    "fr": ("guide des tailles", "tableau des tailles"),
+    "it": ("tabella delle taglie", "guida alle taglie"),
+    "es": ("tabla de tallas", "guía de tallas"),
+    "ja": ("サイズ表",),
+}
 PLACEHOLDERS = ["n/a", "tbd", "todo", "待定", "文案待定", "待补", "占位"]
 ASIN_RE = re.compile(r"\bB0[A-Z0-9]{8}\b")
 EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F]")
@@ -134,7 +179,7 @@ COMPARE = ["besser als", "im vergleich zu", "testsieger", "nr. 1", "nr.1", "numm
 DEDICATED_FIELD_RE = re.compile(
     r"\b(waschen|waschbar|bügeln|buegeln|trocknen|bleichen|reinigung|pflege|pflegehinweis|waschanleitung|"
     r"30°|40°|zusammensetzung|materialzusammensetzung|fasergehalt|herkunftsland|hergestellt in|ursprungsland|made in|"
-    r"\d+\s*%\s*(polyester|elasthan|baumwolle|viskose|polyamid|acryl|wolle|seide))\b", re.I)
+    r"\d+\s*%\s*(polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide))\b", re.I)
 EN_DEDICATED_FIELD_RE = re.compile(
     r"\b(machine\s+wash\w*|hand\s+wash\w*|dry\s+clean\w*|tumble\s+dry|do\s+not\s+bleach|"
     r"\d+\s*%\s*(?:cotton|polyester|silk|wool|linen|viscose|elastane|nylon|spandex|rayon|acrylic))\b",
@@ -144,8 +189,10 @@ UNINCLUDED_RE = re.compile(r"\b(nicht im lieferumfang|abgebildete\w*|nicht entha
 SENTENCE_VERBS = re.compile(r"\b(ist|sind|bleibt|lässt|lassen|wirkt|zeigt|passt|sitzt|fällt|beträgt|kann|hat)\b", re.I)
 BAD_HL_PUNCT = set("!?_;:|~#<>.")
 PNG_PUNCT = ".!?"
-SIZE_COLOR = {"xs", "s", "m", "l", "xl", "xxl", "xxxl", "34", "36", "38", "40", "42", "44", "46", "48", "50", "52",
-              "schwarz", "weiß", "weiss", "rot", "blau", "grün", "grau", "beige", "lila", "gold", "silber", "rosa", "braun"}
+SIZE_ONLY = {"xs", "s", "m", "l", "xl", "xxl", "xxxl", "34", "36", "38", "40", "42", "44", "46", "48", "50", "52"}
+SIZE_COLOR = SIZE_ONLY | {
+    "schwarz", "weiß", "weiss", "rot", "blau", "grün", "grau", "beige", "lila", "gold", "silber", "rosa", "braun",
+}
 # 尺码体系词（v2.22 硬禁用：标题一律不写，含变格与同义词；Slim Fit / Oversize 属版型，不在此列）
 SIZE_SYSTEM_RE = re.compile(
     r"(?<![a-zäöüß0-9])(?:"
@@ -204,9 +251,9 @@ def hit_banned(text, banned):
         if not bl:
             continue
         if bl in BANNED_STEMS:
-            pat = r"(?<![a-zäöüß0-9])" + re.escape(bl)
+            pat = _LAT_NUM_L + re.escape(bl)
         else:
-            pat = r"(?<![a-zäöüß0-9])" + re.escape(bl) + r"(?![a-zäöüß0-9])"
+            pat = _LAT_NUM_L + re.escape(bl) + _LAT_NUM_R
         if re.search(pat, low):
             hits.append(bl)
     return hits
@@ -216,7 +263,9 @@ def word_tokens(s):
     return [w.strip(",.;:!?\"'()–-").lower() for w in s.split() if w.strip(",.;:!?\"'()–-")]
 
 
-def official_issues(s, check_title_style=True):
+def official_issues(s, check_title_style=True, language="de"):
+    eff_lang = str(language or "de").strip().lower()[:2]
+    func_words = FUNC_WORDS_BY_LANG.get(eff_lang, FUNC_WORDS)
     issues = []
     bad = sorted({c for c in s if c in BAD_CHARS})
     if bad:
@@ -240,10 +289,12 @@ def official_issues(s, check_title_style=True):
             continue
         if len(w) >= 3 and w.isupper() and w not in CAPS_OK:
             issues.append("allcaps:" + w)
-    if check_title_style:
-        for w in s.split():
+    if check_title_style and eff_lang != "ja":
+        for idx_w, w in enumerate(s.split()):
+            if idx_w == 0:
+                continue
             core = w.strip(",.;:!?–—-\"'()")
-            if core and core[0].isupper() and core[1:].islower() and core.lower() in FUNC_WORDS:
+            if core and core[0].isupper() and core[1:].islower() and core.lower() in func_words:
                 issues.append("func-word-capitalized:" + core)
     low = s.lower()
     for ph in PLACEHOLDERS:
@@ -378,8 +429,10 @@ def _jaccard(a, b):
 
 
 def _score_copy_batch(copy, by_sku, exact_dup_skus, near_dup_skus, over_headers, parent=False,
-                      title_lo=68, title_hi=75, hl_enabled=True):
+                      title_lo=68, title_hi=75, hl_enabled=True, lang="de"):
     """独立内置 0–100 评分卡（避免 validate.py 依赖 lib/ 目录，保持双脚本字节级镜像）。"""
+    eff_lang = str(lang or "de").strip().lower()
+    size_hints = _SIZE_TABLE_HINTS.get(eff_lang[:2], _SIZE_TABLE_HINTS["de"])
     per_sku = {}
     for x in copy:
         sku = x["sku"]
@@ -430,7 +483,7 @@ def _score_copy_batch(copy, by_sku, exact_dup_skus, near_dup_skus, over_headers,
             sugs.append(f"标题-亮点重叠{ov:.0%}")
         elif hl_enabled and ov > 0.25:
             d3 -= 2
-        full_leaks = find_color_leaks(t + " , " + hl + " ; " + full_b) if parent else []
+        full_leaks = find_color_leaks(t + " , " + hl + " ; " + full_b) if (parent and eff_lang.startswith("de")) else []
         if full_leaks:
             d3 -= 5
             sugs.append(f"多色全字段串色:{full_leaks}")
@@ -456,7 +509,7 @@ def _score_copy_batch(copy, by_sku, exact_dup_skus, near_dup_skus, over_headers,
         d5 = 16.0
         # D6 合规净度 (10)
         d6 = 10.0
-        if b and ("Größentabelle" not in b[-1] and "Maßtabelle" not in b[-1]):
+        if b and not any(h.lower() in b[-1].lower() for h in size_hints):
             d6 -= 1.0
         if EU_WARN_RE.search(t + " " + hl + " " + full_b):
             d6 -= 2.0
@@ -552,7 +605,7 @@ def main():
             errors.append(f"{sku} title 尺码体系词禁入标题: {m_size.group(0)}（大码/Plus Size 归亮点与关键词列）")
         check_fields = (("title", t), ("highlight", h)) if check_hl else (("title", t),)
         for field, txt in check_fields:
-            iss = official_issues(txt, check_title_style=True)
+            iss = official_issues(txt, check_title_style=True, language=lang)
             if iss:
                 errors.append(f"{sku} {field} official: {iss}")
             for mw in EU_WARN_RE.finditer(txt):
@@ -560,15 +613,17 @@ def main():
         reps = title_repeats(t, a.title_max_repeat)
         if reps:
             errors.append(f"{sku} title repeats >{a.title_max_repeat}: {reps}")
-        if a.parent and (set(word_tokens(t)) & SIZE_COLOR):
-            errors.append(f"{sku} parent title contains color/size")
+        if a.parent:
+            t_tok_set = set(word_tokens(t))
+            if (lang == "de" and (t_tok_set & SIZE_COLOR)) or (lang != "de" and (t_tok_set & SIZE_ONLY)):
+                errors.append(f"{sku} parent title contains color/size")
         t_conf = find_attr_contradictions(t)
         if t_conf:
             errors.append(f"{sku} title attribute contradiction: {t_conf}")
         t_syn = find_title_synonym_dups(t)
         if t_syn:
             errors.append(f"{sku} title synonym duplication: {t_syn}")
-        if a.parent:
+        if a.parent and lang == "de":
             if check_hl:
                 h_leaks = find_color_leaks(h)
                 if h_leaks:
@@ -598,7 +653,7 @@ def main():
                 errors.append(f"{sku} highlight parts {len(parts)} out of [{a.hl_min_parts},{a.hl_max_parts}]")
             if h.rstrip().endswith(".") or any(c in h for c in BAD_HL_PUNCT):
                 errors.append(f"{sku} highlight punctuation/ending")
-            if SENTENCE_VERBS.search(h):
+            if lang == "de" and SENTENCE_VERBS.search(h):
                 errors.append(f"{sku} highlight contains full-sentence verb")
             if h.lower() in t.lower() or t.lower() in h.lower():
                 errors.append(f"{sku} highlight repeats title verbatim")
@@ -620,7 +675,7 @@ def main():
             n = len(part)
             if n > item_max or n < item_min:
                 errors.append(f"{sku} bullet len {n} out of [{item_min},{item_max}]")
-        iss = official_issues(text.replace("<br><br>", " "), check_title_style=False)
+        iss = official_issues(text.replace("<br><br>", " "), check_title_style=False, language=lang)
         if iss:
             errors.append(f"{sku} bullets official: {iss}")
         for mw in EU_WARN_RE.finditer(text.replace("<br><br>", " ")):
@@ -638,10 +693,13 @@ def main():
         for i, part in enumerate(parts, 1):
             if "【" in part or "】" in part:
                 errors.append(f"{sku} bullet {i} uses 【】 (official style: 'Header: description')")
-            head, sep, body = part.partition(": ")
+            if lang == "ja" and "：" in part and ": " not in part:
+                head, sep, body = part.partition("：")
+            else:
+                head, sep, body = part.partition(": ")
             if not sep:
                 errors.append(f"{sku} bullet {i} missing 'Header: ' colon structure")
-            elif not (2 <= len(head) <= 80) or ":" in head:
+            elif not (2 <= len(head) <= 80) or ":" in head or "：" in head:
                 errors.append(f"{sku} bullet {i} header invalid: {head!r}")
             elif lang != "ja" and not head[0].isupper():
                 errors.append(f"{sku} bullet {i} header not uppercase")
@@ -651,21 +709,26 @@ def main():
                 errors.append(f"{sku} bullet {i} contains full stop (use '; ' fragments)")
             if part.rstrip()[-1:] in PNG_PUNCT:
                 errors.append(f"{sku} bullet {i} ends with punctuation")
-            m = DEDICATED_FIELD_RE.search(part)
-            if m:
-                errors.append(f"{sku} bullet {i} repeats dedicated field: {m.group(0)}")
-            me = EN_DEDICATED_FIELD_RE.search(part)
-            if me:
-                warnings.append(f"{sku} bullet {i} may repeat dedicated field (care/material): {me.group(0)}")
-            m = UNINCLUDED_RE.search(part)
-            if m:
-                errors.append(f"{sku} bullet {i} names unincluded item: {m.group(0)}")
+            if lang == "de":
+                m = DEDICATED_FIELD_RE.search(part)
+                if m:
+                    errors.append(f"{sku} bullet {i} repeats dedicated field: {m.group(0)}")
+            if lang == "en" or lang == "de":
+                me = EN_DEDICATED_FIELD_RE.search(part)
+                if me:
+                    warnings.append(f"{sku} bullet {i} may repeat dedicated field (care/material): {me.group(0)}")
+            if lang == "de":
+                m = UNINCLUDED_RE.search(part)
+                if m:
+                    errors.append(f"{sku} bullet {i} names unincluded item: {m.group(0)}")
             dup_parts.append(body.strip())
         if len(set(dup_parts)) < 5:
             errors.append(f"{sku} duplicate bullet bodies")
-        if not parts[-1].startswith(bullet5_header):
+        if not parts[-1].startswith(bullet5_header) and not (
+            lang == "ja" and parts[-1].startswith(bullet5_header.rstrip(":：") + "：")
+        ):
             errors.append(f"{sku} bullet 5 must start with '{bullet5_header}'")
-        if a.parent:
+        if a.parent and lang == "de":
             b_leaks = find_color_leaks(" ; ".join(parts))
             if b_leaks:
                 warnings.append(f"{sku} parent bullets color leak: {b_leaks}")
@@ -674,32 +737,33 @@ def main():
             warnings.append(f"{sku} bullets negative framing: {sorted(set(negs_b))}")
         if re.search(r"\d+\s*%", text):
             warnings.append(f"{sku} bullets mention percentage composition (dedicated field exists)")
-        # v2.22 收敛版意图长尾配额（仅正文、归一词根，WARN / 0 条 INFO）
-        bodies_only = [(pt.split(": ", 1)[1] if ": " in pt else pt) for pt in parts]
-        intent_sets = [{_norm_intent_root(m.group(0)) for m in INTENT_RE.finditer(pt)} for pt in bodies_only]
-        carry = [s for s in intent_sets if s]
-        max_per = max((len(s) for s in intent_sets), default=0)
-        seen_i = collections.Counter(r for s in intent_sets for r in s)
-        dup_i = sorted(r for r, c in seen_i.items() if c >= 2)
-        bad = []
-        if len(carry) > 2:
-            bad.append(f"承载条数 {len(carry)}>2")
-        if max_per > 2:
-            bad.append(f"单条最多 {max_per} 个>2")
-        if dup_i:
-            bad.append("跨条重复 " + "、".join(dup_i))
-        if bad:
-            warnings.append(f"{sku} 意图长尾超配 (" + "; ".join(bad) + ")，埋词改放亮点或 250 词")
-        elif not carry:
-            infos.append(f"{sku} 无意图长尾位 (0/2，可选)")
-        t_toks = _content_toks(t)
-        for pt, s in zip(bodies_only, intent_sets):
-            if not s:
-                continue
-            bt = _content_toks(pt)
-            if t_toks and bt and len(bt & t_toks) / max(1, len(t_toks)) > 0.6:
-                warnings.append(f"{sku} 带意图长尾的五点整条复述标题: {pt[:40]}")
-                break
+        # v2.22 收敛版意图长尾配额（仅正文、归一词根，WARN / 0 条 INFO；仅德语启用）
+        if lang == "de":
+            bodies_only = [(pt.split(": ", 1)[1] if ": " in pt else pt) for pt in parts]
+            intent_sets = [{_norm_intent_root(m.group(0)) for m in INTENT_RE.finditer(pt)} for pt in bodies_only]
+            carry = [s for s in intent_sets if s]
+            max_per = max((len(s) for s in intent_sets), default=0)
+            seen_i = collections.Counter(r for s in intent_sets for r in s)
+            dup_i = sorted(r for r, c in seen_i.items() if c >= 2)
+            bad = []
+            if len(carry) > 2:
+                bad.append(f"承载条数 {len(carry)}>2")
+            if max_per > 2:
+                bad.append(f"单条最多 {max_per} 个>2")
+            if dup_i:
+                bad.append("跨条重复 " + "、".join(dup_i))
+            if bad:
+                warnings.append(f"{sku} 意图长尾超配 (" + "; ".join(bad) + ")，埋词改放亮点或 250 词")
+            elif not carry:
+                infos.append(f"{sku} 无意图长尾位 (0/2，可选)")
+            t_toks = _content_toks(t)
+            for pt, s in zip(bodies_only, intent_sets):
+                if not s:
+                    continue
+                bt = _content_toks(pt)
+                if t_toks and bt and len(bt & t_toks) / max(1, len(t_toks)) > 0.6:
+                    warnings.append(f"{sku} 带意图长尾的五点整条复述标题: {pt[:40]}")
+                    break
 
     # 批量级查重与雷同校验（防同店内耗）
     title_groups = collections.defaultdict(list)
@@ -712,8 +776,8 @@ def main():
         b_obj = by_sku.get(sku)
         if b_obj and b_obj.get("bullets"):
             for pt in b_obj["bullets"].split("<br><br>"):
-                if ":" in pt:
-                    hd = pt.split(":", 1)[0].strip()
+                if ":" in pt or "：" in pt:
+                    hd = re.split(r"[:：]", pt, maxsplit=1)[0].strip()
                     if hd.lower() != b5_hdr_low:
                         hdr_cnt[hd] += 1
     exact_dup_skus = set()
@@ -753,7 +817,7 @@ def main():
     if a.score and copy:
         avg_sc, sc_map = _score_copy_batch(
             copy, by_sku, exact_dup_skus, near_dup_skus, over_headers,
-            parent=a.parent, title_lo=title_lo, title_hi=title_hi, hl_enabled=hl_enabled,
+            parent=a.parent, title_lo=title_lo, title_hi=title_hi, hl_enabled=hl_enabled, lang=lang,
         )
         print(f"QUALITY SCORE avg={avg_sc}/100")
         for s, info in sorted(sc_map.items(), key=lambda kv: kv[1]["total"]):

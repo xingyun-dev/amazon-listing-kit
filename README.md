@@ -6,6 +6,7 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+[![Release](https://img.shields.io/github/v/release/xingyun-dev/amazon-listing-kit)](https://github.com/xingyun-dev/amazon-listing-kit/releases/latest)
 ![Doctor CI](https://github.com/xingyun-dev/amazon-listing-kit/actions/workflows/doctor.yml/badge.svg)
 
 这是一个面向**亚马逊多站点卖家**的 **AI 自动化上架流程包**（原名 `amazon-de-pipeline-flash-kit`）。
@@ -13,15 +14,7 @@
 
 > 详细保姆级手册 → [`使用指南_小白版.md`](使用指南_小白版.md) · **不懂跨境黑话先看 → [`跨境电商名词速查手册_小白版.md`](跨境电商名词速查手册_小白版.md)** · 没真表格先练手 → [`examples/README.md`](examples/README.md) · 标准商品表模板 → [`templates/初始产品表_标准模板.xlsx`](templates/初始产品表_标准模板.xlsx)
 
-```text
-你的 ERP 原始商品表 ──▶ AI 自动按目标站点体检 / 合并大链接 / 编号 / 算售价
-                                │
-                                ▼
-       AI 看图分类 → 写对应语种文案 → 塞满搜索词 → 合规体检
-                                │
-                                ▼（AI 给你类目路径，你去后台下载空白模板发回来）
-          AI 自动填进官方模板 ──▶ 5 项全平台终检全绿 ──▶ 你直接上传
-```
+![amazon-listing-kit 四阶段自动化上架流程图](docs/assets/workflow.svg)
 
 ---
 
@@ -106,6 +99,18 @@
 | `AGENTS.md` | 给 AI 看的总指挥手册（你不用看，让 AI 读就行） |
 | `skills/` | 流程包自带的 16 个功能模块与 9 份站点配置（AI 会自己按步骤调用） |
 
+## 深度专栏文档（星云文档）
+
+想了解背后的设计思路、14 节点算法与避坑实战，可查阅配套的 7 篇在线专栏（全篇开源免费）：
+
+1. [项目总览：amazon-listing-kit 亚马逊 9 站点 AI 自动化上架技能包](https://xingyun-dev.github.io/docs/amazon-listing-kit/)
+2. [【1】架构设计与 16 个 Skill 拆解：为什么不用纯大模型硬改表](https://xingyun-dev.github.io/docs/amazon-listing-kit/%E6%9E%B6%E6%9E%84%E8%AE%BE%E8%AE%A1%E4%B8%8E16%E4%B8%AASkill%E6%8B%86%E8%A7%A3.html)
+3. [【2】零命令小白上手指南：3 步配置与 6 套脱敏演练表实战](https://xingyun-dev.github.io/docs/amazon-listing-kit/%E9%9B%B6%E5%91%BD%E4%BB%A4%E5%B0%8F%E7%99%BD%E4%B8%8A%E6%89%8B%E4%B8%8E%E6%BC%94%E7%BB%83%E6%8C%87%E5%8D%97.html)
+4. [【3】全流程 14 节点拆解：万能 ERP 适配、变体合并、定价与 250 词满载](https://xingyun-dev.github.io/docs/amazon-listing-kit/%E5%85%A8%E6%B5%81%E7%A8%8B14%E8%8A%82%E7%82%B9%E4%B8%8E%E6%A0%B8%E5%BF%83%E7%AE%97%E6%B3%95%E8%A7%A3%E6%9E%90.html)
+5. [【4】交付门禁 5 项、模板填表器与十条铁律：如何少传几回废表](https://xingyun-dev.github.io/docs/amazon-listing-kit/%E4%BA%A4%E4%BB%98%E9%97%A8%E7%A6%81%E4%B8%8E%E6%A8%A1%E6%9D%BF%E5%A1%AB%E8%A1%A8%E9%98%B2%E8%B8%A9%E5%9D%91.html)
+6. [【5】跨境电商名词与亚马逊上传报错代码速查手册（小白版）](https://xingyun-dev.github.io/docs/amazon-listing-kit/%E8%B7%A8%E5%A2%83%E7%94%B5%E5%95%86%E5%90%8D%E8%AF%8D%E4%B8%8E%E6%8A%A5%E9%94%99%E4%BB%A3%E7%A0%81%E9%80%9F%E6%9F%A5.html)
+7. [【6】坦诚聊聊局限、适用边界与 v1.0.0 开源演进复盘](https://xingyun-dev.github.io/docs/amazon-listing-kit/%E5%AE%9E%E6%88%98%E5%B1%80%E9%99%90%E8%BE%B9%E7%95%8C%E4%B8%8E%E5%BC%80%E6%BA%90%E6%BC%94%E8%BF%9B%E8%B7%AF%E7%BA%BF.html)
+
 ---
 
 ## 电脑系统小提醒
@@ -117,9 +122,9 @@
 
 - **我不会装 Python / 依赖怎么办？** 直接把上面第 ① 句话发给 AI，它会自己检查并帮你装；如果电脑连 Python 都没有，它也会一步步用大白话教你怎么点。
 - **需要注册 API Key 或亚马逊开发者账号吗？** **不需要！** 无需任何 API Key、`.env` 文件或亚马逊开发者授权，表格整理、算价、查重、填模板和 5 项交付门禁全部在你自己电脑本地运行。
-- **我的店铺隐私会泄露吗？** 本开源版里没有任何真实店铺信息（品牌和邮箱都是占位符）。你第一次让 AI 配好的品牌、邮箱和定价只保存在你自己的电脑上；后续卸载或重装升级时，也默认保留你的 `config/口径.yaml` 不丢失。
+- **我的店铺隐私会泄露吗？** 本开源版里没有任何真实店铺信息（品牌和邮箱都是占位符）。你第一次让 AI 配好的品牌、邮箱和定价只保存在你自己的电脑上；后续卸载（`--uninstall`）或重装升级时，也默认备份并保留你的 `config/口径.yaml` 不丢失（仅显式加 `--purge` 才彻底清除）。安全边界详见 [`SECURITY.md`](SECURITY.md)。
 - **跑一半关掉了，明天还能接着做吗？** 可以，每一步做完的结果都保存在文件夹里，第二天直接告诉 AI「继续跑昨天的批次，文件夹在 xxx」就行。
 
 ---
 
-<sub>开源协议：[MIT License](LICENSE) · 版本记录：[`CHANGELOG.md`](CHANGELOG.md) · 开发/进阶用户如需查看底层脚本清单、命令行参数或参与贡献，请参阅 [`AGENTS.md`](AGENTS.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)。</sub>
+<sub>开源协议：[MIT License](LICENSE) · 版本记录：[`CHANGELOG.md`](CHANGELOG.md) · 安全策略：[`SECURITY.md`](SECURITY.md) · 开发/进阶用户如需查看底层脚本清单、命令行参数或参与贡献，请参阅 [`AGENTS.md`](AGENTS.md) 与 [`CONTRIBUTING.md`](CONTRIBUTING.md)。</sub>

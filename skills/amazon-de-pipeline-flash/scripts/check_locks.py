@@ -161,6 +161,9 @@ def main():
         print("处理：把上面列出的 WPS 窗口/文档关掉后重跑本脚本；不要擅自结束用户常驻 WPS 进程（可能还开着别的批次）。")
 
     if args.json_out:
+        out_dir = os.path.dirname(os.path.abspath(args.json_out))
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
         with open(args.json_out, "w", encoding="utf-8") as fh:
             json.dump({"rows": rows, "total": total, "free": free, "bad": bad}, fh,
                       ensure_ascii=False, indent=2)

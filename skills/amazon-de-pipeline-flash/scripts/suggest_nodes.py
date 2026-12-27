@@ -39,7 +39,9 @@ SKIP_TABLE_TOKENS = ("_备份_", "ImportSkuMap", "预检报告", "错误汇总",
 BROWSE_NODE_LABEL_TOKENS = (
     "stöbern-kategorie", "stoebern-kategorie",
     "recommended browse node", "browse node",
-    "catégorie recommandée", "categorie recommandee", "nœud de navigation", "noeud de navigation",
+    "catégorie recommandée", "categorie recommandee",
+    "nœud de navigation", "noeud de navigation",
+    "nœuds de navigation", "noeuds de navigation",
     "nodo di navigazione", "nodi di navigazione",
     "nodo de búsqueda", "nodo de busqueda", "nodos de búsqueda", "categoría recomendada",
     "推奨ブラウズノード", "ブラウズノード",
@@ -264,8 +266,8 @@ AUDIENCE_RULES = [
     ("jungen", ("jungen", "男童", "男孩", "boy", "boys", "garçon", "garçons", "bambino", "ragazzo", "niño", "ボーイズ"),
      ("jungen", "boys", "boy", "garçons", "garçon", "bambino", "ragazzo", "niño", "ボーイズ"),
      ("herren", "mädchen", "damen", "men", "girls", "women")),
-    ("kinder", ("kinder", "儿童", "童装", "kids", "children", "enfant", "enfants", "bambini", "infantil", "キッズ"),
-     ("mädchen", "jungen", "kinder", "unisex kinder", "kids", "children", "enfant", "bambini", "infantil", "キッズ"),
+    ("kinder", ("kinder", "儿童", "童装", "kids", "children", "enfant", "enfants", "bambini", "niños", "infantil", "キッズ"),
+     ("mädchen", "jungen", "kinder", "unisex kinder", "kids", "children", "enfant", "enfants", "bambini", "niños", "infantil", "キッズ"),
      ("herren", "damen", "men", "women")),
     ("damen", ("damen", "女士", "女装", "女款", "women", "woman", "frau", "frauen", "femme", "femmes", "donna", "mujer", "レディース"),
      ("damen", "women", "woman", "femme", "femmes", "donna", "mujer", "レディース"),
@@ -294,9 +296,9 @@ def norm_api(a):
 
 
 def parse_node_full(text):
-    """'Fashion > Damen > Hosen (1981874031)' -> (id, path, full)."""
+    """'Fashion > Damen > Hosen (1981874031)' -> (id, path, full)（兼容 JP 全角括号）。"""
     s = norm(text)
-    m = re.match(r"^(.*?)\s*\((\d{5,})\)\s*$", s)
+    m = re.match(r"^(.*?)\s*[(\uff08](\d{5,})[)\uff09]\s*$", s)
     if m:
         return m.group(2), m.group(1).strip(), s
     return "", s, s
@@ -475,11 +477,16 @@ def parse_product_table(path, site=None):
     return list(groups.values())
 
 
+_LAT_CHAR = r"A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß"
+_LAT_NUM_L = r"(?<![" + _LAT_CHAR + r"0-9])"
+_LAT_NUM_R = r"(?![" + _LAT_CHAR + r"0-9])"
+
+
 def _kw_in_text(kw, text_low):
-    """ASCII 英文/德文词按词边界匹配，防止 'men' 误命中 'damen'、'top' 误命中 'stop'。"""
+    """拉丁字母词（含重音字符 ñ/ç/é 等）按词边界匹配，防止 'men' 命中 'damen' 或 'niño' 命中 'niños'。"""
     kl = kw.lower()
-    if re.fullmatch(r"[a-zäöüß0-9\- ]+", kl):
-        return bool(re.search(r"(?<![a-zäöüß0-9])" + re.escape(kl) + r"(?![a-zäöüß0-9])", text_low))
+    if re.fullmatch(r"[" + _LAT_CHAR + r"0-9\- ]+", kl):
+        return bool(re.search(_LAT_NUM_L + re.escape(kl) + _LAT_NUM_R, text_low))
     return kl in text_low
 
 
@@ -717,52 +724,69 @@ def check_mapping(mapping_path, tpls, data_dir, groups):
                 return prof[k] if k in prof else common.get(k)
 
             checks = [
-                (("Abteilungsname", "Zielabteilung", "Abteilung"), "department", opt("department")),
-                (("Geschlecht", "Zielgeschlecht"), "target_gender", opt("target_gender")),
-                (("Altersgruppe (Beschreibung)", "Altersbereich"), "age_range_description", opt("age_range_description")),
-                (("Konformität – Altersbereich",), "compliance_age_range", opt("compliance_age_range")),
-                (("Lifestyle", "Lebensstil"), "lifestyle", opt("lifestyle")),
-                (("Stil",), "style", opt("style")),
-                (("Passformtyp", "Passform"), "fit_type", opt("fit_type")),
-                (("Sondergröße", "Sondergrößentyp"), "special_size_type", opt("special_size_type")),
-                (("Pflegehinweise", "Pflegeanleitung"), "care_instructions", opt("care_instructions")),
-                (("Muster",), "pattern", opt("pattern")),
-                (("Außenmaterial",), "outer_material_default", opt("outer_material_default")),
-                (("Besondere Eigenschaften",), "special_feature", opt("special_feature")),
-                (("Futtermaterial", "Futter", "Innenmaterial"), "lining_material", opt("lining_material")),
-                (("Wasserfestigkeitsgrenze", "Wasserbeständigkeitsgrad"), "water_resistance_level", opt("water_resistance_level")),
-                (("Sitz",), "rise_style", opt("rise_style")),
+                (("Abteilungsname", "Zielabteilung", "Abteilung",
+                  "Department Name", "Department", "Département", "Service",
+                  "Reparto", "Departamento", "部門"), "department", opt("department")),
+                (("Geschlecht", "Zielgeschlecht",
+                  "Target Gender", "Gender", "Sexe", "Genre",
+                  "Genere", "Género", "Sexo", "性別"), "target_gender", opt("target_gender")),
+                (("Altersgruppe (Beschreibung)", "Altersbereich",
+                  "Age Range Description", "Age Range", "Tranche d'âge", "Groupe d'âge",
+                  "Fascia d'età", "Rango de edad", "対象年齢"), "age_range_description", opt("age_range_description")),
+                (("Konformität – Altersbereich",
+                  "Compliance Age Range", "Conformité - Tranche d'âge",
+                  "Conformità - Fascia d'età", "Cumplimiento - Rango de edad"), "compliance_age_range", opt("compliance_age_range")),
+                (("Lifestyle", "Lebensstil", "Style de vie", "Stile di vita", "Estilo de vida", "ライフスタイル"), "lifestyle", opt("lifestyle")),
+                (("Stil", "Style", "Stile", "Estilo", "スタイル"), "style", opt("style")),
+                (("Passformtyp", "Passform", "Fit Type", "Coupe", "Vestibilità", "Tipo de ajuste", "フィットタイプ"), "fit_type", opt("fit_type")),
+                (("Sondergröße", "Sondergrößentyp", "Special Size Type", "Taille spéciale", "Taglia speciale", "Talla especial", "特殊サイズ"), "special_size_type", opt("special_size_type")),
+                (("Pflegehinweise", "Pflegeanleitung", "Care Instructions", "Instructions d'entretien", "Istruzioni di lavaggio", "Instrucciones de cuidado", "お手入れ方法"), "care_instructions", opt("care_instructions")),
+                (("Muster", "Pattern", "Motif", "Fantasia", "Estampado", "柄"), "pattern", opt("pattern")),
+                (("Außenmaterial", "Outer Material", "Matériau extérieur", "Materiale esterno", "Material exterior", "表地"), "outer_material_default", opt("outer_material_default")),
+                (("Besondere Eigenschaften", "Special Feature", "Caractéristique spéciale", "Caratteristica speciale", "Característica especial", "特徴"), "special_feature", opt("special_feature")),
+                (("Futtermaterial", "Futter", "Innenmaterial", "Lining Material", "Doublure", "Fodera", "Forro", "裏地"), "lining_material", opt("lining_material")),
+                (("Wasserfestigkeitsgrenze", "Wasserbeständigkeitsgrad", "Water Resistance Level", "Niveau de résistance à l'eau", "Livello di resistenza all'acqua", "Nivel de resistencia al agua", "耐水性"), "water_resistance_level", opt("water_resistance_level")),
+                (("Sitz", "Rise Style", "Taille haute", "Vita", "Tiro", "股上"), "rise_style", opt("rise_style")),
             ]
             for labs, fname, val in checks:
                 _chk_enum(tpl, pt, labs, fname, val)
 
+            it_type_labs = (
+                "Artikeltyp – Name", "Artikeltypname", "Produkttypname",
+                "Item Type Name", "Item Type Keyword", "Type d'article", "Nom du type d'article",
+                "Nome tipo articolo", "Tipo de artículo", "Nombre del tipo de artículo", "商品タイプ名",
+            )
             it_def = prof.get("item_type")
             if isinstance(it_def, dict):
                 for ck, iv in it_def.items():
-                    _chk_enum(tpl, pt, ("Artikeltyp – Name", "Artikeltypname", "Produkttypname"), f"item_type[{ck}]", iv)
+                    _chk_enum(tpl, pt, it_type_labs, f"item_type[{ck}]", iv)
             else:
-                _chk_enum(tpl, pt, ("Artikeltyp – Name", "Artikeltypname", "Produkttypname"), "item_type", it_def)
+                _chk_enum(tpl, pt, it_type_labs, "item_type", it_def)
 
             # 映射表值合法性（fam_map / mat_map / size_map）
             fam_map = prof.get("fam_map") or common.get("fam_map") or {}
             mat_map = prof.get("mat_map") or common.get("mat_map") or {}
             size_map = prof.get("size_map") or common.get("size_map") or {}
-            fv = (tpl["valid"].get("Farbzuordnung")
-                  or tpl["valid"].get("Color Map")
-                  or tpl["valid"].get("Colour Map")
-                  or tpl["valid"].get("Standardized Color"))
+            fv = next((tpl["valid"][k] for k in (
+                "Farbzuordnung", "Color Map", "Colour Map", "Standardized Color",
+                "Couleur standard", "Mappa colore", "Mapa de color", "カラーマップ",
+            ) if tpl["valid"].get(k)), None)
             if fv:
                 bad_f = sorted({v for v in fam_map.values() if v not in fv})
                 if bad_f:
                     add("WARN", pt, "FAM_MAP_INVALID", f"fam_map 含模板枚举外色系: {bad_f[:8]}")
-            mv = tpl["valid"].get("Material") or tpl["valid"].get("Material Type")
+            mv = next((tpl["valid"][k] for k in (
+                "Material", "Material Type", "Matière", "Type de matériau",
+                "Materiale", "Tipo di materiale", "Tipo de material", "素材",
+            ) if tpl["valid"].get(k)), None)
             if mv:
                 bad_m = sorted({v for v in mat_map.values() if v not in mv})
                 if bad_m:
                     add("BLOCKER", pt, "MAT_MAP_INVALID", f"mat_map 含模板枚举外材质: {bad_m[:8]}")
-            sv = (tpl["valid"].get("Bekleidungsgröße")
-                  or tpl["valid"].get("Apparel Size")
-                  or tpl["valid"].get("Size"))
+            sv = next((tpl["valid"][k] for k in (
+                "Bekleidungsgröße", "Apparel Size", "Size",
+                "Taille", "Taglia", "Talla", "サイズ",
+            ) if tpl["valid"].get(k)), None)
             if sv:
                 bad_s = sorted({v for v in size_map.values() if v not in sv})
                 if bad_s:

@@ -197,7 +197,7 @@ def strip_api(a):
 
 
 def to_float(v, site_code=None):
-    """稳健解析多币种数值（兼容 23.98 / '23,98' / '23.98 EUR' / '$19.99' / '£15.50' / '¥2980' 等）。"""
+    """稳健解析多币种数值（兼容 23.98 / '23,98' / '¥2,000' / '$1,200' / '1.299' 等千分位格式）。"""
     if v is None or v == "":
         return None
     if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -212,18 +212,34 @@ def to_float(v, site_code=None):
     for tok in sorted(set(tokens), key=len, reverse=True):
         if tok:
             s = s.replace(tok, "")
-    s = s.strip()
+    s = s.replace(" ", "").strip()
     if not s:
         return None
-    if "," in s and "." not in s:
-        s = s.replace(",", ".")
-    elif "," in s and "." in s:
-        if s.rfind(",") > s.rfind("."):
-            s = s.replace(".", "").replace(",", ".")
+    m = re.search(r"-?(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,])", s)
+    if not m:
+        return None
+    tok = m.group(0)
+    sc = (str(site_code or "")).strip().upper()
+    use_eu_thousands = sc in ("DE", "FR", "IT", "ES", "JP")
+    if "," in tok and "." in tok:
+        if tok.rfind(",") > tok.rfind("."):
+            tok = tok.replace(".", "").replace(",", ".")
         else:
-            s = s.replace(",", "")
+            tok = tok.replace(",", "")
+    elif "," in tok:
+        if tok.count(",") > 1 or re.match(r"^-?\d{1,3},\d{3}$", tok):
+            tok = tok.replace(",", "")
+        elif re.match(r"^-?\d+,\d{1,2}$", tok):
+            tok = tok.replace(",", ".")
+        else:
+            tok = tok.replace(",", "")
+    elif "." in tok:
+        if tok.count(".") > 1:
+            tok = tok.replace(".", "")
+        elif use_eu_thousands and re.match(r"^-?\d{1,3}\.\d{3}$", tok):
+            tok = tok.replace(".", "")
     try:
-        return float(s)
+        return float(tok)
     except ValueError:
         return None
 
@@ -612,6 +628,7 @@ def main():
 
     # R10 必填基础字段 + 主图 URL 严格合法性
     v_pidtype = t.vals(c_pidtype) if c_pidtype is not None else {}
+    v_channel = t.vals(c_channel) if c_channel is not None else {}
     MUST = [("商品标题", c_name), ("品牌", c_brand), ("产品ID类型", c_pidtype),
             ("商品状态", c_cond), ("配送渠道", c_channel),
             ("库存数量", c_qty), (f"价格({site_code})", c_price), ("主图URL", c_img)]
@@ -623,6 +640,8 @@ def main():
         for r in data_rows:
             v = cv_map.get(r, "")
             if not v:
+                if name == "库存数量" and v_channel.get(r, "").strip().upper().startswith("AMAZON_"):
+                    continue
                 if name.startswith("价格(") and site_code != "DE" and r in parent_set:
                     add("WARN", "PARENT_PRICE_EMPTY", f"父体行售价为空（{site_code} 站骨架行豁免）",
                         r + 1, sku.get(r, ""), "", "仅子体与单品行强校验价格")
@@ -779,6 +798,9 @@ def main():
     for cell in r3[1]:
         cell.fill, cell.font = HDR, HDRF
 
+    rep_dir = os.path.dirname(os.path.abspath(report))
+    if rep_dir:
+        os.makedirs(rep_dir, exist_ok=True)
     wb.save(report)
 
     print(f"模板: {os.path.basename(args.tpl)}  站点 {site_code}  工作表 {t.sheet_name}  行 {len(data_rows)}（父 {len(parents)} / 子 {len(kids)}）")

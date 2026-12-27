@@ -20,7 +20,7 @@
    - 若返回 `already_standard=True`（标准自研 ERP 格式），直接进入第 0 步，无需多余转换；
    - 若是店小秘 / 马帮 / 领星 / 赛狐 / 妙手 / 手填 Excel 等非标准表，先在聊天里用简明中文对照表列出「识别到的原列名 → 标准列名」、纯数字价格补币种、单位换算及是否自动合成父体行，用户确认后执行 `adapt_erp.py --output <标准化表>`；
    - 若原 SKU 是语义编码（如 `TSHIRT-A-BLK-S`），后续 `run_stage1.py` 必须加 `--sku-mode keep`（生成 `前缀-原SKU`），避免默认剥开头字母造成撞车。
-5. **自动安装到当前客户端**：用户要求长期装进当前 AI 工具时，直接代跑对应 `python install.py --target <antigravity|workbuddy|claude|codex|cursor|agents>`（或 `--dest`）。
+5. **自动安装到当前客户端**：用户要求长期装进当前 AI 工具时，直接代跑对应 `python install.py --target <antigravity|workbuddy|claude|codex|cursor|agents>`（或 `--dest`）。卸载时执行 `--uninstall` 默认会备份并保留 `config/口径.yaml`（`~/.amazon-listing-kit/口径.yaml.bak`），仅显式加 `--purge` 才彻底清除。
 6. **全程大白话汇报**：只向用户报告关键结论、PASS/FAIL 与需要他拍板的业务选项，避免贴大段命令或报错堆栈吓到新手。
 
 ## 必读顺序（不许跳）

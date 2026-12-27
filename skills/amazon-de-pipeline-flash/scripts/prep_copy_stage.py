@@ -4,7 +4,7 @@
 收口原本需现场手写临时脚本的四项重复动作：
   1) --class-map     : 按父SKU把 `分类` 列写入全部产品表（写前备份、写后浮动图锚点零变化断言）
   2) --seeds-json    : 路线 B 并发采集亚马逊对应站点搜索联想词并经合规过滤，合并进 <cls>_gjc.txt
-  3) --pack          : 并行调用 vendor/pack_250_cells.py (--site --dedup-root --strip-colors-sizes --min-pool-bytes 230)
+  3) --pack          : 并行调用 vendor/pack_250_cells.py (--site --dedup-root --strip-colors-sizes；仅显式传 --min-pool-bytes 时透传)
   4) --export-shards : 导出全部独立父体元数据 JSON，并按 --shard-size（默认 7）切分均衡分片供并行写稿
 
 用法示例：
@@ -43,9 +43,20 @@ try:
 except Exception:
     compliance_rules = None
 
+# 德语复合词词干走前缀匹配，短词（如 sale/gratis/rabatt/ostern）走词边界匹配以避免误杀 wholesale/salerno/sales
+BANNED_STEMS = ("geburtstag", "weihnacht", "geschenk", "gutschein")
 BANNED_SUBSTR = (
     "geburtstag", "weihnacht", "geschenk", "ostern", "gutschein",
     "unzerstörbar", "bestseller", "testsieger", "garantiert", "gratis", "rabatt", "sale",
+)
+_BANNED_RE = re.compile(
+    "|".join(
+        (r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])" + re.escape(b)
+         if b in BANNED_STEMS
+         else r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])" + re.escape(b) + r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])")
+        for b in BANNED_SUBSTR
+    ),
+    re.I,
 )
 COLOR_RE = re.compile(
     r"\b(schwarz|weiß|weiss|rot|blau|grün|grau|braun|gelb|rosa|pink|lila|beige|khaki|"
@@ -147,7 +158,7 @@ def _clean_kw(words, extra_ban=(), site_prof: dict = None):
         s = re.sub(r"\s+", " ", str(w or "").strip().lower())
         if not s or len(s) < min_len or len(s) > 60:
             continue
-        if any(b in s for b in BANNED_SUBSTR) or any(b in s for b in extra_ban):
+        if _BANNED_RE.search(s) or any(b in s for b in extra_ban):
             continue
         if lang == "de" and (COLOR_RE.search(s) or SIZE_NUM_RE.search(s)):
             continue
@@ -184,7 +195,7 @@ def fetch_and_merge_seeds(seeds_json: Path, pool_dir: Path, jobs: int, site_prof
         time.sleep(0.15)
 
 
-def pack_pools(pool_dir: Path, min_pool_bytes: int, jobs: int, site_code: str = "DE"):
+def pack_pools(pool_dir: Path, min_pool_bytes, jobs: int, site_code: str = "DE"):
     gjcs = sorted(pool_dir.glob("*_gjc.txt"))
     if not gjcs:
         print("[pack] 未找到 *_gjc.txt，跳过")
@@ -196,10 +207,15 @@ def pack_pools(pool_dir: Path, min_pool_bytes: int, jobs: int, site_code: str = 
         env = dict(os.environ)
         env["PYTHONUTF8"] = "1"
         env.setdefault("PYTHONWARNINGS", "ignore")
+        cmd = [
+            sys.executable, str(PACK_SCRIPT), "--site", site_code,
+            "--xlsx", str(gjc), "--out", str(out_x),
+            "--gjc", str(gjc), "--dedup-root", "--strip-colors-sizes",
+        ]
+        if min_pool_bytes is not None:
+            cmd.extend(["--min-pool-bytes", str(min_pool_bytes)])
         p = subprocess.run(
-            [sys.executable, str(PACK_SCRIPT), "--site", site_code, "--xlsx", str(gjc), "--out", str(out_x),
-             "--gjc", str(gjc), "--dedup-root", "--strip-colors-sizes",
-             "--min-pool-bytes", str(min_pool_bytes)],
+            cmd,
             capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
         )
         return cls, p.returncode, (p.stdout + p.stderr).strip()
@@ -214,7 +230,8 @@ def pack_pools(pool_dir: Path, min_pool_bytes: int, jobs: int, site_code: str = 
                 last = [ln.strip() for ln in msg.splitlines() if ln.strip()][-2:]
                 print(f"  [OK]   {cls:20s} | {' ; '.join(last)[:120]}")
     if fails:
-        raise SystemExit(f"打包未通过：{fails}/{len(gjcs)} 个词池低于字节闸（{min_pool_bytes}B）")
+        gate_desc = f"{min_pool_bytes}B" if min_pool_bytes is not None else "站点默认字节闸"
+        raise SystemExit(f"打包未通过：{fails}/{len(gjcs)} 个词池低于字节闸（{gate_desc}）")
 
 
 def export_shards(files, class_col: str, out_dir: Path, shard_size: int, site_prof: dict = None):
@@ -285,7 +302,8 @@ def main():
     ap.add_argument("--pool-dir", default="", help="词池输出/打包目录")
     ap.add_argument("--seeds-json", default="", help="可选：路线 B 种子词 JSON")
     ap.add_argument("--pack", action="store_true", help="对 --pool-dir 下全部 *_gjc.txt 并行执行 250 词打包")
-    ap.add_argument("--min-pool-bytes", type=int, default=230)
+    ap.add_argument("--min-pool-bytes", type=int, default=None,
+                    help="可选：显式覆盖词池字节闸（默认交由 pack_250_cells.py 按站点动态计算，DE=230 / JP=420）")
     ap.add_argument("--export-shards", default="", help="可选：输出分片目录（按 --shard-size 切分）")
     ap.add_argument("--shard-size", type=int, default=7, help="每片款数（默认 7，推荐 6-8 降低写稿木桶效应）")
     ap.add_argument("--jobs", type=int, default=4, help="并发线程/进程数（默认 4）")

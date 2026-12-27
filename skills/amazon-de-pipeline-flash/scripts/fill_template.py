@@ -156,30 +156,40 @@ class Tpl:
             return None
 
 
-def _years(n):
+def _years(n, site_code="DE"):
     n = str(int(n))
-    return "1 Jahr" if n == "1" else "%s Jahre" % n
+    if site_code == "DE":
+        return "1 Jahr" if n == "1" else "%s Jahre" % n
+    return "1 Year" if n == "1" else "%s Years" % n
 
 
-def norm_size(s):
+def _months(n, site_code="DE"):
+    n = str(int(n))
+    if site_code == "DE":
+        return "%s Monate" % n
+    return "1 Month" if n == "1" else "%s Months" % n
+
+
+def norm_size(s, site_code="DE"):
     s = (s or "").strip()
     m = re.fullmatch(r"(\d+)\s*-\s*(\d+)\s*Years?", s, re.I)
-    if m: return (_years(m.group(1)), _years(m.group(2)))
+    if m: return (_years(m.group(1), site_code), _years(m.group(2), site_code))
     m = re.fullmatch(r"(\d+)\s*Years?", s, re.I)
-    if m: return (_years(m.group(1)), "")
+    if m: return (_years(m.group(1), site_code), "")
     m = re.fullmatch(r"(\d+)\s*-\s*(\d+)\s*Months?", s, re.I)
-    if m: return ("%s Monate" % m.group(1), "%s Monate" % m.group(2))
+    if m: return (_months(m.group(1), site_code), _months(m.group(2), site_code))
     m = re.fullmatch(r"(\d+)\s*Months?", s, re.I)
-    if m: return ("%s Monate" % m.group(1), "")
+    if m: return (_months(m.group(1), site_code), "")
     if re.fullmatch(r"\d+", s): return (s, "")
     raise ValueError("无法识别的尺码: %r" % s)
 
 
-def norm_fabric(s):
+def norm_fabric(s, site_code="DE"):
     s = (s or "").strip()
-    s = s.replace("Elastane", "Elasthan").replace("Elastan", "Elasthan")
-    s = s.replace("Viscose", "Viskose").replace("Cotton", "Baumwolle")
-    s = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"\1 %", s)
+    if site_code == "DE":
+        s = s.replace("Elastane", "Elasthan").replace("Elastan", "Elasthan")
+        s = s.replace("Viscose", "Viskose").replace("Cotton", "Baumwolle")
+        s = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"\1 %", s)
     s = re.sub(r"\s*,\s*", ", ", s)
     return s
 
@@ -307,6 +317,7 @@ def main():
             lab = tpl.label.get(col)
             vs = tpl.valid.get(lab) if lab else None
             if vs and str(value) not in vs:
+                warn.append("R%d %s(%s) = %r 不在 %s 站模板合法值，已跳过" % (row, tag, lab, value, site_code))
                 return
             put(row, col, value, tag)
 
@@ -335,7 +346,7 @@ def main():
                     desc=g_first(parent, desc_cands),
                     bullets=[g_first(parent, list(copy_cols.get(f"bullets_{i}", [])) + [f"五点{i}"]) for i in range(1, 6)],
                     kw=g(parent, "关键词"), kw250=g(parent, "250词"),
-                    fabric=norm_fabric(g(parent, "纤维成分(EU Fabric)")),
+                    fabric=norm_fabric(g(parent, "纤维成分(EU Fabric)"), site_code),
                     weight=num(g(parent, "重量(g)")),
                     dims=(num(g(parent, "长")), num(g(parent, "宽")), num(g(parent, "高"))),
                     price=num(g(parent, "最终展示售价")), child_par=g(parent, "自定义SKU"))
@@ -346,7 +357,7 @@ def main():
         put(row, C("::record_action"), ACTION, "action")
         put(row, C("variation_theme"), THEME, "theme")
         put(row, C("item_name"), prof["title"], "title")
-        put(row, C("title_differentiation"), prof["highlight"], "highlight")
+        put_opt(row, C_opt("title_differentiation"), prof["highlight"], "highlight")
         put(row, C("brand"), BRAND, "brand")
         put(row, C("amzn1.volt.ca.product_id_type"), IDTYPE, "idtype")
         for i, nd in enumerate(aud["nodes"], 1):
@@ -427,7 +438,7 @@ def main():
         if not str(FULFILL or "").strip().upper().startswith("AMAZON_"):
             put(row, C("fulfillment_availability#1.quantity"), QTY, "qty")
             put(row, C("fulfillment_availability#1.lead_time_to_ship_max_days"), LEAD_TIME, "lead")
-            put(row, C("merchant_shipping_group"), "0", "shipping")
+            put_opt(row, C_opt("merchant_shipping_group"), "0", "shipping")
         put(row, C("part_number"), part_no, "partno")
 
     def fill_images(row, urls_by_pos, main_idx, tag, main_url_override=None):
@@ -476,7 +487,7 @@ def main():
         row += 1
         for r in children:
             color = g_first(r, color_cands)
-            size_a, size_b = norm_size(g(r, "尺寸"))
+            size_a, size_b = norm_size(g(r, "尺寸"), site_code)
             sku = g(r, "自定义SKU"); cpar = g(r, "自定义父SKU")
             if cpar != prof["child_par"]:
                 warn.append("R%d 自定义父SKU %r != %r" % (row, cpar, prof["child_par"]))
@@ -484,19 +495,23 @@ def main():
             if not fam: warn.append("R%d 颜色 %r 无色系映射" % (row, color))
             mat = mp["material_map"].get(g(r, "材质大类(EU Material)"))
             if not mat: warn.append("R%d 材质 %r 无映射" % (row, g(r, "材质大类(EU Material)")))
-            common(row, prof, norm_fabric(g(r, "纤维成分(EU Fabric)")), num(g(r, "重量(g)")),
+            common(row, prof, norm_fabric(g(r, "纤维成分(EU Fabric)"), site_code), num(g(r, "重量(g)")),
                    (num(g(r, "长")), num(g(r, "宽")), num(g(r, "高"))), num(g(r, "最终展示售价")),
                    sku, g(r, "关键词"), g(r, "250词"))
-            # 261221DE 级联下拉冲突自护：月龄尺码(Monate) 在 Kind 下拉空白，自动切为 Kleinkind/Baby
+            # 级联下拉冲突自护：月龄尺码在大龄/儿童年龄组下拉空白，自动切为幼儿/婴儿值
             if size_a and size_b == size_a:
                 size_b = ""
-            if ("Monate" in size_a or "Monate" in size_b) and prof["aud"]["age_range"] == "Kind":
-                age_valid = (tpl.valid.get("Altersgruppe (Beschreibung)", set())
-                             or tpl.valid.get("Altersbereich", set())
-                             or tpl.valid.get("Beschreibung der Altersgruppe", set()))
-                safe_age = "Kleinkind" if (not age_valid or "Kleinkind" in age_valid) else "Baby"
-                put(row, C("age_range_description"), safe_age, "age_cascade")
-                warn.append("R%d %s 月龄尺码(%s)原年龄组 Kind 触发级联冲突，已自动改写为 %s" % (row, sku, size_a, safe_age))
+            size_joined = f"{size_a} {size_b}".lower()
+            is_month_sz = any(tok in size_joined for tok in ("monate", "monat", "month", "mois", "mesi", "meses", "ヶ月"))
+            aud_age = str(prof["aud"]["age_range"] or "")
+            if is_month_sz and aud_age.strip().lower() in ("kind", "kid", "kids", "child", "children", "enfant", "bambino", "niño"):
+                age_col = C_opt("age_range_description")
+                age_lab = tpl.label.get(age_col, "") if age_col else ""
+                age_valid = tpl.valid.get(age_lab, set()) if age_lab else set()
+                safe_cands = ("Kleinkind", "Baby") if site_code == "DE" else ("Toddler", "Infant", "Baby", "Tout-petit", "Bébé", "Neonato", "Bebé", "ベビー", "Kleinkind")
+                safe_age = next((x for x in safe_cands if not age_valid or x in age_valid), safe_cands[0])
+                put_opt(row, age_col, safe_age, "age_cascade")
+                warn.append("R%d %s 月龄尺码(%s)原年龄组 %s 触发级联冲突，已自动改写为 %s" % (row, sku, size_a, aud_age, safe_age))
             put(row, C("parentage_level"), CHILD_VAL, "level")
             put(row, C("contribution_sku"), sku, "sku")
             put(row, C("child_parent_sku_relationship"), cpar, "parent")

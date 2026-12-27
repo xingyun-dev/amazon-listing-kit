@@ -9,13 +9,28 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: doctor-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   doctor:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.10"
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.11"
+          - os: macos-latest
+            python-version: "3.11"
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     env:
       PYTHONUTF8: "1"
     steps:
@@ -23,7 +38,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
 
       - name: Install dependencies
@@ -38,55 +53,76 @@ jobs:
       - name: Smoke test DE example (read-only Stage 1 suggest)
         shell: bash
         run: |
-          mkdir -p /tmp/demo_in_de /tmp/demo_out_de
-          cp "examples/01_原始ERP产品表_入门演示.xlsx" /tmp/demo_in_de/
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          mkdir -p "$TMP_ROOT/demo_in_de" "$TMP_ROOT/demo_out_de"
+          cp "examples/01_原始ERP产品表_入门演示.xlsx" "$TMP_ROOT/demo_in_de/"
           python skills/amazon-de-pipeline-flash/scripts/run_stage1.py \
-            --in-dir /tmp/demo_in_de \
-            --out-dir /tmp/demo_out_de \
+            --in-dir "$TMP_ROOT/demo_in_de" \
+            --out-dir "$TMP_ROOT/demo_out_de" \
             --batch 260101DE \
             --mode suggest --dry-run
 
       - name: Smoke test US example (read-only Stage 1 suggest)
         shell: bash
         run: |
-          mkdir -p /tmp/demo_in_us /tmp/demo_out_us
-          cp "examples/04_美国站US_原始ERP入门演示.xlsx" /tmp/demo_in_us/
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          mkdir -p "$TMP_ROOT/demo_in_us" "$TMP_ROOT/demo_out_us"
+          cp "examples/04_美国站US_原始ERP入门演示.xlsx" "$TMP_ROOT/demo_in_us/"
           python skills/amazon-de-pipeline-flash/scripts/run_stage1.py \
             --site US \
-            --in-dir /tmp/demo_in_us \
-            --out-dir /tmp/demo_out_us \
+            --in-dir "$TMP_ROOT/demo_in_us" \
+            --out-dir "$TMP_ROOT/demo_out_us" \
             --batch 260101US \
             --mode suggest --dry-run
 
       - name: Smoke test 3rd-party ERP adapter + keep SKU mode
         shell: bash
         run: |
-          mkdir -p /tmp/demo_in_erp3 /tmp/demo_out_erp3
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          mkdir -p "$TMP_ROOT/demo_in_erp3" "$TMP_ROOT/demo_out_erp3"
           python skills/amazon-de-pipeline-flash/scripts/adapt_erp.py \
             --input "examples/05_通用第三方ERP_纯数字价格无父行演示.xlsx" \
-            --output /tmp/demo_in_erp3/adapted_erp3.xlsx \
+            --output "$TMP_ROOT/demo_in_erp3/adapted_erp3.xlsx" \
             --site US
           python skills/amazon-de-pipeline-flash/scripts/run_stage1.py \
             --site US --sku-mode keep \
-            --in-dir /tmp/demo_in_erp3 \
-            --out-dir /tmp/demo_out_erp3 \
+            --in-dir "$TMP_ROOT/demo_in_erp3" \
+            --out-dir "$TMP_ROOT/demo_out_erp3" \
             --batch 260101ERP3 \
             --mode apply --prefix USHOP260101
 
       - name: Smoke test non-clothing example 06 (adapt_erp + keep SKU mode)
         shell: bash
         run: |
-          mkdir -p /tmp/demo_in_home06 /tmp/demo_out_home06
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          mkdir -p "$TMP_ROOT/demo_in_home06" "$TMP_ROOT/demo_out_home06"
           python skills/amazon-de-pipeline-flash/scripts/adapt_erp.py \
             --input "examples/06_非服装家居收纳_多站点入门演示.xlsx" \
-            --output /tmp/demo_in_home06/adapted_home06.xlsx \
+            --output "$TMP_ROOT/demo_in_home06/adapted_home06.xlsx" \
             --site US
           python skills/amazon-de-pipeline-flash/scripts/run_stage1.py \
             --site US --sku-mode keep \
-            --in-dir /tmp/demo_in_home06 \
-            --out-dir /tmp/demo_out_home06 \
+            --in-dir "$TMP_ROOT/demo_in_home06" \
+            --out-dir "$TMP_ROOT/demo_out_home06" \
             --batch 260101HOME06 \
             --mode apply --prefix USHOP260101
 
-      - name: Regression tests (JP config, adapt_erp edges, JA load_pool, SKU collision, pricing parity, precheck Quantity=0, uninstall dry-run)
+      - name: Smoke test example 02 (250-word packing)
+        shell: bash
+        run: |
+          TMP_ROOT="${RUNNER_TEMP//\\//}"
+          mkdir -p "$TMP_ROOT/demo_out_250"
+          python skills/amazon-de-pipeline-flash/scripts/vendor/pack_250_cells.py \
+            --xlsx "examples/02_反查词表与250词示例/ReverseASIN_演示_TShirt.xlsx" \
+            --out "$TMP_ROOT/demo_out_250/tshirt_250.xlsx" \
+            --dedup-root --strip-colors-sizes
+
+      - name: Smoke test example 03 (copy validation & scoring)
+        run: |
+          python skills/amazon-de-pipeline-flash/scripts/validate.py \
+            "examples/03_配置与文案参数示例/copy_result_example.json" \
+            "examples/03_配置与文案参数示例/bullets_result_example.json" \
+            --parent --score
+
+      - name: Regression tests (v1.0 + v1.1 suites)
         run: python -m unittest discover -s tests -v

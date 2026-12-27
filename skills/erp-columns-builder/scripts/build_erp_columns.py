@@ -62,7 +62,7 @@ PARENT_CANDS = ("父SKU", "父 SKU", "Parent SKU", "父体SKU")
 SKU_HEADS = ("自定义SKU前缀", "自定义SKU", "自定义父SKU")
 PRICE_HEADS = ("DE:20%利润价格", "售价(含运费)", "运费", "最终展示售价")
 # 兼容旧版「DE:20%利润价格：16.98 EUR」与新版「亚马逊-DE：16.98 EUR」两种 ERP 建议价格式
-DEFAULT_RE = r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"
+DEFAULT_RE = r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"
 
 _PRICE_CURRENCY_RE = re.compile(
     r"(?:CA\$|AU\$|US\$|C\$|A\$|EUR|USD|GBP|JPY|CAD|AUD|€|\$|£|¥|￥|円)",
@@ -71,15 +71,15 @@ _PRICE_CURRENCY_RE = re.compile(
 _PRICE_TOKEN_RE = re.compile(r"-?(?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,])")
 
 _FALLBACK_SITE_SPECS = {
-    "DE": {"code": "DE", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "DE": {"code": "DE", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
     "US": {"code": "US", "currency": "USD", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:US:20%利润价格|亚马逊-US|亚马逊美国站?建议价?)[：:][ \t]*(?:USD|US\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:USD|US\$|\$)?(?![ \t]*(?:EUR|GBP|JPY|CAD|AUD|€|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
-    "UK": {"code": "UK", "currency": "GBP", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:UK:20%利润价格|GB:20%利润价格|亚马逊-UK|亚马逊-GB|亚马逊英国站?建议价?)[：:][ \t]*(?:GBP|£)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:GBP|£)?(?![ \t]*(?:EUR|USD|JPY|CAD|AUD|€|\$|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
-    "FR": {"code": "FR", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
-    "IT": {"code": "IT", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:IT:20%利润价格|亚马逊-IT|亚马逊意大利站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
-    "ES": {"code": "ES", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:ES:20%利润价格|亚马逊-ES|亚马逊西班牙站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
-    "JP": {"code": "JP", "currency": "JPY", "currency_decimals": 0, "default_tail": 0, "price_regex": r"(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \t]*(?:JPY|¥|￥)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:JPY|¥|￥|円)?(?![ \t]*(?:EUR|USD|GBP|CAD|AUD|€|\$|£|CA\$|AU\$|C\$|A\$))"},
-    "CA": {"code": "CA", "currency": "CAD", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \t]*(?:CAD|CA\$|C\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:CAD|CA\$|C\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|AUD|€|£|¥|￥|円|AU\$|A\$))"},
-    "AU": {"code": "AU", "currency": "AUD", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:AU:20%利润价格|亚马逊-AU|亚马逊澳大利亚站?建议价?|亚马逊澳洲站?建议价?)[：:][ \t]*(?:AUD|AU\$|A\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:AUD|AU\$|A\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|CAD|€|£|¥|￥|円|CA\$|C\$))"},
+    "UK": {"code": "UK", "currency": "GBP", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:UK:20%利润价格|GB:20%利润价格|亚马逊-UK|亚马逊-GB|亚马逊英国站?建议价?)[：:][ \t]*(?:GBP|£)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:GBP|£)?(?![ \t]*(?:EUR|USD|US\$|JPY|CAD|AUD|€|\$|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "FR": {"code": "FR", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "IT": {"code": "IT", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:IT:20%利润价格|亚马逊-IT|亚马逊意大利站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "ES": {"code": "ES", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:ES:20%利润价格|亚马逊-ES|亚马逊西班牙站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))"},
+    "JP": {"code": "JP", "currency": "JPY", "currency_decimals": 0, "default_tail": 0, "price_regex": r"(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \t]*(?:JPY|¥|￥)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:JPY|¥|￥|円)?(?![ \t]*(?:EUR|USD|US\$|GBP|CAD|AUD|€|\$|£|CA\$|AU\$|C\$|A\$))"},
+    "CA": {"code": "CA", "currency": "CAD", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \t]*(?:CAD|CA\$|C\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:CAD|CA\$|C\$|\$)?(?![ \t]*(?:EUR|USD|US\$|GBP|JPY|AUD|€|£|¥|￥|円|AU\$|A\$))"},
+    "AU": {"code": "AU", "currency": "AUD", "currency_decimals": 2, "default_tail": 0.98, "price_regex": r"(?:AU:20%利润价格|亚马逊-AU|亚马逊澳大利亚站?建议价?|亚马逊澳洲站?建议价?)[：:][ \t]*(?:AUD|AU\$|A\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:AUD|AU\$|A\$|\$)?(?![ \t]*(?:EUR|USD|US\$|GBP|JPY|CAD|€|£|¥|￥|円|CA\$|C\$))"},
 }
 
 
@@ -338,10 +338,16 @@ def main():
         sys.exit("两组列都没选：需要 --prefix（自定义SKU）或 --ratio/--multiplier/--tail（定价），至少一组。")
     if do_price and None in price_args:
         sys.exit("定价参数不全：--ratio、--multiplier、--tail 必须同时给，风险是猜错口径。")
+    if do_price and (not math.isfinite(a.ratio) or a.ratio <= 0):
+        sys.exit(f"成本占比 --ratio 必须为大于 0 的有限数值：{a.ratio}")
+    if do_price and (not math.isfinite(a.multiplier) or a.multiplier <= 0):
+        sys.exit(f"利润档位 --multiplier 必须为大于 0 的有限数值：{a.multiplier}")
+    if do_price and not math.isfinite(a.tail):
+        sys.exit(f"尾数 --tail 必须为有限数值：{a.tail}")
     if do_price and a.freight is None and not a.freight_table:
         sys.exit("缺少运费：需要统一 --freight，或按 SKU 的 --freight-table。")
-    if do_price and a.freight is not None and a.freight < 0:
-        sys.exit(f"运费不能为负数：--freight={a.freight}（口径 1 公式为 最终展示售价 = 售价 - 运费）。")
+    if do_price and a.freight is not None and (not math.isfinite(a.freight) or a.freight < 0):
+        sys.exit(f"运费不能为负数或非有限数值：--freight={a.freight}（口径 1 公式为 最终展示售价 = 售价 - 运费）。")
     effective_tail = a.tail
     if do_price and currency_decimals == 0 and not float(effective_tail).is_integer():
         print(
@@ -619,7 +625,8 @@ def main():
     out_dir = os.path.dirname(os.path.abspath(a.output))
     if out_dir:
         os.makedirs(out_dir, exist_ok=True)
-    wb.save(a.output)
+    tmp_out = os.path.join(out_dir, f".tmp_{os.getpid()}_{os.path.basename(a.output)}")
+    wb.save(tmp_out)
 
     # 自检：内存写前快照 vs 修改后 ws；zip 直读 drawing*.xml 校验落盘图片锚点
     val_diff = style_diff = 0
@@ -637,7 +644,7 @@ def main():
             if rs[c - 1] != _sig(ws.cell(r, nc)):
                 style_diff += 1
 
-    zip_imgs = _read_zip_anchors(a.output, ws.title)
+    zip_imgs = _read_zip_anchors(tmp_out, ws.title)
     if zip_imgs is not None:
         new_imgs = zip_imgs
     else:
@@ -702,7 +709,13 @@ def main():
 
     bad = val_diff or style_diff or width_bad or not anchor_ok or not height_ok or missing or unmatched
     if bad:
-        sys.exit("自检未通过或有未处理项，请先向用户确认，勿直接交付")
+        try:
+            if os.path.exists(tmp_out):
+                os.remove(tmp_out)
+        except OSError:
+            pass
+        sys.exit("自检未通过或有未处理项，未覆盖目标输出文件，请先向用户确认，勿直接交付")
+    os.replace(tmp_out, a.output)
 
 
 if __name__ == "__main__":

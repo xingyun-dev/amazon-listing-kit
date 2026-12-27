@@ -25,7 +25,7 @@ def _build_refs(spec):
     b250_max = spec["b250_max"]
     b5_hdr = spec["bullet5_header"]
     lang = spec["language"]
-    hl_desc = (f"标题达{t_max}字符后可额外填≤{hl_max}字符的商品亮点，以逗号分隔的短语撰写（非完整句子）；无人群词开头要求。"
+    hl_desc = (f"标题≤{t_max}字符时可额外填≤{hl_max}字符的商品亮点，以逗号分隔的短语撰写（非完整句子）；无人群词开头要求。"
                if hl_en else "该站点未启用独立 Item Highlights 亮点字段。")
     byte_note = "多字节字符（如日文汉字/假名占3字节、拉丁重音字母占2字节）按 UTF-8 字节计" if lang != "de" else "德语变音符号如 ä 占2字节"
     return [
@@ -83,6 +83,7 @@ def main():
     L_b = [len(b) for v in data.values() for b in v["b"]] or [0]
     n_bl = sum(len(v["b"]) for v in data.values())
     ok = cnt.get("BLOCKER", 0) == 0
+    search_ok = not any(x["level"] == "BLOCKER" and x["field"] in ("关键词", "250词") for x in issues)
     conclusion = ("通过官方硬性合规检查，可以上架。搜索词如存在重复词/单复数并存属效率优化，不是合规问题。"
                   if ok else f"存在 {cnt['BLOCKER']} 条硬性违规，必须回改后重跑体检，不得交付上架。")
 
@@ -106,7 +107,7 @@ def main():
           f"### 标题（{n_links} 条）— 字符 {min(L_t)}–{max(L_t)}，≤{t_max} 达标 {sum(1 for x in L_t if x<=t_max)}/{n_links}\n",
           hl_md_line,
           f"### 五点（{n_links}×5={n_bl} 条）— 单条 {min(L_b)}–{max(L_b)} 字符；≤{b_hi} 达标 {sum(1 for x in L_b if x<=b_hi)}/{n_bl}；不重复专用字段；第 5 条 {b5_hdr} 正面交付\n",
-          f"### 搜索词（关键词列 {n_kws} 个唯一词条 + 250词列 {n_cells} 个唯一格）— ≤{b250_max} 字节，硬性项 {'通过' if ok else '未通过'}\n",
+          f"### 搜索词（关键词列 {n_kws} 个唯一词条 + 250词列 {n_cells} 个唯一格）— ≤{b250_max} 字节，硬性项 {'通过' if search_ok else '未通过'}\n",
           (f"### 关键词核心词覆盖率 — 标题均值 {kw_cov_summary.get('title_cov_avg', 0)*100:.1f}% ｜ "
            f"前台（标题+亮点+五点）均值 {kw_cov_summary.get('front_cov_avg', 0)*100:.1f}% ｜ "
            f"全链（含250词）均值 {kw_cov_summary.get('total_cov_avg', 0)*100:.1f}%\n"
@@ -190,7 +191,7 @@ code{{background:#f4f4f4;padding:1px 5px;border-radius:3px;font-size:12px}}
 <tr><td>标题 {n_links} 条</td><td>≤{t_max}字符、禁特殊符号、同词≤2次、禁促销/主观/品牌/时效词、非全大写</td><td>{min(L_t)}–{max(L_t)} 字符，达标 {sum(1 for x in L_t if x<=t_max)}/{n_links}</td></tr>
 {hl_row_html}
 <tr><td>五点 {n_bl} 条</td><td>大写开头（日文除外）、Header+冒号、句末无标点、单条≤{b_hi}、不重复专用字段</td><td>{min(L_b)}–{max(L_b)} 字符，达标 {sum(1 for x in L_b if x<=b_hi)}/{n_bl}</td></tr>
-<tr><td>搜索词（{n_cells} 个 250 词格）</td><td>≤{b250_max}字节、全小写、空格分隔、禁标点、禁品牌/ASIN/时效/主观词</td><td>硬性项 {'通过' if ok else '未通过'}；重复词 {rule_cnt[('WARN', '避免重复词')]}、单复数并存 {rule_cnt[('WARN', '单复数/变体择一')]}</td></tr>{cov_row_html}</table>
+<tr><td>搜索词（{n_cells} 个 250 词格）</td><td>≤{b250_max}字节、全小写、空格分隔、禁标点、禁品牌/ASIN/时效/主观词</td><td>硬性项 {'通过' if search_ok else '未通过'}；重复词 {rule_cnt[('WARN', '避免重复词')]}、单复数并存 {rule_cnt[('WARN', '单复数/变体择一')]}</td></tr>{cov_row_html}</table>
 <h2>二、按链接定位的问题明细</h2>
 <table><tr><th>SKU</th><th>类别</th><th>等级</th><th>问题</th><th>明细</th></tr>{''.join(rows)}</table>
 <h2>三、修复建议（按优先级）</h2>

@@ -33,13 +33,13 @@ from pathlib import Path
 _FALLBACK_SITE_SPECS = {
     "DE": {"code": "DE", "language": "de", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Damen", "Herren", "Mädchen", "Jungen", "Kinder", "Baby", "Unisex"]},
     "US": {"code": "US", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
-    "UK": {"code": "UK", "language": "en", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Baby", "Unisex"]},
-    "FR": {"code": "FR", "language": "fr", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Femme", "Homme", "Fille", "Garçon", "Enfant", "Bébé", "Unisexe"]},
-    "IT": {"code": "IT", "language": "it", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Donna", "Uomo", "Bambina", "Bambino", "Bambini", "Neonato", "Unisex"]},
-    "ES": {"code": "ES", "language": "es", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Mujer", "Hombre", "Niña", "Niño", "Niños", "Bebé", "Unisex"]},
+    "UK": {"code": "UK", "language": "en", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
+    "FR": {"code": "FR", "language": "fr", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Femme", "Femmes", "Homme", "Hommes", "Fille", "Filles", "Garçon", "Garçons", "Enfant", "Enfants", "Bébé", "Mixte", "Unisexe"]},
+    "IT": {"code": "IT", "language": "it", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Donna", "Uomo", "Bambina", "Bambino", "Bambini", "Ragazza", "Ragazzo", "Neonato", "Unisex"]},
+    "ES": {"code": "ES", "language": "es", "title_range": [68, 75], "highlight_enabled": True, "highlight_range": [110, 125], "crowd_words": ["Mujer", "Mujeres", "Hombre", "Hombres", "Niña", "Niñas", "Niño", "Niños", "Infantil", "Bebé", "Unisex"]},
     "JP": {"code": "JP", "language": "ja", "title_range": [60, 120], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["レディース", "メンズ", "ガールズ", "ボーイズ", "キッズ", "ベビー", "男女兼用", "ユニセックス"]},
-    "CA": {"code": "CA", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Baby", "Unisex"]},
-    "AU": {"code": "AU", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Baby", "Unisex"]},
+    "CA": {"code": "CA", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
+    "AU": {"code": "AU", "language": "en", "title_range": [140, 200], "highlight_enabled": False, "highlight_range": None, "crowd_words": ["Women", "Men", "Girls", "Boys", "Kids", "Toddler", "Toddlers", "Baby", "Unisex"]},
 }
 
 
@@ -71,7 +71,8 @@ BANNED = [
     "nike", "adidas", "puma", "champion", "under armour", "fruit of the loom",
     "new balance", "calvin klein", "tommy hilfiger", "hugo boss", "ralph lauren",
     "tom tailor", "jack wolfskin", "the north face", "vero moda", "street one",
-    "s.oliver", "zara", "mango", "esprit", "uniqlo", "primark", "bonprix",
+    "s.oliver", "levi's", "g-star", "h&m", "c&a", "jack & jones", "jack and jones",
+    "zara", "mango", "esprit", "uniqlo", "primark", "bonprix",
     "superdry", "carhartt", "dickies", "disney", "marvel", "pokemon", "lego",
     "barbie", "amazon", "ebay", "temu", "shein", "zalando", "otto",
     "geschenk", "geschenkidee", "geburtstag", "weihnacht", "einschulung",
@@ -93,21 +94,50 @@ PROMO_RE = re.compile(
 )
 
 # 欧盟及多语种高危医疗/杀菌/环保/认证/非材质 100% 绝对化宣称
-MATERIAL_NOUNS = (
-    r"(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide|"
-    r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen)"
+MATERIAL_NOUNS_LAT = (
+    r"(?:polyester|elasthan|elastan|elastane|elastam|elastano|spandex|"
+    r"baumwolle|baumwoll|cotton|coton|cotone|algod[oó]n|"
+    r"viskose|viscose|viscosa|rayon|polyamid|polyamide|poliammide|poliamida|"
+    r"poli[eé]ster|acryl|acrylic|acrylique|acrilico|acr[ií]lico|"
+    r"wolle|wool|laine|lana|seide|silk|soie|seta|seda|"
+    r"leinen|linen|lin|lino|lyocell|modal|nylon|"
+    r"kaschmir|cashmere|cachemire|cachemira|"
+    r"hanf|hemp|chanvre|canapa|c[aá]ñamo|canamo|"
+    r"bambus|bamboo|bambou|bamb[uù]|bamb[uú]|"
+    r"leder|leather|cuir|pelle|cuoio|cuero|piel|pu|"
+    r"fleece|suede|daim|velvet|velours|velluto|terciopelo|denim|satin|chiffon|jersey|"
+    r"[eé]lasthanne|[eé]lastane)"
 )
+MATERIAL_NOUNS_JA = (
+    r"(?:ポリエステル|綿|コットン|ナイロン|レーヨン|ウール|シルク|リネン|麻|"
+    r"ポリウレタン|スパンデックス|アクリル|カシミヤ|カシミア|モダール|テンセル|"
+    r"シリコン|ステンレス|レザー|本革|合皮|フリース|デニム|ベルベット|サテン|シフォン|ジャージー|竹繊維|ヘンプ)"
+)
+MATERIAL_NOUNS = r"(?:" + MATERIAL_NOUNS_LAT + r"|" + MATERIAL_NOUNS_JA + r")"
 _LAT_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
 _LAT_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+_LAT_NUM_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])"
+_LAT_NUM_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])"
+_MAT_QUAL_RE = r"(?:(?:recycled|recycl[eé]e?s?|riciclat[oaie]|reciclad[oa]s?|再生|リサイクル)\s*)?"
 EU_MEDICAL_RE = re.compile(
     _LAT_L + r"(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
     r"therapeutisch\w*|medizinisch\w*|arthrose|rheuma\w*|durchblutung\w*|"
     r"entzündungshemmend\w*|entzuendungshemmend\w*|neurodermitis|ekzem\w*|orthopädisch\w*|"
     r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*|"
-    r"cure[sd]?|curing|back\s+pain|fda[\s\-]?approved|antibacterial|antimicrobial|"
-    r"antibact[eé]rien(?:ne|s)?|eco[\s\-]?friendly|organic|[eé]cologique(?:s)?|"
+    r"cure[sd]?|curing|back\s+pain|fda[\s\-]?approved|"
     r"100\s*%\s*guarantee[d]?|100\s*%\s*garantie|garanzia\s+100\s*%|garant[ií]a\s+100\s*%)" + _LAT_R
-    + r"|(?:医療用|肩こり解消|腰痛解消|抗菌|殺菌|除菌|100\s*%\s*保証|１００％保証)",
+    + r"|(?:医療用|肩こり解消|腰痛解消|治療|治る|殺菌|除菌|100\s*%\s*保証|１００％保証)",
+    re.I,
+)
+EU_WARN_RE = re.compile(
+    _LAT_L + r"(antibakteriell\w*|antimikrobiell\w*|hypoallergen\w*|"
+    r"umweltfreundlich\w*|klimaneutral\w*|co2[\s\-]?neutral\w*|nachhaltig\w*|"
+    r"ökologisch\w*|oekologisch\w*|biologisch\s+abbaubar|schadstofffrei\w*|"
+    r"frei\s+von\s+schadstoffen|chemiefrei\w*|bio[\s\-]?zertifiziert\w*|100\s*%\s*bio|"
+    r"antibacterial|antimicrobial|eco[\s\-]?friendly|organic|"
+    r"antibact[eé]rien(?:ne|s)?|[eé]cologique(?:s)?|"
+    r"antibatterico|ecologico|antibacteriano|ecol[oó]gico)" + _LAT_R
+    + r"|(?:抗菌|エコフレンドリー|オーガニック)",
     re.I,
 )
 EU_CERT_RE = re.compile(
@@ -117,7 +147,10 @@ EU_CERT_RE = re.compile(
     r"fsc[\s\-]?zertifiziert\w*|reach[\s\-]?konform\w*)" + _LAT_R,
     re.I,
 )
-EU_ABS_100_RE = re.compile(r"100\s*%(?!\s*" + MATERIAL_NOUNS + r"\b)", re.I)
+EU_ABS_100_RE = re.compile(
+    r"100\s*%(?!\s*" + _MAT_QUAL_RE + r"(?:" + MATERIAL_NOUNS_LAT + _LAT_R + r"|" + MATERIAL_NOUNS_JA + r"))",
+    re.I,
+)
 
 BAD_CHARS = set("!$?_{}^¬¦~#<>*™®©€…†‡¢£¥±")
 CAPS_OK = {"XL", "XXL", "XXXL", "XS", "2XL", "3XL", "4XL", "5XL", "6XL", "7XL", "8XL", "USA",
@@ -125,15 +158,27 @@ CAPS_OK = {"XL", "XXL", "XXXL", "XS", "2XL", "3XL", "4XL", "5XL", "6XL", "7XL", 
 FUNC_WORDS = {"mit", "für", "und", "oder", "der", "die", "das", "den", "dem", "des",
               "ein", "eine", "einen", "einem", "einer", "aus", "von", "bei", "am", "im",
               "in", "an", "auf", "zu", "zum", "zur", "the", "and", "or", "for", "with", "of"}
+FUNC_WORDS_BY_LANG = {
+    "de": {"mit", "für", "und", "oder", "der", "die", "das", "den", "dem", "des",
+           "ein", "eine", "einen", "einem", "einer", "aus", "von", "bei", "am", "im",
+           "in", "an", "auf", "zu", "zum", "zur"},
+    "en": {"the", "and", "or", "for", "with", "of", "in", "on", "at", "to", "a", "an", "by", "from"},
+    "fr": {"le", "la", "les", "de", "du", "des", "un", "une", "et", "ou", "en", "à", "au", "aux", "pour", "avec", "sans", "par", "sur", "dans"},
+    "it": {"il", "lo", "la", "i", "gli", "le", "di", "del", "dello", "della", "un", "uno", "una", "e", "o", "in", "a", "da", "con", "su", "per"},
+    "es": {"el", "la", "los", "las", "de", "del", "un", "una", "y", "o", "en", "a", "con", "sin", "para", "por", "al"},
+    "ja": set(),
+}
 # verb forms that make a highlight a full sentence instead of comma-separated phrases
 SENTENCE_VERBS = re.compile(r"\b(ist|sind|bleibt|lässt|lassen|wirkt|zeigt|passt|sitzt|fällt|beträgt|kann|hat)\b", re.I)
 BAD_HL_PUNCT = set("!?_;:|~#<>.")
-SIZE_COLOR = {"xs", "s", "m", "l", "xl", "xxl", "xxxl", "34", "36", "38", "40", "42", "44", "46", "48", "50", "52",
-              "schwarz", "weiß", "weiss", "rot", "blau", "grün", "grau", "beige", "lila", "gold", "silber", "rosa", "braun"}
+SIZE_ONLY = {"xs", "s", "m", "l", "xl", "xxl", "xxxl", "34", "36", "38", "40", "42", "44", "46", "48", "50", "52"}
+SIZE_COLOR = SIZE_ONLY | {
+    "schwarz", "weiß", "weiss", "rot", "blau", "grün", "grau", "beige", "lila", "gold", "silber", "rosa", "braun",
+}
 
 
 def hit_banned(text, banned):
-    """匹配禁词：复合词词干走前缀匹配，其余词走词边界匹配，降低子串误伤。"""
+    """匹配禁词：复合词词干走前缀匹配，其余词（含 C&A / s.Oliver / Levi's 等带符号品牌）走拉丁重音词边界匹配。"""
     low = str(text or "").lower()
     hits = []
     for b in banned:
@@ -141,16 +186,18 @@ def hit_banned(text, banned):
         if not bl:
             continue
         if bl in BANNED_STEMS:
-            pat = r"(?<![a-zäöüß0-9])" + re.escape(bl)
+            pat = _LAT_NUM_L + re.escape(bl)
         else:
-            pat = r"(?<![a-zäöüß0-9])" + re.escape(bl) + r"(?![a-zäöüß0-9])"
+            pat = _LAT_NUM_L + re.escape(bl) + _LAT_NUM_R
         if re.search(pat, low):
             hits.append(bl)
     return hits
 
 
-def official_issues(s):
+def official_issues(s, language=None):
     """Return list of official-rule violations detectable on title/highlight text."""
+    eff_lang = str(language or _LANG or "de").strip().lower()[:2]
+    func_words = FUNC_WORDS_BY_LANG.get(eff_lang, FUNC_WORDS)
     issues = []
     bad = sorted({c for c in s if c in BAD_CHARS})
     if bad:
@@ -175,10 +222,13 @@ def official_issues(s):
             continue
         if len(w) >= 3 and w.isupper() and w not in CAPS_OK:
             issues.append("allcaps:" + w)
-    for w in s.split():
-        core = w.strip(",.;:!?–—-\"'()")
-        if core and core[0].isupper() and core[1:].islower() and core.lower() in FUNC_WORDS:
-            issues.append("func-word-capitalized:" + core)
+    if eff_lang != "ja":
+        for idx_w, w in enumerate(s.split()):
+            if idx_w == 0:
+                continue
+            core = w.strip(",.;:!?–—-\"'()")
+            if core and core[0].isupper() and core[1:].islower() and core.lower() in func_words:
+                issues.append("func-word-capitalized:" + core)
     if "FSA" in s or "HSA" in s:
         issues.append("fsa-hsa")
     if re.search(r"\b(two|three|four|five|six|seven|eight|nine)\b", s, re.I):
@@ -201,7 +251,7 @@ CROWDS_LOW = {c.lower() for c in CROWDS}
 def _has_crowd_word(phrase, crowd):
     if not crowd:
         return False
-    pat = re.compile(r"(?<![A-Za-zÄÖÜäöüß])" + re.escape(crowd) + r"(?![A-Za-zÄÖÜäöüß])", re.I)
+    pat = re.compile(_LAT_L + re.escape(crowd) + _LAT_R, re.I)
     return bool(pat.search(phrase or ""))
 
 
@@ -379,15 +429,20 @@ def title_valid(s, banned, max_repeat, parent=False, crowd_front_if_present=True
         return False
     if find_attr_contradictions(s) or find_title_synonym_dups(s):
         return False
-    if parent and ((set(word_tokens(s)) & SIZE_COLOR) or find_color_leaks(s)):
-        return False
+    if parent:
+        tok_set = set(word_tokens(s))
+        if _LANG == "de":
+            if (tok_set & SIZE_COLOR) or find_color_leaks(s):
+                return False
+        elif tok_set & SIZE_ONLY:
+            return False
     return True
 
 
 def _strip_crowd_word(phrase, crowd):
     if not crowd:
         return phrase.strip()
-    pat = re.compile(r"(?<![A-Za-zÄÖÜäöüß])" + re.escape(crowd) + r"(?![A-Za-zÄÖÜäöüß])", re.I)
+    pat = re.compile(_LAT_L + re.escape(crowd) + _LAT_R, re.I)
     return re.sub(r"\s+", " ", pat.sub(" ", phrase)).strip()
 
 
@@ -545,13 +600,13 @@ def fit_highlight(p, lo=110, hi=125, min_parts=4, max_parts=7, banned=(), title=
             n = len(s)
             if not (lo <= n <= hi):
                 continue
-            if s.rstrip().endswith(".") or SENTENCE_VERBS.search(s):
+            if s.rstrip().endswith(".") or (_LANG == "de" and SENTENCE_VERBS.search(s)):
                 continue
             if hit_banned(s, banned) or official_issues(s):
                 continue
             if find_attr_contradictions(s):
                 continue
-            if check_color and find_color_leaks(s):
+            if check_color and _LANG == "de" and find_color_leaks(s):
                 continue
             if len(set(combo)) != len(combo):
                 continue
@@ -563,7 +618,8 @@ def fit_highlight(p, lo=110, hi=125, min_parts=4, max_parts=7, banned=(), title=
             ov_pen = -max(0.0, ov - 0.20) * 12.0
             pad_pen = -1.5 * sum(1 for pd in HL_PADDING_PHRASES if pd in low)
             neg_pen = -5.0 * len(find_negative_framing(s))
-            score = (round(ov_pen + pad_pen + neg_pen, 4), -abs(n - 122), len(combo))
+            hl_target = (lo + hi) // 2
+            score = (round(ov_pen + pad_pen + neg_pen, 4), -abs(n - hl_target), len(combo))
             if best is None or score > best[0]:
                 best = (score, s, n)
     return (best[1], best[2]) if best else (None, 0)

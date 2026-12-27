@@ -4,17 +4,29 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (must exist and match BUILD_INFO.json short_version, e.g. v1.1.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
 
       - uses: actions/setup-python@v7
         with:
@@ -31,14 +43,30 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Verify tag matches BUILD_INFO short_version
-        if: startsWith(github.ref, 'refs/tags/v')
+        id: resolve_tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           python - <<'PY'
-          import json, os, sys
-          tag = os.environ["GITHUB_REF_NAME"]
+          import json, os, re, subprocess, sys
+          event = os.environ["EVENT_NAME"]
+          tag = (os.environ["INPUT_TAG"] if event == "workflow_dispatch" else os.environ["REF_NAME"]).strip()
+          if not re.fullmatch(r"v[0-9A-Za-z._-]+", tag):
+              sys.exit(f"Invalid release tag: {tag!r} (expected to start with 'v')")
+          if event == "workflow_dispatch":
+              chk = subprocess.run(
+                  ["git", "ls-remote", "--exit-code", "--tags", "origin", f"refs/tags/{tag}"],
+                  capture_output=True, text=True,
+              )
+              if chk.returncode != 0:
+                  sys.exit(f"Tag {tag} does not exist on origin")
           short = json.load(open("BUILD_INFO.json", encoding="utf-8"))["short_version"]
           if tag != short:
               sys.exit(f"Tag {tag} does not match BUILD_INFO.json short_version {short}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"tag={tag}\n")
           print(f"[OK] tag {tag} == short_version {short}")
           PY
 
@@ -50,7 +78,7 @@ jobs:
 
           TOP = "amazon-listing-kit"
           ZIP = Path("amazon-listing-kit.zip")
-          SKIP_PARTS = {".git", "__pycache__"}
+          SKIP_PARTS = {".git", ".github", "__pycache__"}
           SKIP_SUFFIXES = (".pyc", ".pyo")
 
           out = subprocess.run(
@@ -75,8 +103,9 @@ jobs:
           PY
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ steps.resolve_tag.outputs.tag }}
           generate_release_notes: true
           files: |
             amazon-listing-kit.zip

@@ -42,7 +42,25 @@ KIT_DIR_NAME = "amazon-listing-kit"
 LEGACY_KIT_DIR_NAME = "amazon-de-pipeline-flash-kit"
 SRC_SKILLS = KIT / "skills"
 FLASH_ROOT = SRC_SKILLS / "amazon-de-pipeline-flash"
-IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "cache")
+IGNORE_PATTERNS = (
+    "__pycache__", "*.pyc", "*.pyo", ".DS_Store", "Thumbs.db",
+    "*.bak", "*.zip", "~$*", ".git", ".venv", "venv", "dist",
+)
+_IGNORE_FN = shutil.ignore_patterns(*IGNORE_PATTERNS)
+
+
+def _kit_copy_ignore(src_dir, names):
+    """复制过滤函数：忽略缓存产物/垃圾文件，但保留 cache/README.txt。"""
+    ignored = set(_IGNORE_FN(src_dir, names))
+    if Path(src_dir).name == "cache":
+        for n in names:
+            if n != "README.txt":
+                ignored.add(n)
+    return ignored
+
+
+IGNORE = _kit_copy_ignore
+_SKIP_SCAN_DIRS = {"__pycache__", ".git", ".venv", "venv", "dist"}
 SKIP_SUBSTRINGS = ("*", "<", ">", "...", "{", "}", "xxx", "示例")
 
 
@@ -106,6 +124,8 @@ def check_env():
             brand = str(b.get("品牌", ""))
             emails = b.get("GPSR_邮箱", []) or []
             site_code = str(cfg.get("站点", "DE")).strip().upper() or "DE"
+            if site_code == "GB":
+                site_code = "UK"
             gpsr_req = True
             site_file = FLASH_ROOT / "config" / "sites" / f"{site_code}.json"
             if site_file.is_file():
@@ -130,7 +150,8 @@ def _iter_kit_files(suffix=None):
     for p in sorted(KIT.rglob("*")):
         if not p.is_file():
             continue
-        if "__pycache__" in p.parts:
+        rel_parts = p.relative_to(KIT).parts[:-1]
+        if any(part in _SKIP_SCAN_DIRS or part.startswith("_tmp") for part in rel_parts):
             continue
         if suffix and p.suffix.lower() != suffix.lower():
             continue
@@ -402,6 +423,9 @@ def _check_doc_links():
         KIT / "AGENTS.md",
         KIT / "SKILL.md",
         KIT / "README.md",
+        KIT / "README.en.md",
+        KIT / "使用指南_小白版.md",
+        KIT / "CONTRIBUTING.md",
         FLASH_ROOT / "SKILL.md",
         FLASH_ROOT / "README.md",
         SRC_SKILLS / "custom-sku-prefix-columns" / "SKILL.md",
@@ -660,6 +684,7 @@ FORBIDDEN_XLSX_TERMS = (
 )
 TOP_LEVEL_DOCS = (
     "README.md",
+    "README.en.md",
     "使用指南_小白版.md",
     "跨境电商名词速查手册_小白版.md",
     "CONTRIBUTING.md",
@@ -917,7 +942,16 @@ def install_skills(root, force, dry, reset_config=False):
     return res
 
 
+def _is_nested_inside_kit(dst: Path) -> bool:
+    kit_res = KIT.resolve()
+    dst_res = dst.resolve()
+    return dst_res == kit_res or kit_res in dst_res.parents
+
+
 def copy_whole_kit(dst, force, dry, reset_config=False):
+    if _is_nested_inside_kit(dst):
+        print(f"[错误] 目标路径不能位于源码包目录内部（防自嵌套复制）: {dst}", file=sys.stderr)
+        return "error"
     if dst.exists() and not force:
         print("已存在，未覆盖（加 --force 覆盖）:", dst)
         return "skip"
@@ -929,8 +963,7 @@ def copy_whole_kit(dst, force, dry, reset_config=False):
             note = ""
         print(f"将复制整个 kit{note} ->", dst)
         return "would-copy"
-    ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", "cache", ".git")
-    preserved, had_old = _atomic_replace_dir(KIT, dst, ignore, cfg_rel=cfg_rel, reset_config=reset_config)
+    preserved, had_old = _atomic_replace_dir(KIT, dst, IGNORE, cfg_rel=cfg_rel, reset_config=reset_config)
     if preserved:
         print("已复制 kit（原子替换，已保留原 config/口径.yaml） ->", dst)
     elif had_old and reset_config:
@@ -940,7 +973,7 @@ def copy_whole_kit(dst, force, dry, reset_config=False):
     return "copied"
 
 
-def uninstall_target(mode, root, label, dry):
+def uninstall_target(mode, root, label, dry, purge=False):
     targets = []
     if mode == "kit":
         if root.exists():
@@ -953,16 +986,33 @@ def uninstall_target(mode, root, label, dry):
     if not targets:
         print(f"[{label}] 未检测到已安装内容，无需卸载: {root}")
         return 0
+    if mode == "kit":
+        cfg_file = root / "skills" / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
+    else:
+        cfg_file = root / "amazon-de-pipeline-flash" / "config" / "口径.yaml"
+    bak_file = Path.home() / f".{KIT_DIR_NAME}" / "口径.yaml.bak"
     if dry:
         print(f"[{label}] 将删除以下路径（--dry-run，未实际删除）:")
         for t in targets:
             print("  -", t)
+        if cfg_file.is_file():
+            if purge:
+                print(f"  - 同时删除用户配置（--purge）: {cfg_file}")
+            else:
+                print(f"  - 默认备份保留用户配置 -> {bak_file}")
         return 0
+    if cfg_file.is_file() and not purge:
+        bak_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(cfg_file, bak_file)
+        print(f"[{label}] 已备份保留用户配置 -> {bak_file}")
     print(f"[{label}] 正在卸载:")
     for t in targets:
         shutil.rmtree(t)
         print("  已删除:", t)
-    print(f"[{label}] 卸载完成（共删除 {len(targets)} 项）")
+    if cfg_file.exists() is False and bak_file.is_file() and not purge:
+        print(f"[{label}] 卸载完成（共删除 {len(targets)} 项；用户配置已保留于 {bak_file}，重装时可手动拷回；如需彻底清除请加 --purge）")
+    else:
+        print(f"[{label}] 卸载完成（共删除 {len(targets)} 项{'，已彻底清除用户配置' if purge else ''}）")
     return 0
 
 
@@ -995,7 +1045,8 @@ def main():
     ap.add_argument("--dest", default="", help="把整个 kit 拷到这个工作区目录下（豆包工作 / 通用仓库等；与 --target 同用时覆盖安装根目录）")
     ap.add_argument("--force", action="store_true", help="已存在时原子覆盖（默认保留 config/口径.yaml）")
     ap.add_argument("--reset-config", action="store_true", help="配合 --force 使用，重置目标目录中已有的 config/口径.yaml")
-    ap.add_argument("--uninstall", action="store_true", help="卸载已安装的 kit/skills（配合 --target 或 --dest；加 --dry-run 预览）")
+    ap.add_argument("--uninstall", action="store_true", help="卸载已安装的 kit/skills（默认备份保留 config/口径.yaml；配合 --target 或 --dest）")
+    ap.add_argument("--purge", action="store_true", help="配合 --uninstall 使用，彻底删除不备份用户 config/口径.yaml")
     ap.add_argument("--dry-run", action="store_true", help="只打印，不落盘")
     a = ap.parse_args()
 
@@ -1011,27 +1062,32 @@ def main():
         if a.target:
             mode, root_fn, label = TARGET_SPECS[a.target]
             if a.dest:
-                dest_path = Path(a.dest).resolve()
+                dest_path = Path(a.dest).expanduser().resolve()
                 root = (dest_path / KIT_DIR_NAME) if mode == "kit" else dest_path
             else:
                 root = root_fn()
-            return uninstall_target(mode, root, label, a.dry_run)
+            return uninstall_target(mode, root, label, a.dry_run, purge=a.purge)
         if a.dest:
-            dst = Path(a.dest).resolve() / KIT_DIR_NAME
-            return uninstall_target("kit", dst, "自定义工作区", a.dry_run)
+            dst = Path(a.dest).expanduser().resolve() / KIT_DIR_NAME
+            return uninstall_target("kit", dst, "自定义工作区", a.dry_run, purge=a.purge)
         print("[错误] --uninstall 需要配合 --target <平台> 或 --dest <目录>", file=sys.stderr)
         return 2
     if a.target:
         mode, root_fn, label = TARGET_SPECS[a.target]
         if a.dest:
-            dest_path = Path(a.dest).resolve()
+            dest_path = Path(a.dest).expanduser().resolve()
             root = (dest_path / KIT_DIR_NAME) if mode == "kit" else dest_path
         else:
             root = root_fn()
         if mode == "kit":
             _warn_legacy_dir(root)
-            copy_whole_kit(root, a.force, a.dry_run, reset_config=a.reset_config)
+            status = copy_whole_kit(root, a.force, a.dry_run, reset_config=a.reset_config)
+            if status == "error":
+                return 2
         else:
+            if _is_nested_inside_kit(root):
+                print(f"[错误] 目标路径不能位于源码包目录内部（防自嵌套复制）: {root}", file=sys.stderr)
+                return 2
             if not a.dry_run:
                 root.mkdir(parents=True, exist_ok=True)
             install_skills(root, a.force, a.dry_run, reset_config=a.reset_config)
@@ -1045,9 +1101,11 @@ def main():
         print("  （如未立即识别到新 skill，重启一次对应客户端即可）")
         return 0
     if a.dest:
-        dst = Path(a.dest).resolve() / KIT_DIR_NAME
+        dst = Path(a.dest).expanduser().resolve() / KIT_DIR_NAME
         _warn_legacy_dir(dst)
         status = copy_whole_kit(dst, a.force, a.dry_run, reset_config=a.reset_config)
+        if status == "error":
+            return 2
         if status in ("copied", "would-copy"):
             print("下一步：把该文件夹放进你的 agent 工作区，新会话里说：")
             print(f"  「读 {KIT_DIR_NAME}/AGENTS.md，然后按它执行：用 flash 版跑这批，批次目录 <路径>」")

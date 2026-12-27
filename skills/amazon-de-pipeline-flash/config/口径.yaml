@@ -1,5 +1,5 @@
 {
-  "_版本": "v1.0.0 2026-12-27",
+  "_版本": "v1.1.0 2026-12-27",
   "站点": "DE",
   "多站点配置": {
     "默认站点": "DE",
@@ -461,6 +461,11 @@
     "单步增强CLI": "inspect_tables.py（--out --summary + DE 风控摘要）；verify_merge.py（--json --strict-risks + 行列锚点校验）；audit_table.py（--out-md + de_risks 缺重量/尺寸/DE价/图/SKU重复/颜色尺码缺失/VAR_DUP）；color_variation_number.py（--dry-run/--verify 可省 --output，修复改前对比）；build_erp_columns.py（默认正则兼容 DE:20%利润价格 与 亚马逊-DE，插列后统一映射 SKU/父SKU/价格列）"
   },
   "_变更记录": {
+    "v1.1.0 2026-12-27": [
+      "多站点与定价/门禁修复：gen_sku_map.py 支持 --site 与多语种表名/动态定位 SKU 行（gate.py 透传）；precheck_flatfile.py 跳过 FBA(AMAZON_*) 空库存误报并修复千分位数值解析；assert_filled.py 修复 _to_float 千分位、检出空 SKU 业务行与多语种 R02b 级联校验；8 个非 US 站点 JSON 与两处回退正则补 US\\$ 负向先行断言防串站误匹配；fill_template.py / fill_template_adult.py 完善非 DE 分支与模板枚举动态查询；adapt_erp.py 防重名列覆盖、保留自定义 --map 列、补齐单位词边界与欧式千分位；site_profile.py 兼容 UTF-8 BOM；run_stage1.py 拦截重复 stem 并告警；build_erp_columns.py 与 audit_table.py 强化参数校验与原子写入；install.py --uninstall 默认备份口径.yaml 并新增 --purge，强化防自嵌套/忽略垃圾文件/GB->UK；setup_config.py 拦截 NaN/Inf、空 --site 与跨站切换默认值风险。",
+      "多语种文案与合规修复：copy_rules.py / solve_title_hl.py / solve_bullets.py / validate.py 统一多语种材质词豁免（含 100% 材质成分与 recycled 等前缀）、按语种隔离 EU/德语合规检查（GRS/FSC/REACH 同步，antibac/eco 降为 WARN）、日文 2-gram 分词覆盖与全角冒号兼容、拉丁重音词边界与品牌拦截（C&A/Levi's/s.Oliver）、UNINCLUDED 否定排除修正与 Elastan 补充；prep_copy_stage.py --min-pool-bytes 改为透传保留 JP 420B 门限并对 BANNED_SUBSTR 加词边界防误杀 wholesale；suggest_nodes.py 补 FR 复数/JP 全角括号/niños->kinder 与多语种枚举校验；audit_official.py / gen_audit_report.py 修正站点停用词、日文重叠与报告文案。",
+      "工程化与文档升级：新增 tests/test_v11_regression.py（回归测试 7→16 项全绿）；release.yml 升级 action-gh-release@v3（Node 24）、支持 workflow_dispatch 指定 tag 与校验、打包排除 .github；doctor.yml 扩展至 5 腿矩阵（Ubuntu 3.10/3.11/3.12 + Windows 3.11 + macOS 3.11）并新增 examples/02 与 03 烟测；新增 docs/assets/workflow.svg 深浅自适应矢量流程图与 SECURITY.md，README/README.en 接入星云文档 7 篇深度专栏。"
+    ],
     "v1.0.0 2026-12-27": [
       "版本号规范化为语义化版本 v1.0.0（原「首个公开版」）：口径数值与硬规则无变化，仅新增发布与工程化配套。",
       "新增 .github/workflows/release.yml（打 v* 标签自动体检、回归并发布 amazon-listing-kit.zip + SHA256SUMS.txt）；回归测试从 doctor.yml 内联脚本抽离为 tests/test_regression.py（纯标准库 unittest，保留全部 7 个断言）；新增 README.en.md 英文入口。",

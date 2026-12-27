@@ -117,51 +117,110 @@ def num(v):
         return None
 
 
-def guess_neck(title, valid):
-    pairs = [
-        ("V-Ausschnitt", "V-Ausschnitt"), ("One-Shoulder", "One Shoulder"),
-        ("Schulterfrei", "Carmenausschnitt"), ("Neckholder", "Neckholder"),
-        ("Wasserfallkragen", "Wasserfall-Ausschnitt"), ("Stehkragen", "Stehkragen"),
-        ("Hemdkragen", "Mit Kragen"), ("U-Ausschnitt", "U-Ausschnitt"),
-        ("Rundhals", "Crew Neck"), ("Rundausschnitt", "Crew Neck"),
-        ("Herzausschnitt", "Herzausschnitt"), ("Carmenausschnitt", "Carmenausschnitt"),
-    ]
-    for kw, val in pairs:
-        if kw in title and val in valid:
-            return val
+def guess_neck(title, valid, site_code="DE"):
+    t_low = (title or "").lower()
+    if site_code == "DE":
+        pairs = [
+            ("v-ausschnitt", ("V-Ausschnitt", "V-Neck")),
+            ("one-shoulder", ("One Shoulder",)),
+            ("schulterfrei", ("Carmenausschnitt", "Off Shoulder")),
+            ("neckholder", ("Neckholder", "Halter")),
+            ("wasserfallkragen", ("Wasserfall-Ausschnitt", "Cowl Neck")),
+            ("stehkragen", ("Stehkragen", "Mock Neck")),
+            ("hemdkragen", ("Mit Kragen", "Collared")),
+            ("u-ausschnitt", ("U-Ausschnitt", "Scoop Neck")),
+            ("rundhals", ("Crew Neck", "Rundhals")),
+            ("rundausschnitt", ("Crew Neck", "Rundhals")),
+            ("herzausschnitt", ("Herzausschnitt", "Sweetheart")),
+            ("carmenausschnitt", ("Carmenausschnitt", "Off Shoulder")),
+        ]
+    else:
+        pairs = [
+            ("v-neck", ("V-Neck", "V Neck")),
+            ("v neck", ("V-Neck", "V Neck")),
+            ("one-shoulder", ("One Shoulder",)),
+            ("one shoulder", ("One Shoulder",)),
+            ("off-shoulder", ("Off Shoulder", "Carmenausschnitt")),
+            ("off shoulder", ("Off Shoulder", "Carmenausschnitt")),
+            ("halter", ("Halter", "Neckholder")),
+            ("cowl neck", ("Cowl Neck",)),
+            ("mock neck", ("Mock Neck",)),
+            ("turtle neck", ("Turtleneck",)),
+            ("turtleneck", ("Turtleneck",)),
+            ("scoop neck", ("Scoop Neck",)),
+            ("round neck", ("Crew Neck", "Round Neck")),
+            ("crew neck", ("Crew Neck", "Round Neck")),
+            ("sweetheart", ("Sweetheart",)),
+        ]
+    for kw, vals in pairs:
+        if kw in t_low:
+            for val in vals:
+                if val in valid:
+                    return val
     return None
 
 
-def guess_collar(title, valid):
-    """Kragenform（领型）按标题实证判定；无领口结构一律 Ohne Kragen。"""
-    pairs = [
-        ("Stehkragen", "Stehkragen"),
-        ("Hemdkragen", "Umlegekragen"),
-        ("Wasserfallkragen", "Schalkragen"),
-        ("Button-Down", "Button-Down-Kragen"),
-        ("Polokragen", "Polokragen"),
-        ("Rundkragen", "Rundkragen"),
-        ("Rippkragen", "Rippkragen"),
-        ("Schalkragen", "Schalkragen"),
-    ]
-    for kw, val in pairs:
-        if kw in title and val in valid:
-            return val
-    return "Ohne Kragen" if "Ohne Kragen" in valid else None
-
-
-def guess_sleeve(title, cls, valid):
-    if cls == "D" or "Ärmellos" in title or "Tanktop" in title or "Trägertop" in title:
-        c = "Ärmellos"
-    elif "Dreiviertelarm" in title or "3/4" in title:
-        c = "3/4-Ärmel"
-    elif "Kurzarm" in title:
-        c = "Kurzärmlig"
-    elif "Langarm" in title:
-        c = "Langärmlig"
+def guess_collar(title, valid, site_code="DE"):
+    """领型按标题实证判定；仅当目标词在模板 valid 集合内才返回。"""
+    t_low = (title or "").lower()
+    if site_code == "DE":
+        pairs = [
+            ("stehkragen", ("Stehkragen",)),
+            ("hemdkragen", ("Umlegekragen",)),
+            ("wasserfallkragen", ("Schalkragen",)),
+            ("button-down", ("Button-Down-Kragen", "Button-Down")),
+            ("polokragen", ("Polokragen",)),
+            ("rundkragen", ("Rundkragen",)),
+            ("rippkragen", ("Rippkragen",)),
+            ("schalkragen", ("Schalkragen",)),
+        ]
+        fallback = ("Ohne Kragen",)
     else:
-        c = None
-    return c if c and c in valid else None
+        pairs = [
+            ("shirt collar", ("Spread", "Point Collar", "Club", "Shirt Collar", "Umlegekragen")),
+            ("mandarin", ("Mandarin", "Band Collar")),
+            ("button-down", ("Button-Down", "Button Down")),
+            ("polo collar", ("Polo Collar",)),
+            ("shawl collar", ("Shawl Collar",)),
+            ("round collar", ("Round Collar",)),
+        ]
+        fallback = ("Collarless", "No Collar", "Ohne Kragen")
+    for kw, vals in pairs:
+        if kw in t_low:
+            for val in vals:
+                if val in valid:
+                    return val
+    for fb in fallback:
+        if fb in valid:
+            return fb
+    return None
+
+
+def guess_sleeve(title, cls, valid, site_code="DE"):
+    t_low = (title or "").lower()
+    if site_code == "DE":
+        if cls == "D" or "ärmellos" in t_low or "tanktop" in t_low or "trägertop" in t_low:
+            cands = ("Ärmellos", "Sleeveless")
+        elif "dreiviertelarm" in t_low or "3/4" in t_low:
+            cands = ("3/4-Ärmel", "3/4 Sleeve")
+        elif "kurzarm" in t_low:
+            cands = ("Kurzärmlig", "Short Sleeve")
+        elif "langarm" in t_low:
+            cands = ("Langärmlig", "Long Sleeve")
+        else:
+            cands = ()
+    else:
+        if cls == "D" or "sleeveless" in t_low or "tank top" in t_low or "cami" in t_low:
+            cands = ("Sleeveless", "Ärmellos")
+        elif "3/4 sleeve" in t_low or "three quarter" in t_low or "3/4" in t_low:
+            cands = ("3/4 Sleeve", "3/4-Ärmel")
+        elif "short sleeve" in t_low:
+            cands = ("Short Sleeve", "Kurzärmlig")
+        elif "long sleeve" in t_low:
+            cands = ("Long Sleeve", "Langärmlig")
+        else:
+            cands = ()
+    return next((c for c in cands if c in valid), None)
 
 
 class Tpl:
@@ -381,8 +440,10 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
             bullets = [g_first(p, list(copy_cols.get(f"bullets_{i}", [])) + [f"五点{i}"]) for i in range(1, 6)]
             # 包装尺寸取父体行（整组同一包裹规格，与交付件一致）
             dims = (num(g(p, "长")), num(g(p, "宽")), num(g(p, "高")))
-            nd = node_def[cls] if isinstance(node_def, dict) else node_def
-            if node_valid and nd not in node_valid:
+            nd = node_def.get(cls) if isinstance(node_def, dict) else node_def
+            if not nd:
+                warns.append(f"父体 {ps} 分类 {cls!r} 未配置推荐节点")
+            elif node_valid and nd not in node_valid:
                 warns.append(f"父体 {ps} 节点不在合法值: {nd}")
                 nd = None
             stats["nodes"][nd or "NONE"] += 1
@@ -446,7 +507,14 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                 put_local_enum("fit_type#1.value", "fit_type",
                                ("Regular", "Classic Fit", "Regulär", "Classique", "Regolare", "Estándar"),
                                "Regulär")
-                wv = valid_by_label.get("Webart", set())
+                def valid_for(col_api):
+                    col = C(col_api)
+                    if col is None:
+                        return set()
+                    lab = labels.get(col, "")
+                    return valid_by_label.get(lab, set())
+
+                wv = valid_for("weave_type#1.value")
                 w_cands = opt("weave_candidates", ["Plain", "Glatt", "Leinwandbindung"])
                 wchoice = next((x for x in w_cands if x in wv), None)
                 put(row, C("weave_type#1.value"), wchoice)
@@ -456,7 +524,7 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                 pat_val = opt("pattern", None if site_code != "DE" else "Einfarbig")
                 pat_rules = opt("pattern_rules", [])
                 if pat_rules:
-                    pv_set = valid_by_label.get("Muster", set())
+                    pv_set = valid_for("pattern#1.value")
                     hay = f"{g(r, '产品名称')} {title}"
                     for kw, ptarget in pat_rules:
                         if kw in hay and (not pv_set or ptarget in pv_set):
@@ -467,11 +535,11 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                                    ("Solid", "Plain", "Uni", "Tinta unita", "Liso", "無地", "Einfarbig"),
                                    pat_val)
                 # 红框清零：领型（上衣）/ 裤腿型（裤）/ 内衬材质（裙）
-                kv = valid_by_label.get("Kragenform", set())
+                kv = valid_for("collar_style#1.value")
                 if kv:
-                    put(row, C("collar_style#1.value"), guess_collar(title, kv))
+                    put(row, C("collar_style#1.value"), guess_collar(title, kv, site_code))
                 if product_type == "PANTS":
-                    lv = valid_by_label.get("Hosenbeinart", set())
+                    lv = valid_for("leg#1.style#1.value")
                     if "Bootcut" in title and "Bootcut" in lv:
                         leg = "Bootcut"
                     elif "Gerades Bein" in title or "Jogginghose" in title or "Jogger" in title:
@@ -482,20 +550,20 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                 if prof.get("lining_material"):
                     # 内衬材质按轮廓配置写（SKIRT：实物五点明确「mit einem Futter」）
                     put(row, C("inner#1.material#1.value"), prof["lining_material"])
-                nv = valid_by_label.get("Halsausschnitt", set())
-                sv = valid_by_label.get("Beschreibung der Ärmellänge", set())
-                cv = valid_by_label.get("Verschlussart", set())
+                nv = valid_for("neck#1.neck_style#1.value")
+                sv = valid_for("sleeve#1.length_description#1.value")
+                cv = valid_for("closure#1.type#1.value")
                 if nv:
-                    put(row, C("neck#1.neck_style#1.value"), guess_neck(title, nv))
+                    put(row, C("neck#1.neck_style#1.value"), guess_neck(title, nv, site_code))
                 if sv:
-                    put(row, C("sleeve#1.length_description#1.value"), guess_sleeve(title, cls, sv))
+                    put(row, C("sleeve#1.length_description#1.value"), guess_sleeve(title, cls, sv, site_code))
                 if cv:
                     cl = "Knopf" if ("Knopfleiste" in title or "Knopf" in title) and "Knopf" in cv \
                         else ("Knopfleiste" if "Knopfleiste" in title and "Knopfleiste" in cv
                               else ("Pull-On" if "Pull-On" in cv else ("Pull-on" if "Pull-on" in cv
                                     else ("Pull On" if "Pull On" in cv else None))))
                     put(row, C("closure#1.type#1.value"), cl)
-                ov = valid_by_label.get("Außenmaterial", set())
+                ov = valid_for("outer#1.material#1.value")
                 mat_name_raw = g(r, "材质品名")
                 outer = None
                 for kw, otarget in (opt("outer_material_rules", []) or []):
@@ -511,7 +579,7 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                         outer = o_fb
                 if outer is not None:
                     put(row, C("outer#1.material#1.value"), outer)
-                sfv = valid_by_label.get("Besondere Eigenschaften", set())
+                sfv = valid_for("special_feature#1.value")
                 spec_feat = opt("special_feature", None)
                 if spec_feat and (not sfv or spec_feat in sfv):
                     put(row, C("special_feature#1.value"), spec_feat)
@@ -551,13 +619,14 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                                 maker_col = col_idx
                                 break
                     put(row, maker_col, MAKER_MAIL)
-                cav = valid_by_label.get("Konformität – Altersbereich", set())
+                cav = valid_for("compliance_age_range#1.value")
                 comp_age = opt("compliance_age_range", None)
                 if comp_age and (not cav or comp_age in cav):
                     put(row, C("compliance_age_range#1.value"), comp_age)
-                cwv = valid_by_label.get("Konformität – Gewebeart", set())
-                cw = "knitted" if g(r, "面料大类") == "针织" else "woven"
-                if cw in cwv:
+                cwv = valid_for("compliance_weave_type#1.value")
+                cw_raw = g(r, "面料大类")
+                cw = "knitted" if cw_raw == "针织" else ("woven" if cw_raw == "梭织" else None)
+                if cw and (not cwv or cw in cwv):
                     put(row, C("compliance_weave_type#1.value"), cw)
                 hm_col = C("compliance_is_handmade#1.value")
                 hm_cfg = opt("compliance_is_handmade", None)
@@ -598,7 +667,7 @@ def _build(product_type, prof, rowpos, *, BRAND, ORIGIN, MAIL, MAKER_MAIL, QTY, 
                     h_type = opt("height_type", "Regular")
                     if h_type:
                         put(row, C(f"{size_p}#1.height_type"), h_type)
-                    rv = valid_by_label.get("Sitz", set())
+                    rv = valid_for("rise#1.style#1.value")
                     if rv:
                         rs = opt("rise_style", "Hohe Taille" if product_type == "SKIRT" else "Mittlere Taille")
                         if rs and rs in rv:

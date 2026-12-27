@@ -32,7 +32,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 ZIP_MAGIC = b"PK\x03\x04"
 OLE_MAGIC = b"\xd0\xcf\x11\xe0"
-DE_PRICE_RE = re.compile(r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))", re.I)
+DE_PRICE_RE = re.compile(r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))", re.I)
 
 _PRICE_CURRENCY_RE = re.compile(
     r"(?:CA\$|AU\$|US\$|C\$|A\$|EUR|USD|GBP|JPY|CAD|AUD|€|\$|£|¥|￥|円)",
@@ -43,7 +43,7 @@ _PRICE_TOKEN_RE = re.compile(r"-?(?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.
 _FALLBACK_SITE_SPECS = {
     "DE": {
         "code": "DE", "name_zh": "德国站", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98,
-        "price_regex": r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))",
+        "price_regex": r"(?:DE:20%利润价格|亚马逊-DE|亚马逊德国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))",
         "color_column_cands": ["亚马逊德国站颜色", "德国站颜色", "颜色", "color", "Color", "Farbe"],
     },
     "US": {
@@ -53,37 +53,37 @@ _FALLBACK_SITE_SPECS = {
     },
     "UK": {
         "code": "UK", "name_zh": "英国站", "currency": "GBP", "currency_decimals": 2, "default_tail": 0.98,
-        "price_regex": r"(?:UK:20%利润价格|GB:20%利润价格|亚马逊-UK|亚马逊-GB|亚马逊英国站?建议价?)[：:][ \t]*(?:GBP|£)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:GBP|£)?(?![ \t]*(?:EUR|USD|JPY|CAD|AUD|€|\$|¥|￥|円|CA\$|AU\$|C\$|A\$))",
+        "price_regex": r"(?:UK:20%利润价格|GB:20%利润价格|亚马逊-UK|亚马逊-GB|亚马逊英国站?建议价?)[：:][ \t]*(?:GBP|£)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:GBP|£)?(?![ \t]*(?:EUR|USD|US\$|JPY|CAD|AUD|€|\$|¥|￥|円|CA\$|AU\$|C\$|A\$))",
         "color_column_cands": ["亚马逊英国站颜色", "英国站颜色", "颜色", "Colour", "Color", "color", "Farbe"],
     },
     "FR": {
         "code": "FR", "name_zh": "法国站", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98,
-        "price_regex": r"(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))",
+        "price_regex": r"(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))",
         "color_column_cands": ["亚马逊法国站颜色", "法国站颜色", "颜色", "Couleur", "Color", "color", "Farbe"],
     },
     "IT": {
         "code": "IT", "name_zh": "意大利站", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98,
-        "price_regex": r"(?:IT:20%利润价格|亚马逊-IT|亚马逊意大利站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))",
+        "price_regex": r"(?:IT:20%利润价格|亚马逊-IT|亚马逊意大利站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))",
         "color_column_cands": ["亚马逊意大利站颜色", "意大利站颜色", "颜色", "Colore", "Color", "color", "Farbe"],
     },
     "ES": {
         "code": "ES", "name_zh": "西班牙站", "currency": "EUR", "currency_decimals": 2, "default_tail": 0.98,
-        "price_regex": r"(?:ES:20%利润价格|亚马逊-ES|亚马逊西班牙站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))",
+        "price_regex": r"(?:ES:20%利润价格|亚马逊-ES|亚马逊西班牙站?建议价?)[：:][ \t]*(?:EUR|€)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:EUR|€)?(?![ \t]*(?:USD|US\$|GBP|JPY|CAD|AUD|\$|£|¥|￥|円|CA\$|AU\$|C\$|A\$))",
         "color_column_cands": ["亚马逊西班牙站颜色", "西班牙站颜色", "颜色", "Color", "color", "Farbe"],
     },
     "JP": {
         "code": "JP", "name_zh": "日本站", "currency": "JPY", "currency_decimals": 0, "default_tail": 0,
-        "price_regex": r"(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \t]*(?:JPY|¥|￥)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:JPY|¥|￥|円)?(?![ \t]*(?:EUR|USD|GBP|CAD|AUD|€|\$|£|CA\$|AU\$|C\$|A\$))",
+        "price_regex": r"(?:JP:20%利润价格|亚马逊-JP|亚马逊日本站?建议价?)[：:][ \t]*(?:JPY|¥|￥)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:JPY|¥|￥|円)?(?![ \t]*(?:EUR|USD|US\$|GBP|CAD|AUD|€|\$|£|CA\$|AU\$|C\$|A\$))",
         "color_column_cands": ["亚马逊日本站颜色", "日本站颜色", "颜色", "カラー", "色", "Color", "color", "Farbe"],
     },
     "CA": {
         "code": "CA", "name_zh": "加拿大站", "currency": "CAD", "currency_decimals": 2, "default_tail": 0.98,
-        "price_regex": r"(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \t]*(?:CAD|CA\$|C\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:CAD|CA\$|C\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|AUD|€|£|¥|￥|円|AU\$|A\$))",
+        "price_regex": r"(?:CA:20%利润价格|亚马逊-CA|亚马逊加拿大站?建议价?)[：:][ \t]*(?:CAD|CA\$|C\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:CAD|CA\$|C\$|\$)?(?![ \t]*(?:EUR|USD|US\$|GBP|JPY|AUD|€|£|¥|￥|円|AU\$|A\$))",
         "color_column_cands": ["亚马逊加拿大站颜色", "加拿大站颜色", "颜色", "Color", "Colour", "color", "Farbe"],
     },
     "AU": {
         "code": "AU", "name_zh": "澳大利亚站", "currency": "AUD", "currency_decimals": 2, "default_tail": 0.98,
-        "price_regex": r"(?:AU:20%利润价格|亚马逊-AU|亚马逊澳大利亚站?建议价?|亚马逊澳洲站?建议价?)[：:][ \t]*(?:AUD|AU\$|A\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:AUD|AU\$|A\$|\$)?(?![ \t]*(?:EUR|USD|GBP|JPY|CAD|€|£|¥|￥|円|CA\$|C\$))",
+        "price_regex": r"(?:AU:20%利润价格|亚马逊-AU|亚马逊澳大利亚站?建议价?|亚马逊澳洲站?建议价?)[：:][ \t]*(?:AUD|AU\$|A\$|\$)?[ \t]*((?:[\d]{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,]))[ \t]*(?:AUD|AU\$|A\$|\$)?(?![ \t]*(?:EUR|USD|US\$|GBP|JPY|CAD|€|£|¥|￥|円|CA\$|C\$))",
         "color_column_cands": ["亚马逊澳大利亚站颜色", "亚马逊澳洲站颜色", "澳大利亚站颜色", "澳洲站颜色", "颜色", "Colour", "Color", "color", "Farbe"],
     },
 }
@@ -334,7 +334,8 @@ def audit(path, sheet=None, compare=None, color_col=None, site=None):
     currency_decimals = int(prof.get("currency_decimals", 0 if currency == "JPY" else 2))
     price_re = re.compile(prof["price_regex"], re.I)
     color_cands = tuple(prof.get("color_column_cands") or COLOR_CANDS)
-    price_cands = (f"{site_code}建议价",) + PRICE_CANDS
+    base_price_cands = PRICE_CANDS if site_code == "DE" else tuple(c for c in PRICE_CANDS if c != "DE建议价")
+    price_cands = (f"{site_code}建议价",) + base_price_cands
     ignore_for_group = IGNORE_FOR_GROUP | set(color_cands)
     try:
         title, numbered, raw_bytes, is_disguised_xls = load(path, sheet)

@@ -85,7 +85,7 @@ def _read_cfg_site(cfg_path: Optional[Path] = None) -> Optional[str]:
     if not p.is_file():
         return None
     try:
-        raw = p.read_text(encoding="utf-8")
+        raw = p.read_text(encoding="utf-8-sig")
         try:
             cfg = json.loads(raw)
         except json.JSONDecodeError:
@@ -126,7 +126,7 @@ def _load_raw_profile(code: str) -> dict:
     mtime_ns = path.stat().st_mtime_ns
     if cached is not None and cached.get("_mtime_ns") == mtime_ns:
         return copy.deepcopy(cached["data"])
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict):
         raise ValueError(f"站点配置必须为 JSON 对象: {path}")
     missing = [k for k in REQUIRED_SITE_FIELDS if k not in data]

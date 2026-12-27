@@ -91,8 +91,31 @@ def norm_text(v):
     return re.sub(r"\s+", " ", str(v or "").replace("\xa0", " ")).strip()
 
 
+_MONTH_SIZE_RE = re.compile(
+    r"(?<![a-zäöüßàâéèêîïôùûçñáíóú])(?:monate|monat|months|month|mois|mesi|mese|meses|mes)(?![a-zäöüßàâéèêîïôùûçñáíóú])"
+    r"|ヶ月|か月|カ月",
+    re.I,
+)
+_YEAR_SIZE_RE = re.compile(
+    r"(?<![a-zäöüßàâéèêîïôùûçñáíóú])(?:jahre|jahr|years|year|ans|anni|anno|años|año)(?![a-zäöüßàâéèêîïôùûçñáíóú])"
+    r"|歳|才",
+    re.I,
+)
+_OLDER_AGE_TOKENS = {
+    "kind", "erwachsener", "erwachsene",
+    "kid", "kids", "child", "children", "adult", "adults",
+    "enfant", "adulte",
+    "bambino", "bambina", "adulto",
+    "niño", "niña", "nino", "nina",
+    "キッズ", "子供", "子ども", "大人", "成人",
+}
+_BABY_AGE_TOKENS = {
+    "baby", "bébé", "bebe", "neonato", "bebé", "ベビー", "乳児", "赤ちゃん",
+}
+
+
 def _to_float(v, site=None):
-    """稳健解析多币种数值（兼容 23.98 / '23,98' / '23.98 EUR' / '$19.99' / '£15.50' / '¥2980' 等）。"""
+    """稳健解析多币种数值（兼容 23.98 / '23,98' / '¥2,000' / '$1,200' / '1.299' 等千分位格式）。"""
     if v is None or v == "":
         return None
     if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -102,19 +125,34 @@ def _to_float(v, site=None):
     for tok in sorted(set(tokens), key=len, reverse=True):
         if tok:
             s = s.replace(tok, "")
-    s = s.strip()
+    s = s.replace(" ", "").strip()
     if not s:
         return None
-    if "," in s and "." not in s:
-        s = s.replace(",", ".")
-    elif "," in s and "." in s:
-        # 欧式千分位 1.234,56 vs 英式 1,234.56
-        if s.rfind(",") > s.rfind("."):
-            s = s.replace(".", "").replace(",", ".")
+    m = re.search(r"-?(?:\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)(?![\d.,])", s)
+    if not m:
+        return None
+    tok = m.group(0)
+    sc = (str(site or "")).strip().upper()
+    use_eu_thousands = sc in ("DE", "FR", "IT", "ES", "JP")
+    if "," in tok and "." in tok:
+        if tok.rfind(",") > tok.rfind("."):
+            tok = tok.replace(".", "").replace(",", ".")
         else:
-            s = s.replace(",", "")
+            tok = tok.replace(",", "")
+    elif "," in tok:
+        if tok.count(",") > 1 or re.match(r"^-?\d{1,3},\d{3}$", tok):
+            tok = tok.replace(",", "")
+        elif re.match(r"^-?\d+,\d{1,2}$", tok):
+            tok = tok.replace(",", ".")
+        else:
+            tok = tok.replace(",", "")
+    elif "." in tok:
+        if tok.count(".") > 1:
+            tok = tok.replace(".", "")
+        elif use_eu_thousands and re.match(r"^-?\d{1,3}\.\d{3}$", tok):
+            tok = tok.replace(".", "")
     try:
-        return float(s)
+        return float(tok)
     except ValueError:
         return None
 
@@ -303,7 +341,10 @@ def assert_filled(path, sheet=None, label_row=3, api_row=4, first_row=6, include
     v_dsa = vals(c_dsa) if c_dsa is not None else {}
     v_maker = vals(c_maker) if c_maker is not None else {}
     v_list_price = vals(c_list_price) if c_list_price else {}
-    data_rows = [r for r in range(first_row, last) if v_sku.get(r) or v_lvl.get(r)]
+    data_rows = [
+        r for r in range(first_row, last)
+        if any(x not in (None, "") and str(x).strip() != "" for x in rows[r])
+    ]
     parents = [r for r in data_rows if v_lvl.get(r) in parent_vals]
     kids = [r for r in data_rows if v_lvl.get(r) in child_vals]
     singles = [r for r in data_rows if not v_lvl.get(r) and not v_par.get(r)]
@@ -407,10 +448,13 @@ def assert_filled(path, sheet=None, label_row=3, api_row=4, first_row=6, include
         av = v_age.get(r, "")
         if sv and tv and sv == tv:
             errors.append("R%d [%s] 尺码区间冲突(90193): size 与 size_to 同值 %r" % (r + 1, tag, sv))
-        if c_age and (("Monate" in sv or "Monate" in tv) and av in ("Kind", "Erwachsener")):
-            errors.append("R%d [%s] 级联下拉冲突(R02b): 月龄尺码(%s)配年龄组 %r" % (r + 1, tag, sv or tv, av))
-        elif c_age and (("Jahr" in sv or "Jahr" in tv) and av == "Baby"):
-            warnings.append("R%d [%s] 级联提示(R02b): 岁码(%s)配 Baby 年龄组" % (r + 1, tag, sv or tv))
+        if c_age:
+            size_joined = f"{sv} {tv}".strip()
+            av_low = av.strip().lower()
+            if _MONTH_SIZE_RE.search(size_joined) and av_low in _OLDER_AGE_TOKENS:
+                errors.append("R%d [%s] 级联下拉冲突(R02b): 月龄尺码(%s)配年龄组 %r" % (r + 1, tag, sv or tv, av))
+            elif _YEAR_SIZE_RE.search(size_joined) and av_low in _BABY_AGE_TOKENS:
+                warnings.append("R%d [%s] 级联提示(R02b): 岁码(%s)配 %s 年龄组" % (r + 1, tag, sv or tv, av))
 
     # 按父体聚合校验 variation_theme 与真实差异维度
     parent_row_by_sku = {v_sku[r]: r for r in parents if v_sku.get(r)}

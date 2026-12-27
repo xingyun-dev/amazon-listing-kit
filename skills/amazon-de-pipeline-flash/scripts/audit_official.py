@@ -20,7 +20,7 @@ import collections
 from lib.copy_rules import (
     TITLE_MAX, TITLE_LO, HL_MAX, HL_LO, B250_MAX, B250_LO, TITLE_REPEAT_MAX,
     TIME_WORDS, SUBJ_WORDS, BRAND_WORDS, FUNC_WORDS, BAD_TITLE_CHARS, SIZE_SYSTEM_RE,
-    BAD_HL_PUNCT, toks, read_table, header_map, collect_links, KW_COLS,
+    BAD_HL_PUNCT, _TOKS_RE, _ja_ngrams, toks, read_table, header_map, collect_links, KW_COLS,
     find_abs_phrases, find_brand_phrases, find_eu_claim_issues, calc_kw_coverage,
     get_site_copy_spec,
 )
@@ -86,7 +86,8 @@ def main():
         m_sz = SIZE_SYSTEM_RE.search(t)
         if m_sz:
             add("BLOCKER", s, "标题", "标题不写尺码体系词(大码/Plus Size 归亮点与关键词)", f'"{m_sz.group(0)}": {t}')
-        cnt = collections.Counter(toks(t, language=lang))
+        raw_cnt_toks = _TOKS_RE.findall(t.lower()) if is_ja else toks(t, language=lang)
+        cnt = collections.Counter(raw_cnt_toks)
         for w, n in cnt.items():
             if n > TITLE_REPEAT_MAX and w not in stopwords:
                 add("BLOCKER", s, "标题", f"同一词<={TITLE_REPEAT_MAX}次", f'"{w}" 出现 {n} 次: {t}')
@@ -167,8 +168,9 @@ def main():
 
     # ---------- 4. 搜索词 ----------
     ROOTS = [x.strip().lower() for x in a.roots.split(",") if x.strip()]
-    ST_ALL = set(stopwords) | {"der", "die", "das", "und", "mit", "für", "fur", "von", "zu", "im", "in", "am", "an", "bei",
-                               "the", "and", "for", "with", "of", "a"}
+    ST_ALL = set(stopwords)
+    if str(lang).lower().startswith("de"):
+        ST_ALL |= {"der", "die", "das", "und", "mit", "für", "fur", "von", "zu", "im", "in", "am", "an", "bei"}
     # 关键词表口径（config/口径.yaml）：für / mit / for 必须保留，仅在 250词 列提示停用词冗余
     ST_KW_KEEP = {"für", "mit", "for"}
 
@@ -188,6 +190,7 @@ def main():
         if "-" in text:
             add("WARN", s, field, "避免连字符 -", text[:60])
         words = text.split()
+        raw_ja_toks = _TOKS_RE.findall(text.lower()) if is_ja else []
         cnt = collections.Counter(words)
         dups = {w: n for w, n in cnt.items() if n > 1}
         if dups:
@@ -196,14 +199,14 @@ def main():
             forms = [w for w in set(words) if w.startswith(root) and w != root]
             if root in words and forms:
                 add("WARN", s, field, "单复数/变体择一", f'同时含 "{root}" 与 {forms[:4]}')
-        for w in set(words):
-            wl = w.lower()
+        check_toks = set(raw_ja_toks) | {w.lower() for w in words} if is_ja else {w.lower() for w in words}
+        for wl in check_toks:
             if wl in BRAND_WORDS:
-                add("BLOCKER", s, field, "禁品牌词", f'"{w}"')
+                add("BLOCKER", s, field, "禁品牌词", f'"{wl}"')
             if wl in TIME_WORDS:
-                add("BLOCKER", s, field, "禁时效词", f'"{w}"')
+                add("BLOCKER", s, field, "禁时效词", f'"{wl}"')
             if wl in SUBJ_WORDS:
-                add("BLOCKER", s, field, "禁主观词", f'"{w}"')
+                add("BLOCKER", s, field, "禁主观词", f'"{wl}"')
         for bp in find_brand_phrases(text):
             add("BLOCKER", s, field, "禁品牌词", f'"{bp}": {text[:60]}')
         for lv_c, rule_c, hit_c in find_eu_claim_issues(text, language=lang):
@@ -212,8 +215,19 @@ def main():
         st = [w for w in words if w.lower() in st_check]
         if st:
             add("WARN", s, field, "避免冠词/介词/短词", str(sorted(set(st))))
-        tw = set(toks(links[s]["title"], language=lang))
-        ov = sorted(set(words) & tw)
+        if is_ja:
+            title_ns = links[s]["title"].lower().replace(" ", "")
+            ja_cand_toks = set(w.lower() for w in words) | set(raw_ja_toks)
+            ov = sorted(w for w in ja_cand_toks if len(w) >= 2 and w not in stopwords and w in title_ns)
+            if not ov:
+                t_grams = {g for tk in _TOKS_RE.findall(title_ns) if len(tk) >= 3 for g in _ja_ngrams(tk, 2)}
+                s_grams = {g for tk in raw_ja_toks if len(tk) >= 3 for g in _ja_ngrams(tk, 2)}
+                common_g = sorted(t_grams & s_grams)
+                if len(common_g) >= 2:
+                    ov = common_g[:6]
+        else:
+            tw = set(toks(links[s]["title"], language=lang))
+            ov = sorted(set(w.lower() for w in words) & tw)
         if ov:
             add("INFO", s, field, "与标题重复(不新增曝光)", str(ov))
 

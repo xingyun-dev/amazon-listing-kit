@@ -47,11 +47,19 @@ ABS_PHRASES = [str(x).strip() for x in COPY_CFG.get("绝对化用语", []) if st
 
 
 def find_abs_phrases(text):
-    """按口径.yaml 的 绝对化用语 列表检查文本（纯字母短语走词边界，含数字/符号按子串匹配）。"""
-    low = str(text or "").lower()
+    """按口径.yaml 的 绝对化用语 列表检查文本（纯字母短语走词边界，含数字/符号按子串匹配）。
+
+    "100 %" / "100%" 统一交由 EU_ABS_100_RE 判定，避免与合法材质成分表述冲突。
+    """
+    s = str(text or "")
+    low = s.lower()
     hits = []
     for ph in ABS_PHRASES:
         pl = ph.lower()
+        if re.fullmatch(r"100\s*%", pl):
+            if EU_ABS_100_RE.search(s):
+                hits.append(ph)
+            continue
         pat = (r"(?<![a-zäöüß0-9])" + re.escape(pl) + r"(?![a-zäöüß0-9])"
                if re.fullmatch(r"[a-zäöüß]+", pl) else re.escape(pl))
         if re.search(pat, low):
@@ -87,62 +95,129 @@ def find_brand_phrases(text):
 
 
 # 欧盟高危宣称（无证医疗 / 抗菌杀菌 / 环保绿洗 / 第三方认证 / 非材质 100% 绝对化）
-MATERIAL_NOUNS = (
-    r"(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide|"
-    r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen|"
-    r"ポリエステル|綿|コットン|ナイロン|レーヨン|ウール|シルク|リネン|麻|"
-    r"ポリウレタン|スパンデックス|アクリル|カシミヤ|モダール|テンセル|シリコン|ステンレス)"
+MATERIAL_NOUNS_LAT = (
+    r"(?:polyester|elasthan|elastan|elastane|elastam|elastano|spandex|"
+    r"baumwolle|baumwoll|cotton|coton|cotone|algod[oó]n|"
+    r"viskose|viscose|viscosa|rayon|polyamid|polyamide|poliammide|poliamida|"
+    r"poli[eé]ster|acryl|acrylic|acrylique|acrilico|acr[ií]lico|"
+    r"wolle|wool|laine|lana|seide|silk|soie|seta|seda|"
+    r"leinen|linen|lin|lino|lyocell|modal|nylon|"
+    r"kaschmir|cashmere|cachemire|cachemira|"
+    r"hanf|hemp|chanvre|canapa|c[aá]ñamo|canamo|"
+    r"bambus|bamboo|bambou|bamb[uù]|bamb[uú]|"
+    r"leder|leather|cuir|pelle|cuoio|cuero|piel|pu|"
+    r"fleece|suede|daim|velvet|velours|velluto|terciopelo|denim|satin|chiffon|jersey|"
+    r"[eé]lasthanne|[eé]lastane)"
 )
+MATERIAL_NOUNS_JA = (
+    r"(?:ポリエステル|綿|コットン|ナイロン|レーヨン|ウール|シルク|リネン|麻|"
+    r"ポリウレタン|スパンデックス|アクリル|カシミヤ|カシミア|モダール|テンセル|"
+    r"シリコン|ステンレス|レザー|本革|合皮|フリース|デニム|ベルベット|サテン|シフォン|ジャージー|竹繊維|ヘンプ)"
+)
+MATERIAL_NOUNS = r"(?:" + MATERIAL_NOUNS_LAT + r"|" + MATERIAL_NOUNS_JA + r")"
+_LAT_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+_LAT_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+_MAT_QUAL_RE = r"(?:(?:recycled|recycl[eé]e?s?|riciclat[oaie]|reciclad[oa]s?|再生|リサイクル)\s*)?"
 EU_MEDICAL_RE = re.compile(
-    r"(?<![a-zäöüß])(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
+    _LAT_L + r"(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
     r"therapeutisch\w*|medizinisch\w*|arthrose|rheuma\w*|durchblutung\w*|"
     r"entzündungshemmend\w*|entzuendungshemmend\w*|neurodermitis|ekzem\w*|orthopädisch\w*|"
-    r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*)(?![a-zäöüß])",
+    r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*)" + _LAT_R,
     re.I,
 )
 EU_ANTIBAC_RE = re.compile(
-    r"(?<![a-zäöüß])(antibakteriell\w*|antimikrobiell\w*|hypoallergen\w*)(?![a-zäöüß])",
+    _LAT_L + r"(antibakteriell\w*|antimikrobiell\w*|hypoallergen\w*)" + _LAT_R,
     re.I,
 )
 EU_ECO_RE = re.compile(
-    r"(?<![a-zäöüß])(umweltfreundlich\w*|klimaneutral\w*|co2[\s\-]?neutral\w*|nachhaltig\w*|"
+    _LAT_L + r"(umweltfreundlich\w*|klimaneutral\w*|co2[\s\-]?neutral\w*|nachhaltig\w*|"
     r"ökologisch\w*|oekologisch\w*|biologisch\s+abbaubar|schadstofffrei\w*|"
     r"frei\s+von\s+schadstoffen|chemiefrei\w*|eco[\s\-]?friendly|bio[\s\-]?zertifiziert\w*|"
-    r"100\s*%\s*bio)(?![a-zäöüß])",
+    r"100\s*%\s*bio)" + _LAT_R,
     re.I,
 )
 EU_CERT_RE = re.compile(
-    r"(?<![a-zäöüß])(oeko[\s\-]?tex|ökotex|gots|grs[\s\-]?zertifiziert\w*|bluesign|"
+    _LAT_L + r"(oeko[\s\-]?tex|ökotex|gots|grs[\s\-]?zertifiziert\w*|bluesign|"
     r"fair[\s\-]?trade|tüv[\s\-]?geprüft\w*|tuv[\s\-]?geprueft\w*|ce[\s\-]?geprüft\w*|"
     r"ce[\s\-]?zertifiziert\w*|dermatologisch\s+getestet|klinisch\s+getestet|"
-    r"fsc[\s\-]?zertifiziert\w*|reach[\s\-]?konform\w*)(?![a-zäöüß])",
+    r"fsc[\s\-]?zertifiziert\w*|reach[\s\-]?konform\w*)" + _LAT_R,
     re.I,
 )
-# 100% 仅在未紧跟材质名词时作为绝对化宣称拦截
-EU_ABS_100_RE = re.compile(r"100\s*%(?!\s*" + MATERIAL_NOUNS + r"\b)", re.I)
+# 100% 仅在未紧跟合法材质名词时作为绝对化宣称拦截；日文材质分支不加尾部单词边界
+EU_ABS_100_RE = re.compile(
+    r"100\s*%(?!\s*" + _MAT_QUAL_RE + r"(?:" + MATERIAL_NOUNS_LAT + _LAT_R + r"|" + MATERIAL_NOUNS_JA + r"))",
+    re.I,
+)
 
 
 def find_eu_claim_issues(text, language=None):
-    """返回 [(level, rule, match_text), ...]，覆盖欧盟及多语种高危宣称与无证认证。"""
+    """返回 [(level, rule, match_text), ...]，覆盖欧盟及多语种高危宣称与无证认证。
+
+    传入 language（如 en/fr/it/es/ja/de）时按站点语言过滤语种专属规则，
+    通用认证（EU_CERT_RE）与非材质 100%（EU_ABS_100_RE）跨站点始终生效；
+    language=None 时保持全语种兜底检测。
+    """
     s = str(text or "")
+    lang = str(language).strip().lower() if language else ""
     out = []
-    for rx, lv, rule in (
-        (EU_MEDICAL_RE, "BLOCKER", "禁无证医疗/杀菌功效宣称(EU)"),
-        (EU_ANTIBAC_RE, "WARN", "无证抗菌/低敏宣称需凭证(EU)"),
-        (EU_ECO_RE, "WARN", "环保/可持续宣称需凭证(EU Green Claims)"),
-        (EU_CERT_RE, "WARN", "第三方认证宣称需有效证书(EU)"),
-        (EU_ABS_100_RE, "BLOCKER", "禁非材质100%绝对化宣称"),
-    ):
+    seen_spans = set()
+
+    def _emit(rx, lv, rule):
         for m in rx.finditer(s):
+            sp = (lv, m.start(), m.end())
+            if sp in seen_spans:
+                continue
+            seen_spans.add(sp)
             out.append((lv, rule, m.group(0)))
-    for lv, rule, hit in find_multilang_claim_issues(s, language=language):
+
+    if not lang or lang.startswith("de"):
+        _emit(EU_MEDICAL_RE, "BLOCKER", "禁无证医疗/杀菌功效宣称(EU)")
+        _emit(EU_ANTIBAC_RE, "WARN", "无证抗菌/低敏宣称需凭证(EU)")
+        _emit(EU_ECO_RE, "WARN", "环保/可持续宣称需凭证(EU Green Claims)")
+    _emit(EU_CERT_RE, "WARN", "第三方认证宣称需有效证书(EU)")
+    _emit(EU_ABS_100_RE, "BLOCKER", "禁非材质100%绝对化宣称")
+    for lv, rule, hit in find_multilang_claim_issues(s, language=language, _seen_spans=seen_spans):
         out.append((lv, rule, hit))
     return out
 
 
 # 多语种违禁宣称（EN / FR / IT / ES / JA）：促销 / 医疗 / 抗菌 / 环保有机 / 绝对化保证
-_LAT_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
-_LAT_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+_ML_RULES_BY_LANG = {
+    "en": (
+        (re.compile(_LAT_L + r"(?:best\s*sellers?|free\s+shipping|free\s+delivery|100\s*%\s*guarantee[d]?)" + _LAT_R, re.I),
+         "BLOCKER", "禁促销/排名/100%保证宣称(多语种)"),
+        (re.compile(_LAT_L + r"(?:cure[sd]?|curing|back\s+pain|fda[\s\-]?approved|pain\s+relief|relieves?\s+pain|medically\s+proven|therapeutic)" + _LAT_R, re.I),
+         "BLOCKER", "禁无证医疗/杀菌功效宣称(多语种)"),
+        (re.compile(_LAT_L + r"(?:antibacterial|antimicrobial|eco[\s\-]?friendly|organic)" + _LAT_R, re.I),
+         "WARN", "抗菌/环保/有机宣称需凭证(多语种)"),
+    ),
+    "fr": (
+        (re.compile(_LAT_L + r"(?:livraison\s+gratuite|meilleur\s+vendeur|100\s*%\s*garantie)" + _LAT_R, re.I),
+         "BLOCKER", "禁促销/排名/100%保证宣称(多语种)"),
+        (re.compile(_LAT_L + r"(?:antibact[eé]rien(?:ne|s)?|[eé]cologique(?:s)?)" + _LAT_R, re.I),
+         "WARN", "抗菌/环保/有机宣称需凭证(多语种)"),
+    ),
+    "it": (
+        (re.compile(_LAT_L + r"(?:spedizione\s+gratuita|miglior\s+venditore|garanzia\s+100\s*%)" + _LAT_R, re.I),
+         "BLOCKER", "禁促销/排名/100%保证宣称(多语种)"),
+        (re.compile(_LAT_L + r"(?:antibatterico|ecologico)" + _LAT_R, re.I),
+         "WARN", "抗菌/环保/有机宣称需凭证(多语种)"),
+    ),
+    "es": (
+        (re.compile(_LAT_L + r"(?:env[ií]o\s+gratis|m[aá]s\s+vendido|garant[ií]a\s+100\s*%)" + _LAT_R, re.I),
+         "BLOCKER", "禁促销/排名/100%保证宣称(多语种)"),
+        (re.compile(_LAT_L + r"(?:antibacteriano|ecol[oó]gico)" + _LAT_R, re.I),
+         "WARN", "抗菌/环保/有机宣称需凭证(多语种)"),
+    ),
+    "ja": (
+        (re.compile(r"(?:送料無料|最安値|100\s*%\s*保証|１００％保証)"),
+         "BLOCKER", "禁促销/排名/100%保证宣称(多语种)"),
+        (re.compile(r"(?:医療用|肩こり解消|腰痛解消|治療|治る|殺菌|除菌)"),
+         "BLOCKER", "禁无证医疗/杀菌功效宣称(多语种)"),
+        (re.compile(r"(?:抗菌|エコフレンドリー|オーガニック)"),
+         "WARN", "抗菌/环保/有机宣称需凭证(多语种)"),
+    ),
+}
 MULTILANG_PROMO_RE = re.compile(
     _LAT_L + r"(?:"
     r"best\s*sellers?|free\s+shipping|free\s+delivery|100\s*%\s*guarantee[d]?|"
@@ -178,17 +253,30 @@ MULTILANG_ANTIBAC_ECO_RE = re.compile(
 )
 
 
-def find_multilang_claim_issues(text, language=None):
-    """检测 EN/FR/IT/ES/JA 常见违禁促销/医疗/抗菌/环保有机/100%保证宣称。"""
+def find_multilang_claim_issues(text, language=None, _seen_spans=None):
+    """检测 EN/FR/IT/ES/JA 常见违禁促销/医疗/抗菌/环保有机/100%保证宣称。
+
+    传入 language 时仅启用对应站点语种规则（de 额外兼查 EN 常见宣称）；None 时查全部语种。
+    """
     s = str(text or "")
+    lang = str(language).strip().lower() if language else ""
+    if not lang:
+        keys = ("en", "fr", "it", "es", "ja")
+    elif lang.startswith("de"):
+        keys = ("en",)
+    else:
+        pfx = lang[:2]
+        keys = (pfx,) if pfx in _ML_RULES_BY_LANG else ("en",)
+    seen = _seen_spans if _seen_spans is not None else set()
     out = []
-    for rx, lv, rule in (
-        (MULTILANG_PROMO_RE, "BLOCKER", "禁促销/排名/100%保证宣称(多语种)"),
-        (MULTILANG_MEDICAL_RE, "BLOCKER", "禁无证医疗/杀菌功效宣称(多语种)"),
-        (MULTILANG_ANTIBAC_ECO_RE, "WARN", "抗菌/环保/有机宣称需凭证(多语种)"),
-    ):
-        for m in rx.finditer(s):
-            out.append((lv, rule, m.group(0)))
+    for k in keys:
+        for rx, lv, rule in _ML_RULES_BY_LANG[k]:
+            for m in rx.finditer(s):
+                sp = (lv, m.start(), m.end())
+                if sp in seen:
+                    continue
+                seen.add(sp)
+                out.append((lv, rule, m.group(0)))
     return out
 
 
@@ -215,20 +303,45 @@ def stem_de(word, language=None):
     return w
 
 
+def _as_str_list(val):
+    if val is None:
+        return []
+    if isinstance(val, str):
+        return [val] if val.strip() else []
+    return [str(x) for x in val if x is not None and str(x).strip()]
+
+
 def calc_kw_coverage(d, top_n=10, site=None, language=None):
     """计算单条链接文案（标题/亮点/五点/250词）对关键词表核心词的覆盖率。"""
-    kw_list = list(d.get("kw") or [])
-    c250_list = list(d.get("c250") or [])
+    kw_list = _as_str_list(d.get("kw"))
+    c250_list = _as_str_list(d.get("c250"))
     if not kw_list:
         return None
     spec = get_site_copy_spec(site=site) if site is not None else None
     lang = language or (spec["language"] if spec else "de")
+    is_ja = str(lang).lower().startswith("ja")
     stopwords = spec["stopwords"] if spec else FUNC_WORDS
-    min_tok_len = 2 if str(lang).lower().startswith("ja") else 3
+    min_tok_len = 2 if is_ja else 3
+
+    title_val = d.get("title") if d.get("title") is not None else d.get("德语标题")
+    hl_val = d.get("hl") if d.get("hl") is not None else (
+        d.get("highlight") if d.get("highlight") is not None else d.get("德语亮点")
+    )
+    b_raw = d.get("b")
+    if isinstance(b_raw, list) and any(str(x or "").strip() for x in b_raw):
+        b_list = [str(x or "") for x in b_raw]
+    elif any(d.get(f"b{i}") for i in range(1, 6)):
+        b_list = [str(d.get(f"b{i}") or "") for i in range(1, 6)]
+    elif isinstance(d.get("bullets"), str) and d.get("bullets").strip():
+        b_list = d["bullets"].split("<br><br>")
+    else:
+        b_list = [str(d.get(f"五点{i}") or "") for i in range(1, 6)]
+
     freq = collections.Counter()
     surf_by_root = {}
     for phrase in kw_list:
-        for w in toks(phrase, language=lang):
+        raw_tokens = _TOKS_RE.findall(str(phrase or "").lower()) if is_ja else toks(phrase, language=lang)
+        for w in raw_tokens:
             if w in stopwords or len(w) < min_tok_len:
                 continue
             r = stem_de(w, language=lang)
@@ -239,18 +352,36 @@ def calc_kw_coverage(d, top_n=10, site=None, language=None):
     all_roots = set(freq.keys())
     top_roots = [r for r, _ in freq.most_common(top_n)]
 
-    def _roots(txt):
-        return {stem_de(w, language=lang) for w in toks(txt, language=lang)
-                if w not in stopwords and len(w) >= min_tok_len}
+    if is_ja:
+        def _covered(txt):
+            ns = re.sub(r"\s+", "", str(txt or "").lower())
+            if not ns:
+                return set()
+            hit = set()
+            for r in all_roots:
+                if r in ns:
+                    hit.add(r)
+                else:
+                    grams = _ja_ngrams(r, 2)
+                    if len(grams) >= 2 and all(g in ns for g in grams):
+                        hit.add(r)
+            return hit
 
-    title_val = d.get("title") if "title" in d else d.get("德语标题")
-    hl_val = d.get("hl") if "hl" in d else (d.get("highlight") if "highlight" in d else d.get("德语亮点"))
-    rt_t = _roots(title_val or "")
-    rt_h = _roots(hl_val or "")
-    b_list = d.get("b") or []
-    rt_b = _roots(" ".join(b_list))
+        rt_t = _covered(title_val or "")
+        rt_h = _covered(hl_val or "")
+        rt_b = _covered(" ".join(b_list))
+        rt_c250 = _covered(" ".join(c250_list))
+    else:
+        def _roots(txt):
+            return {stem_de(w, language=lang) for w in toks(txt, language=lang)
+                    if w not in stopwords and len(w) >= min_tok_len}
+
+        rt_t = _roots(title_val or "")
+        rt_h = _roots(hl_val or "")
+        rt_b = _roots(" ".join(b_list))
+        rt_c250 = _roots(" ".join(c250_list))
+
     rt_front = rt_t | rt_h | rt_b
-    rt_c250 = _roots(" ".join(c250_list))
     rt_all = rt_front | rt_c250
 
     n_all = len(all_roots)
@@ -360,12 +491,19 @@ def count_intent_bullets(b, title=""):
     return {"parts": parts, "max_per": max_per, "dup": dup, "echo": echo}
 
 CARE = re.compile(r"\b(waschen|waschbar|bügeln|buegeln|trocknen|bleichen|reinigung|pflege|pflegehinweis|waschanleitung|30°|40°)\b", re.I)
-COMP = re.compile(r"\b(\d+\s*%\s*(polyester|elasthan|baumwolle|viskose|polyamid|acryl|wolle|seide)|zusammensetzung|materialzusammensetzung|fasergehalt)\b", re.I)
+COMP = re.compile(r"\b(\d+\s*%\s*(polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide)|zusammensetzung|materialzusammensetzung|fasergehalt)\b", re.I)
 ORIGIN = re.compile(r"\b(herkunftsland|hergestellt in|made in|ursprungsland)\b", re.I)
 ABBREV = re.compile(r"\b(qty|pkg|approx|ca\.)\b|w/", re.I)
 NUM_WORDS = re.compile(r"\b(two|three|four|five|six|seven|eight|nine)\b", re.I)
 MEASURE = re.compile(r"\b\d+\s*(cm|mm|g|kg)\b", re.I)
-UNINCLUDED = re.compile(r"(?<![a-zäöüß\-])(Hose|Schuhe|Tasche|Gürtel|Schal|Mütze|Kette|BH)(?![a-zäöüß\-])", re.I)
+UNINCLUDED = re.compile(
+    r"(?<![a-zäöüß\-])(?:"
+    r"nicht\s+im\s+lieferumfang|nicht\s+enthalten|sind\s+nicht\s+dabei|abgebildete\w*"
+    r"|ohne\s+(?:\w+\s+)?(?:hose|schuhe|tasche|gürtel|schal|mütze|kette|bh)\w*"
+    r"|(?:hose|schuhe|tasche|gürtel|schal|mütze|kette|bh)\w*\s+(?:ist|sind)?\s*nicht\s+(?:dabei|enthalten|inklusive)"
+    r")(?![a-zäöüß\-])",
+    re.I,
+)
 SENTENCE_VERBS = re.compile(r"\b(ist|sind|bleibt|lässt|lassen|wirkt|zeigt|passt|sitzt|fällt|beträgt|kann|hat)\b", re.I)
 GUARANTEE = re.compile(r"\b(ASIN|Rückgabe|Garantie|garantiert|Ersatz|Umtausch)\b", re.I)
 COPY_COLS = ["德语标题", "德语亮点", "五点描述(完整)", "五点1", "五点2", "五点3", "五点4", "五点5"]
@@ -449,8 +587,25 @@ def resolve_copy_columns(hdr, site=None):
 _TOKS_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß]+|[\u3040-\u30ff\u4e00-\u9fff]+")
 
 
+def _ja_ngrams(chunk, n=2):
+    if len(chunk) <= n:
+        return [chunk]
+    return [chunk[i:i + n] for i in range(len(chunk) - n + 1)]
+
+
 def toks(t, language=None):
-    return _TOKS_RE.findall(str(t or "").lower())
+    s = str(t or "").lower()
+    if not str(language or "").lower().startswith("ja"):
+        return _TOKS_RE.findall(s)
+    out = []
+    for m in _TOKS_RE.finditer(s):
+        chunk = m.group(0)
+        if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", chunk) and len(chunk) >= 3:
+            out.append(chunk)
+            out.extend(_ja_ngrams(chunk, 2))
+        else:
+            out.append(chunk)
+    return out
 
 
 def read_table(path):
@@ -573,7 +728,8 @@ def check_title(issues, sku, t, parent=True, brand="", site=None):
     bad = [c for c in t if c in BAD_TITLE_CHARS]
     if bad:
         _add(issues, "BLOCKER", sku, "标题", "禁特殊字符", f"{bad}: {t}")
-    cnt = collections.Counter(toks(t, language=lang))
+    raw_cnt_toks = _TOKS_RE.findall(t.lower()) if is_ja else toks(t, language=lang)
+    cnt = collections.Counter(raw_cnt_toks)
     over = {w: c for w, c in cnt.items() if c > TITLE_REPEAT_MAX and w not in stopwords}
     if over:
         _add(issues, "BLOCKER", sku, "标题", f"同一词≤{TITLE_REPEAT_MAX}次", f"{over}: {t}")
@@ -869,6 +1025,37 @@ _ST_STOPWORDS = {
 _ST_JUNK_TOKENS = {"arm", "str", "gr", "cm", "mm", "kg", "pcs", "stk", "set"}
 
 
+COLOR_FILTER_RE = re.compile(
+    r"((?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])(?:"
+    # DE
+    r"schwarz(?:e|er|es|en|em)?|weiß(?:e|er|es|en|em)?|weiss(?:e|er|es|en|em)?|"
+    r"silber(?:ne|ner|nes|nen|nem|farben\w*)?|gold(?:ene|ener|enes|enen|enem|farben\w*)?|"
+    r"rot(?:e|er|es|en|em)?|blau(?:e|er|es|en|em)?|grün(?:e|er|es|en|em)?|"
+    r"gruen(?:e|er|es|en|em)?|grau(?:e|er|es|en|em)?|braun(?:e|er|es|en|em)?|"
+    r"rosé\w*|rosa|pink|lila|beige|champagner|kupferfarben\w*|bronzen\w*|"
+    r"anthrazit\w*|türkis\w*|tuerkis\w*|bordeaux\w*|orange|"
+    r"marineblau\w*|dunkelblau\w*|hellblau\w*|weinrot\w*|dunkelrot\w*|dunkelgrün\w*|"
+    # EN
+    r"black|white|red|blue|green|grey|gray|brown|yellow|purple|navy|silver|gold|"
+    r"maroon|burgundy|khaki|olive|teal|coral|"
+    # FR
+    r"noir(?:e|es|s)?|blanc(?:he|hes|s)?|rouge(?:s)?|bleu(?:e|es|s)?|vert(?:e|es|s)?|"
+    r"gris(?:e|es)?|marron|jaune(?:s)?|violet(?:te|tes|s)?|dor[eé](?:e|es|s)?|argent[eé](?:e|es|s)?|"
+    # IT
+    r"ner[oaie]|bianc[oa]|bianch[ei]|ross[oaie]|blu|verd[ei]|grigi[oaie]|marron[ei]|"
+    r"giall[oaie]|viola|arancion[ei]|argent[oa]|dorat[oaie]|"
+    # ES
+    r"negr[oa]s?|blanc[oa]s?|roj[oa]s?|azul(?:es)?|verdes?|grises?|marr[oó]n|"
+    r"amarill[oa]s?|morad[oa]s?|rosad[oa]s?|naranjas?|platead[oa]s?|dorad[oa]s?"
+    r")(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+    # JA（仅匹配明确多字颜色词，避免无边界单汉字误杀赤ちゃん/空白/明白/青春/紫外線/黒板/お茶）
+    r"|ブラック|ホワイト|レッド|ブルー|グリーン|グレー|ブラウン|イエロー|パープル|"
+    r"ネイビー|ベージュ|ピンク|オレンジ|シルバー|ゴールド|カーキ|ワインレッド|アイボリー|"
+    r"黒色|白色|赤色|青色|緑色|茶色|黄色|紫色|紺色|灰色|水色|桃色)",
+    re.I,
+)
+
+
 def is_clean_model_kw(kw, multi_color=True, language=None):
     """判断关键词是否适合作为多色大链接的 Modellname（不含具体颜色与裸欧码数字）。"""
     s = str(kw or "").strip()
@@ -886,12 +1073,13 @@ def clean_st_tokens(words, exclude_text="", max_bytes=249, strip_colors_sizes=Tr
                     extra_words=None, target_min_bytes=None, banned_tokens=None, language=None):
     """逐 SKU 两段式构建洁净高密度后台 Search Terms（优先本类反查词池，不足目标下限时补充同品类扩展长尾词根）。"""
     lang = language or "de"
-    is_de = str(lang).lower().startswith("de")
     is_ja = str(lang).lower().startswith("ja")
     min_tok_len = 2 if is_ja else 3
     if target_min_bytes is None:
         target_min_bytes = 400 if max_bytes >= 500 else B250_LO
-    excl_roots = {stem_de(w, language=lang) for w in toks(exclude_text, language=lang) if len(w) >= min_tok_len and w not in _ST_STOPWORDS}
+    excl_raw_toks = _TOKS_RE.findall(str(exclude_text or "").lower()) if is_ja else toks(exclude_text, language=lang)
+    excl_roots = {stem_de(w, language=lang) for w in excl_raw_toks if len(w) >= min_tok_len and w not in _ST_STOPWORDS}
+    excl_nospace = re.sub(r"\s+", "", str(exclude_text or "").lower()) if is_ja else ""
     banned = {str(x).strip().lower() for x in (banned_tokens or ()) if str(x).strip()}
     seen_words, seen_roots = set(), set()
 
@@ -912,12 +1100,14 @@ def clean_st_tokens(words, exclude_text="", max_bytes=249, strip_colors_sizes=Tr
                 if find_brand_phrases(tok) or find_eu_claim_issues(tok, language=lang):
                     continue
                 if strip_colors_sizes:
-                    if is_de and COLOR_LEAK_RE.fullmatch(tok):
+                    if COLOR_FILTER_RE.fullmatch(tok) or COLOR_LEAK_RE.fullmatch(tok):
                         continue
                     if BARE_SIZE_RE.fullmatch(tok):
                         continue
                 rt = stem_de(tok, language=lang)
                 if tok in seen_words or rt in seen_roots or rt in excl_roots:
+                    continue
+                if is_ja and excl_nospace and tok in excl_nospace:
                     continue
                 seen_words.add(tok)
                 seen_roots.add(rt)

@@ -11,7 +11,7 @@
   "gpsr_required": true,
   "currency_decimals": 2,
   "default_tail": 0.98,
-  "price_regex": "(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \\t]*(?:EUR|€)?[ \\t]*((?:[\\d]{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)(?![\\d.,]))[ \\t]*(?:EUR|€)?(?![ \\t]*(?:USD|GBP|JPY|CAD|AUD|\\$|£|¥|￥|円|CA\\$|AU\\$|C\\$|A\\$))",
+  "price_regex": "(?:FR:20%利润价格|亚马逊-FR|亚马逊法国站?建议价?)[：:][ \\t]*(?:EUR|€)?[ \\t]*((?:[\\d]{1,3}(?:[.,]\\d{3})+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)(?![\\d.,]))[ \\t]*(?:EUR|€)?(?![ \\t]*(?:USD|US\\$|GBP|JPY|CAD|AUD|\\$|£|¥|￥|円|CA\\$|AU\\$|C\\$|A\\$))",
   "color_column_cands": ["亚马逊法国站颜色", "法国站颜色", "颜色", "Couleur", "Color", "color", "Farbe"],
   "copy_columns": {
     "title": ["法语标题", "法国站标题", "标题", "Titre", "Title", "德语标题"],

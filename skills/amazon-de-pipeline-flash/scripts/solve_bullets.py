@@ -69,7 +69,8 @@ BANNED = [
     "nike", "adidas", "puma", "champion", "under armour", "fruit of the loom",
     "new balance", "calvin klein", "tommy hilfiger", "hugo boss", "ralph lauren",
     "tom tailor", "jack wolfskin", "the north face", "vero moda", "street one",
-    "s.oliver", "zara", "mango", "esprit", "uniqlo", "primark", "bonprix",
+    "s.oliver", "levi's", "g-star", "h&m", "c&a", "jack & jones", "jack and jones",
+    "zara", "mango", "esprit", "uniqlo", "primark", "bonprix",
     "superdry", "carhartt", "dickies", "disney", "marvel", "pokemon", "lego",
     "barbie", "amazon", "ebay", "temu", "shein", "zalando", "otto",
     "geschenk", "geschenkidee", "geburtstag", "weihnacht", "einschulung",
@@ -91,31 +92,63 @@ CLAIM_RE = re.compile(
 )
 
 # 欧盟及多语种高危医疗/杀菌/环保/非材质 100% 绝对化宣称
-MATERIAL_NOUNS = (
-    r"(?:polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide|"
-    r"leinen|lyocell|modal|nylon|kaschmir|hanf|bambus|leder|pu|baumwoll|cotton|silk|wool|linen)"
+MATERIAL_NOUNS_LAT = (
+    r"(?:polyester|elasthan|elastan|elastane|elastam|elastano|spandex|"
+    r"baumwolle|baumwoll|cotton|coton|cotone|algod[oó]n|"
+    r"viskose|viscose|viscosa|rayon|polyamid|polyamide|poliammide|poliamida|"
+    r"poli[eé]ster|acryl|acrylic|acrylique|acrilico|acr[ií]lico|"
+    r"wolle|wool|laine|lana|seide|silk|soie|seta|seda|"
+    r"leinen|linen|lin|lino|lyocell|modal|nylon|"
+    r"kaschmir|cashmere|cachemire|cachemira|"
+    r"hanf|hemp|chanvre|canapa|c[aá]ñamo|canamo|"
+    r"bambus|bamboo|bambou|bamb[uù]|bamb[uú]|"
+    r"leder|leather|cuir|pelle|cuoio|cuero|piel|pu|"
+    r"fleece|suede|daim|velvet|velours|velluto|terciopelo|denim|satin|chiffon|jersey|"
+    r"[eé]lasthanne|[eé]lastane)"
 )
+MATERIAL_NOUNS_JA = (
+    r"(?:ポリエステル|綿|コットン|ナイロン|レーヨン|ウール|シルク|リネン|麻|"
+    r"ポリウレタン|スパンデックス|アクリル|カシミヤ|カシミア|モダール|テンセル|"
+    r"シリコン|ステンレス|レザー|本革|合皮|フリース|デニム|ベルベット|サテン|シフォン|ジャージー|竹繊維|ヘンプ)"
+)
+MATERIAL_NOUNS = r"(?:" + MATERIAL_NOUNS_LAT + r"|" + MATERIAL_NOUNS_JA + r")"
 _LAT_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
 _LAT_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß])"
+_LAT_NUM_L = r"(?<![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])"
+_LAT_NUM_R = r"(?![A-Za-zÀ-ÖØ-öø-ÿŒœŠšŽžŸß0-9])"
+_MAT_QUAL_RE = r"(?:(?:recycled|recycl[eé]e?s?|riciclat[oaie]|reciclad[oa]s?|再生|リサイクル)\s*)?"
 EU_MEDICAL_RE = re.compile(
     _LAT_L + r"(heilend\w*|heilt|heilung|schmerzfrei\w*|schmerzlindernd\w*|therapie\w*|"
     r"therapeutisch\w*|medizinisch\w*|arthrose|rheuma\w*|durchblutung\w*|"
     r"entzündungshemmend\w*|entzuendungshemmend\w*|neurodermitis|ekzem\w*|orthopädisch\w*|"
     r"orthopaedisch\w*|desinfizierend\w*|antiviral\w*|keimfrei\w*|bakterienabtötend\w*|"
-    r"cure[sd]?|curing|back\s+pain|fda[\s\-]?approved|antibacterial|antimicrobial|"
-    r"antibact[eé]rien(?:ne|s)?|eco[\s\-]?friendly|organic|[eé]cologique(?:s)?|"
+    r"cure[sd]?|curing|back\s+pain|fda[\s\-]?approved|"
     r"100\s*%\s*guarantee[d]?|100\s*%\s*garantie|garanzia\s+100\s*%|garant[ií]a\s+100\s*%)" + _LAT_R
-    + r"|(?:医療用|肩こり解消|腰痛解消|抗菌|殺菌|除菌|100\s*%\s*保証|１００％保証)",
+    + r"|(?:医療用|肩こり解消|腰痛解消|治療|治る|殺菌|除菌|100\s*%\s*保証|１００％保証)",
     re.I,
 )
-EU_ABS_100_RE = re.compile(r"100\s*%(?!\s*" + MATERIAL_NOUNS + r"\b)", re.I)
+EU_WARN_RE = re.compile(
+    _LAT_L + r"(antibakteriell\w*|antimikrobiell\w*|hypoallergen\w*|"
+    r"umweltfreundlich\w*|klimaneutral\w*|co2[\s\-]?neutral\w*|nachhaltig\w*|"
+    r"ökologisch\w*|oekologisch\w*|biologisch\s+abbaubar|schadstofffrei\w*|"
+    r"frei\s+von\s+schadstoffen|chemiefrei\w*|bio[\s\-]?zertifiziert\w*|100\s*%\s*bio|"
+    r"antibacterial|antimicrobial|eco[\s\-]?friendly|organic|"
+    r"antibact[eé]rien(?:ne|s)?|[eé]cologique(?:s)?|"
+    r"antibatterico|ecologico|antibacteriano|ecol[oó]gico)" + _LAT_R
+    + r"|(?:抗菌|エコフレンドリー|オーガニック)",
+    re.I,
+)
+EU_ABS_100_RE = re.compile(
+    r"100\s*%(?!\s*" + _MAT_QUAL_RE + r"(?:" + MATERIAL_NOUNS_LAT + _LAT_R + r"|" + MATERIAL_NOUNS_JA + r"))",
+    re.I,
+)
 
 BAD_CHARS = set("!$?_{}^¬¦~#<>*™®©€…†‡¢£¥±")
 # 专用字段不在五点重复（面料成分 / 护理说明 / 原产国）
 DEDICATED_FIELD_RE = re.compile(
     r"\b(waschen|waschbar|bügeln|buegeln|trocknen|bleichen|reinigung|pflege|pflegehinweis|waschanleitung|"
     r"zusammensetzung|materialzusammensetzung|fasergehalt|herkunftsland|hergestellt in|ursprungsland|"
-    r"\d+\s*%\s*(polyester|elasthan|baumwolle|viskose|polyamid|acryl|wolle|seide))\b", re.I)
+    r"\d+\s*%\s*(polyester|elasthan|elastan|baumwolle|viskose|polyamid|acryl|wolle|seide))\b", re.I)
 UNINCLUDED_RE = re.compile(r"\b(nicht im lieferumfang|abgebildete\w*|nicht enthalten|sind nicht dabei)\b", re.I)
 
 
@@ -127,9 +160,9 @@ def hit_banned(text, banned):
         if not bl:
             continue
         if bl in BANNED_STEMS:
-            pat = r"(?<![a-zäöüß0-9])" + re.escape(bl)
+            pat = _LAT_NUM_L + re.escape(bl)
         else:
-            pat = r"(?<![a-zäöüß0-9])" + re.escape(bl) + r"(?![a-zäöüß0-9])"
+            pat = _LAT_NUM_L + re.escape(bl) + _LAT_NUM_R
         if re.search(pat, low):
             hits.append(bl)
     return hits
@@ -228,14 +261,18 @@ def check_text(text, banned):
         errs.append("eu-medical:" + m.group(0))
     if EU_ABS_100_RE.search(text):
         errs.append("abs-100%")
-    m = DEDICATED_FIELD_RE.search(text)
-    if m:
-        errs.append("dedicated-field:" + m.group(0))
-    m = UNINCLUDED_RE.search(text)
-    if m:
-        errs.append("unincluded-item:" + m.group(0))
-    head, sep, body = text.partition(": ")
-    if not sep or not head or len(head) > 80 or ":" in head:
+    if _LANG == "de":
+        m = DEDICATED_FIELD_RE.search(text)
+        if m:
+            errs.append("dedicated-field:" + m.group(0))
+        m = UNINCLUDED_RE.search(text)
+        if m:
+            errs.append("unincluded-item:" + m.group(0))
+    if _LANG == "ja" and "：" in text and ": " not in text:
+        head, sep, body = text.partition("：")
+    else:
+        head, sep, body = text.partition(": ")
+    if not sep or not head or len(head) > 80 or ":" in head or "：" in head:
         errs.append("header-format")
     elif not body or (_LANG != "ja" and not (body[0].isupper() or body[0].isdigit())):
         errs.append("body-not-uppercase-start")
@@ -290,7 +327,10 @@ def main():
             parts.append(text)
         if not ok:
             continue
-        bodies = [pt.split(": ", 1)[1] for pt in parts]
+        bodies = [
+            (pt.split("：", 1)[1] if (_LANG == "ja" and "：" in pt and ": " not in pt) else pt.split(": ", 1)[1])
+            for pt in parts
+        ]
         if len(set(bodies)) < 5:
             fails.append((sku, "duplicate bullet bodies"))
             continue
@@ -302,7 +342,7 @@ def main():
                 if jac >= 0.60:
                     intra_warns.append((sku, i + 1, j + 1, round(jac, 2)))
         for pt in parts:
-            hd = pt.split(": ", 1)[0].strip()
+            hd = (pt.split("：", 1)[0] if (_LANG == "ja" and "：" in pt and ": " not in pt) else pt.split(": ", 1)[0]).strip()
             if hd.lower() != b5_hdr_low:
                 hdr_counter[hd] += 1
         joined = "<br><br>".join(parts)

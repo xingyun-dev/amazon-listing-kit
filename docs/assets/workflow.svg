@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 248" width="1040" height="248" role="img" aria-labelledby="wf-title wf-desc">
+  <title id="wf-title">amazon-listing-kit 四阶段自动化上架流程图</title>
+  <desc id="wf-desc">ERP 原始表 → AI 体检/合并/编号/算价 → 看图/文案/250词/合规 → 填模板 + 门禁 5 项全绿上传</desc>
+  <style>
+    text {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    }
+    .canvas-bg { fill: #f8fafc; stroke: #e2e8f0; }
+    .divider { stroke: #e2e8f0; }
+    .header-title { fill: #0f172a; font-size: 13px; font-weight: 700; }
+    .header-sub { fill: #64748b; font-size: 12px; font-weight: 500; }
+    .header-pill-bg { fill: #eef2f6; stroke: #d8e1eb; }
+    .header-pill-txt { fill: #334155; font-size: 11px; font-weight: 600; }
+    .card { fill: #ffffff; stroke: #cbd5e1; }
+    .card-pass { fill: #f0fdf4; stroke: #86efac; }
+    .card-sep { stroke: #eef2f6; }
+    .card-pass-sep { stroke: #dcfce7; }
+    .step-bg { fill: #f1f5f9; stroke: #e2e8f0; }
+    .step-txt { fill: #334155; font-size: 10.5px; font-weight: 700; letter-spacing: 0.4px; }
+    .step-pass-bg { fill: #dcfce7; stroke: #86efac; }
+    .step-pass-txt { fill: #166534; font-size: 10.5px; font-weight: 700; letter-spacing: 0.4px; }
+    .card-title { fill: #0f172a; font-size: 13.5px; font-weight: 700; }
+    .card-title-sm { fill: #0f172a; font-size: 12.5px; font-weight: 700; }
+    .card-en { fill: #64748b; font-size: 11px; font-weight: 500; }
+    .card-desc { fill: #475569; font-size: 11px; font-weight: 500; }
+    .card-desc-pass { fill: #166534; font-size: 11px; font-weight: 600; }
+    .icon-stroke { stroke: #475569; fill: none; }
+    .icon-dot { fill: #475569; stroke: #475569; }
+    .icon-pass { stroke: #15803d; fill: none; }
+    .arrow-line { stroke: #94a3b8; fill: none; }
+    .arrow-head { fill: #94a3b8; }
+    .dot-ok { fill: #16a34a; }
+    .footer-txt { fill: #64748b; font-size: 11px; font-weight: 500; }
+
+    @media (prefers-color-scheme: dark) {
+      .canvas-bg { fill: #0d1117; stroke: #30363d; }
+      .divider { stroke: #21262d; }
+      .header-title { fill: #f0f6fc; }
+      .header-sub { fill: #8b949e; }
+      .header-pill-bg { fill: #161b22; stroke: #30363d; }
+      .header-pill-txt { fill: #c9d1d9; }
+      .card { fill: #161b22; stroke: #30363d; }
+      .card-pass { fill: #0d1f16; stroke: #238636; }
+      .card-sep { stroke: #21262d; }
+      .card-pass-sep { stroke: #194d2c; }
+      .step-bg { fill: #21262d; stroke: #30363d; }
+      .step-txt { fill: #c9d1d9; }
+      .step-pass-bg { fill: #122d1d; stroke: #2ea043; }
+      .step-pass-txt { fill: #56d364; }
+      .card-title { fill: #f0f6fc; }
+      .card-title-sm { fill: #f0f6fc; }
+      .card-en { fill: #8b949e; }
+      .card-desc { fill: #adbac7; }
+      .card-desc-pass { fill: #56d364; }
+      .icon-stroke { stroke: #8b949e; }
+      .icon-dot { fill: #8b949e; stroke: #8b949e; }
+      .icon-pass { stroke: #3fb950; }
+      .arrow-line { stroke: #6e7681; }
+      .arrow-head { fill: #6e7681; }
+      .dot-ok { fill: #3fb950; }
+      .footer-txt { fill: #8b949e; }
+    }
+  </style>
+
+  <!-- Outer frame -->
+  <rect class="canvas-bg" x="8" y="8" width="1024" height="232" rx="14" stroke-width="1"/>
+
+  <!-- Header -->
+  <circle class="dot-ok" cx="29" cy="30" r="4"/>
+  <text class="header-title" x="41" y="34">amazon-listing-kit</text>
+  <line class="divider" x1="176" y1="22" x2="176" y2="38" stroke-width="1"/>
+  <text class="header-sub" x="188" y="34">4 阶段全本地自动化上架流程</text>
+
+  <rect class="header-pill-bg" x="814" y="19" width="202" height="22" rx="11" stroke-width="1"/>
+  <text class="header-pill-txt" x="915" y="34" text-anchor="middle">9 Marketplaces · Local Only</text>
+
+  <line class="divider" x1="24" y1="52" x2="1016" y2="52" stroke-width="1"/>
+
+  <!-- Card 1: ERP 原始表 -->
+  <rect class="card" x="24" y="68" width="227" height="132" rx="12" stroke-width="1"/>
+  <rect class="step-bg" x="40" y="84" width="28" height="18" rx="6" stroke-width="1"/>
+  <text class="step-txt" x="54" y="96.5" text-anchor="middle">01</text>
+  <g class="icon-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(219, 85)">
+    <rect x="0" y="0" width="16" height="16" rx="2.5"/>
+    <line x1="0" y1="5.5" x2="16" y2="5.5"/>
+    <line x1="5.5" y1="5.5" x2="5.5" y2="16"/>
+  </g>
+  <text class="card-title" x="40" y="128">ERP 原始表</text>
+  <text class="card-en" x="40" y="148">Raw ERP Product Sheet</text>
+  <line class="card-sep" x1="40" y1="164" x2="235" y2="164" stroke-width="1"/>
+  <text class="card-desc" x="40" y="183">店小秘 / 马帮 / 领星 / 手填表</text>
+
+  <!-- Arrow 1 -->
+  <line class="arrow-line" x1="255" y1="134" x2="269" y2="134" stroke-width="1.5" stroke-linecap="round"/>
+  <polygon class="arrow-head" points="268,129 276,134 268,139"/>
+
+  <!-- Card 2: AI 体检/合并/编号/算价 -->
+  <rect class="card" x="279" y="68" width="227" height="132" rx="12" stroke-width="1"/>
+  <rect class="step-bg" x="295" y="84" width="28" height="18" rx="6" stroke-width="1"/>
+  <text class="step-txt" x="309" y="96.5" text-anchor="middle">02</text>
+  <g class="icon-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(474, 85)">
+    <line x1="1" y1="4" x2="15" y2="4"/>
+    <line x1="1" y1="8" x2="15" y2="8"/>
+    <line x1="1" y1="12" x2="15" y2="12"/>
+    <circle class="icon-dot" cx="5" cy="4" r="1.5"/>
+    <circle class="icon-dot" cx="11" cy="8" r="1.5"/>
+    <circle class="icon-dot" cx="6" cy="12" r="1.5"/>
+  </g>
+  <text class="card-title" x="295" y="128">AI 体检/合并/编号/算价</text>
+  <text class="card-en" x="295" y="148">Audit · Merge · SKU · Price</text>
+  <line class="card-sep" x1="295" y1="164" x2="490" y2="164" stroke-width="1"/>
+  <text class="card-desc" x="295" y="183">表头适配 · 补父体 · 站点币种</text>
+
+  <!-- Arrow 2 -->
+  <line class="arrow-line" x1="510" y1="134" x2="524" y2="134" stroke-width="1.5" stroke-linecap="round"/>
+  <polygon class="arrow-head" points="523,129 531,134 523,139"/>
+
+  <!-- Card 3: 看图/文案/250词/合规 -->
+  <rect class="card" x="534" y="68" width="227" height="132" rx="12" stroke-width="1"/>
+  <rect class="step-bg" x="550" y="84" width="28" height="18" rx="6" stroke-width="1"/>
+  <text class="step-txt" x="564" y="96.5" text-anchor="middle">03</text>
+  <g class="icon-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(729, 85)">
+    <path d="M9.5 1.5H4a1.5 1.5 0 0 0-1.5 1.5v10A1.5 1.5 0 0 0 4 14.5h8a1.5 1.5 0 0 0 1.5-1.5V5.5z"/>
+    <polyline points="9.5 1.5 9.5 5.5 13.5 5.5"/>
+    <line x1="5.5" y1="9" x2="10.5" y2="9"/>
+    <line x1="5.5" y1="11.8" x2="9" y2="11.8"/>
+  </g>
+  <text class="card-title" x="550" y="128">看图/文案/250词/合规</text>
+  <text class="card-en" x="550" y="148">Vision · Copy · Keywords · Audit</text>
+  <line class="card-sep" x1="550" y1="164" x2="745" y2="164" stroke-width="1"/>
+  <text class="card-desc" x="550" y="183">分类 · 标题/五点 · 违禁词预检</text>
+
+  <!-- Arrow 3 -->
+  <line class="arrow-line" x1="765" y1="134" x2="779" y2="134" stroke-width="1.5" stroke-linecap="round"/>
+  <polygon class="arrow-head" points="778,129 786,134 778,139"/>
+
+  <!-- Card 4: 填模板 + 门禁 5 项全绿上传 -->
+  <rect class="card-pass" x="789" y="68" width="227" height="132" rx="12" stroke-width="1.25"/>
+  <rect class="step-pass-bg" x="805" y="84" width="60" height="18" rx="6" stroke-width="1"/>
+  <text class="step-pass-txt" x="835" y="96.5" text-anchor="middle">04 PASS</text>
+  <g class="icon-pass" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(984, 85)">
+    <path d="M8 1.5l5.5 2.2v4.3c0 3.4-2.3 5.7-5.5 6.8-3.2-1.1-5.5-3.4-5.5-6.8V3.7z"/>
+    <polyline points="5.5 8.1 7.3 9.9 10.7 6.5"/>
+  </g>
+  <text class="card-title-sm" x="805" y="128">填模板 + 门禁 5 项全绿上传</text>
+  <text class="card-en" x="805" y="148">Fill Template · 5-Check Gate</text>
+  <line class="card-pass-sep" x1="805" y1="164" x2="1000" y2="164" stroke-width="1"/>
+  <text class="card-desc-pass" x="805" y="183">官方 .xlsm + SKU 绑定表可上传</text>
+
+  <!-- Footer -->
+  <text class="footer-txt" x="520" y="222" text-anchor="middle">零 API Key · 零 .env · 无需亚马逊授权   |   DE 已多批实战验证，其余 8 站首次需探查空白模板   |   默认 standard 档跨平台通用</text>
+</svg>

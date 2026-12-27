@@ -23,10 +23,10 @@ python install.py --doctor
 - 真实店铺 SKU 前缀、客户订单、采购成本或内部图床内网 IP；
 - 包含真实商品信息的批次 Excel 表或 `.xlsm` 模板。
 
-新增示例请统一放在 `examples/`，使用 `YOUR_BRAND`、`example.com`、`DEMO260101` 等虚构占位符。
+新增示例请统一放在 `examples/`，使用 `YOUR_BRAND`、`example.com`、`DEMO260101` 等虚构占位符。安全边界与漏洞反馈渠道见 [`SECURITY.md`](SECURITY.md)。
 
 ## 3. 常见贡献方向
 
 - **新增品类映射（最推荐）**：复制 `skills/amazon-de-pipeline-flash/config/mappings/ADULT_APPAREL_EXAMPLE.json` 或 `GENERIC_NON_APPAREL_EXAMPLE.json`，核对官方模板 `Gültige Werte` 合法值后提交。
-- **修复德语合规或词规则**：改动 `validate.py` / `solve_bullets.py` / `pack_250_cells.py` 时，记得同步对应的镜像脚本副本并跑通 `install.py --doctor`。
+- **修复多站点合规或词规则**：改动 `validate.py` / `solve_bullets.py` / `pack_250_cells.py` 时，记得同步对应的镜像脚本副本并跑通 `install.py --doctor`。
 - **更新文档与示例**：同步修改后在 `README.md` / `使用指南_小白版.md` 验证无断链且保持 0 个非 `text` 命令行代码块。

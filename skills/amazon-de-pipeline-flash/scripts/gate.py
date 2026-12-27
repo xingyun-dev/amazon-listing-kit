@@ -218,7 +218,7 @@ def main():
                     help="检查档位：quick=预览 / standard=默认5项纯Python可上传 / full=可选含Windows红框终检")
     ap.add_argument("--map", default="", help="显式指定 模板->源表 映射 JSON：{\"模板文件名或前缀\": [\"源表名\", ...]}")
     ap.add_argument("--workers", type=int, default=4, help="红框终检并发（默认 4）")
-    ap.add_argument("--jobs", type=int, default=0, help="纯 Python 检查并发数（默认自动 min(8, max(2, CPU))）")
+    ap.add_argument("--jobs", type=int, default=0, help="纯 Python 检查并发数（默认自动 min(4, max(2, CPU))）")
     ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认读 口径.yaml[\"站点\"]）")
     ap.add_argument("--skip-red-frame", action="store_true", help="仅调试：full 档下跳过红框")
     a = ap.parse_args()
@@ -310,7 +310,7 @@ def main():
     def task_skumap():
         smap = os.path.join(out_dir, "ImportSkuMap_%s_全部_已填.xlsx" % batch)
         cmd = [PY, str(HERE / "gen_sku_map.py"), "--waitdir", waitdir,
-               "--out", smap, "--batch", batch]
+               "--site", site_code, "--out", smap, "--batch", batch]
         for p in tpls:
             cmd += ["--tpl", p]
         rc, out, secs = run_cmd(cmd)

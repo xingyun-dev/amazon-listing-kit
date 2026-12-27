@@ -26,6 +26,26 @@ except ImportError:
         return True
 
 
+try:
+    from lib.site_profile import resolve_sheet_name
+except ImportError:
+    def resolve_sheet_name(sheetnames, kind, site=None):
+        cands = ("Vorlage", "Template", "Modèle", "Modele", "Modello", "Plantilla", "テンプレート")
+        for c in cands:
+            if c in sheetnames:
+                return c
+        low = {str(n).strip().lower(): n for n in sheetnames}
+        for c in cands:
+            hit = low.get(c.strip().lower())
+            if hit:
+                return hit
+        for n in sheetnames:
+            nl = str(n).strip().lower()
+            if any(c.lower() in nl for c in cands):
+                return n
+        return None
+
+
 SKIP_NAME_TOKENS = ("_备份_", "ImportSkuMap", "预检报告", "错误汇总", "交付门禁")
 
 
@@ -36,21 +56,27 @@ def _should_skip(path):
     return any(tok in base for tok in SKIP_NAME_TOKENS)
 
 
-def tpl_contribution_skus(path):
-    """模板 Vorlage 的贡献SKU 集合（第5行 API 含 contribution_sku 的列，第7行起）。
-    read_only 下必须顺序 iter_rows，ws.cell 随机访问会退化到分钟级。"""
+def tpl_contribution_skus(path, site=None):
+    """模板主表（Vorlage/Template/Modèle/Modello/Plantilla/テンプレート）的贡献SKU 集合。
+    前 10 行动态定位含 contribution_sku 的 API 行，read_only 下顺序 iter_rows。"""
     out = set()
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    ws = wb["Vorlage"]
+    sname = resolve_sheet_name(wb.sheetnames, "template", site=site)
+    if not sname:
+        wb.close()
+        raise KeyError(f"模板里找不到主工作表（site={site}，实际表名={wb.sheetnames}）")
+    ws = wb[sname]
     col = None
+    data_start = 7
     for i, row in enumerate(ws.iter_rows(values_only=True), 1):
-        if i == 5:
+        if i <= 10 and col is None:
             for c, v in enumerate(row, 1):
                 if "contribution_sku" in str(v or ""):
                     col = c
+                    data_start = max(7, i + 2)
                     break
             continue
-        if i >= 7 and col and col <= len(row):
+        if i >= data_start and col and col <= len(row):
             v = row[col - 1]
             if v is not None and str(v).strip():
                 out.add(str(v).strip())
@@ -65,6 +91,7 @@ def main():
                     help="成品上架模板（取 SKU 列做交叉校验），可多次给：一批多份模板合并校验")
     ap.add_argument("--out", required=True, help="输出 ImportSkuMap_*.xlsx 路径")
     ap.add_argument("--batch", default="", help="批次名，用于报告")
+    ap.add_argument("--site", default="", help="站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU，默认自动识别模板工作表）")
     args = ap.parse_args()
 
     ensure_no_lock(args.waitdir)
@@ -99,10 +126,11 @@ def main():
                 if s and cs:
                     mapping[s] = cs
 
-    # 模板 SKU 集合（Vorlage 第5行 API 名定位 contribution_sku）—— 一份或多份模板取并集
+    # 模板 SKU 集合（自动识别多站点工作表名，前 10 行定位 contribution_sku）—— 一份或多份模板取并集
     tpl_skus = set()
+    site_arg = (args.site or "").strip() or None
     for tp in args.tpl:
-        tpl_skus |= tpl_contribution_skus(tp)
+        tpl_skus |= tpl_contribution_skus(tp, site=site_arg)
 
     # 只保留模板实际用到的 SKU（对齐贡献SKU列；空壳行不进模板也不进绑定表）
     plat_by_csku = {v: k for k, v in mapping.items()}   # 自定义SKU -> 原SKU

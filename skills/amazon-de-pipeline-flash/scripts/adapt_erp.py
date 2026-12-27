@@ -295,18 +295,18 @@ def _inline_unit_factor(unit: str, kind: str) -> tuple[float, str]:
 def _detect_unit_factor(header_name: str, kind: str) -> tuple[float, str]:
     low = str(header_name or "").lower()
     if kind == "weight":
-        if any(tok in low for tok in ("kg", "千克", "公斤")):
+        if re.search(r"\bkg\b|千克|公斤", low):
             return 1000.0, "kg->g(×1000)"
-        if any(tok in low for tok in ("lb", "lbs", "磅")):
+        if re.search(r"\blbs?\b|磅", low):
             return 453.59237, "lb->g(×453.59)"
-        if any(tok in low for tok in ("oz", "盎司")):
+        if re.search(r"\boz\b|盎司", low):
             return 28.34952, "oz->g(×28.35)"
         return 1.0, ""
     if kind == "dim":
         # 先判 cm/厘米/mm/毫米，再判独立 inch/in，避免 "Length in cm" 被误判为英寸
-        if any(tok in low for tok in ("cm", "厘米", "centimeter", "centimetre")):
+        if re.search(r"\bcm\b|厘米|\bcentimet(?:er|re)s?\b", low):
             return 1.0, ""
-        if any(tok in low for tok in ("mm", "毫米", "millimeter", "millimetre")):
+        if re.search(r"\bmm\b|毫米|\bmillimet(?:er|re)s?\b", low):
             return 0.1, "mm->cm(÷10)"
         cleaned = re.sub(
             r"\bin\s+(?:cm|mm|m|centimet(?:er|re)s?|millimet(?:er|re)s?|厘米|毫米|米)\b",
@@ -805,10 +805,37 @@ def _convert_and_write(
     if "SKU" not in mapped:
         raise SystemExit("[错误] 找不到 SKU 列，请用 --map JSON 显式指定（例如 {\"你的SKU列名\": \"SKU\"}）")
 
-    # 构建输出表头：标准核心列 + 代理链接 1..9 + 未映射原列（零丢失）
+    # 构建输出表头：标准核心列 + 代理链接 1..9 + 自定义非标准目标列 + 未映射原列（自动去重后缀，零丢失）
     out_headers = [site_color_col if c == "__SITE_COLOR__" else c for c in BASE_OUT_COLS]
     out_headers.extend(IMAGE_COLS)
-    extra_headers = [hdr[i] for i in unmapped_idx]
+    seen_out: set[str] = set(out_headers)
+    conv_warnings: list[str] = []
+
+    custom_extra_cols: list[str] = []
+    for std_c in mapped:
+        if std_c not in seen_out:
+            custom_extra_cols.append(std_c)
+            out_headers.append(std_c)
+            seen_out.add(std_c)
+            conv_warnings.append(f"自定义映射目标列 {std_c!r} 不在标准表头内，已保留为额外列（未丢弃）。")
+
+    unmapped_out_names: dict[int, str] = {}
+    extra_headers: list[str] = []
+    name_counts: dict[str, int] = {}
+    for i in unmapped_idx:
+        base_name = hdr[i]
+        cnt = name_counts.get(base_name, 0) + 1
+        name_counts[base_name] = cnt
+        cand = base_name if cnt == 1 else f"{base_name}_{cnt}"
+        suffix_n = cnt
+        while cand in seen_out:
+            suffix_n += 1
+            cand = f"{base_name}_{suffix_n}"
+        if cand != base_name:
+            conv_warnings.append(f"未映射列存在重名 {base_name!r}，第 {cnt} 次出现已自动重命名为 {cand!r} 以防覆盖。")
+        unmapped_out_names[i] = cand
+        extra_headers.append(cand)
+        seen_out.add(cand)
     out_headers.extend(extra_headers)
     ean_out_cols = {ci for ci, h in enumerate(out_headers, start=1) if EAN_HEADER_RE.search(str(h or ""))}
 
@@ -817,18 +844,23 @@ def _convert_and_write(
     wi_fac, wi_desc = _detect_unit_factor(hdr[mapped["宽"]], "dim") if "宽" in mapped else (1.0, "")
     h_fac, h_desc = _detect_unit_factor(hdr[mapped["高"]], "dim") if "高" in mapped else (1.0, "")
 
+    eu_thousands = site in ("DE", "FR", "IT", "ES")
+    cur_dec = int(site_prof.get("currency_decimals", 0 if site_prof.get("currency") == "JPY" else 2))
     converted_rows = []
     prices_converted = 0
     self_ref_cleared = 0
     unit_rows_converted = 0
     skipped_url_frags = 0
-    conv_warnings: list[str] = []
 
     def _convert_measure(val, hdr_fac: float, kind: str, decimals: int):
         nonlocal unit_rows_converted
         if _is_empty(val):
             return val
-        num, inline_u = _parse_value_and_unit(val)
+        num, inline_u = _parse_value_and_unit(
+            val,
+            currency_decimals=cur_dec,
+            european_thousands=eu_thousands,
+        )
         if num is None:
             return val
         if inline_u:
@@ -871,9 +903,9 @@ def _convert_and_write(
             for img_i, u in enumerate(urls[:9], start=1):
                 rec[f"代理链接 {img_i}"] = u
 
-        # 保留所有未映射原列
+        # 保留所有未映射原列（按去重后的列名写入，防止同名列覆盖）
         for src_idx in unmapped_idx:
-            rec[hdr[src_idx]] = r[src_idx]
+            rec[unmapped_out_names[src_idx]] = r[src_idx]
 
         # 清理自指父 SKU（单品行 SKU == 父SKU -> 父SKU 留空）
         sku_s = str(rec.get("SKU") or "").strip()

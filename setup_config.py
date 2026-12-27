@@ -244,6 +244,9 @@ def prompt_float(label: str, default: float, must_positive: bool = False) -> flo
         except ValueError:
             print("    [错误] 请输入合法数字（例如 0.25 或 0）。")
             continue
+        if not math.isfinite(num):
+            print("    [错误] 请输入有限数字（不接受 NaN / Infinity）。")
+            continue
         if must_positive and num <= 0:
             print("    [错误] 该数值必须大于 0。")
             continue
@@ -282,6 +285,9 @@ def apply_updates(
             raise ValueError(f"GPSR 负责人邮箱格式无效: {email_resp}")
         if email_mfr and not EMAIL_RE.match(email_mfr):
             raise ValueError(f"GPSR 制造商邮箱格式无效: {email_mfr}")
+    for nm, val in (("定价比例", ratio), ("定价倍率", multiplier), ("定价尾数", tail), ("运费", freight)):
+        if not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val):
+            raise ValueError(f"{nm} 必须为有限数值（不接受 NaN / Infinity），当前: {val!r}")
     if ratio <= 0 or multiplier <= 0:
         raise ValueError("定价比例与倍率必须大于 0")
     if currency_decimals == 0 and not float(tail).is_integer():
@@ -375,6 +381,10 @@ def main() -> int:
     cur_freight = float(p.get("运费", 0))
     cur_prefix = extract_prefix_letters(cfg)
 
+    if args.site is not None and not str(args.site).strip():
+        print("[错误] --site 不能为空字符串，请指定有效站点代码（DE/US/UK/FR/IT/ES/JP/CA/AU）。", file=sys.stderr)
+        return 1
+
     if args.non_interactive:
         try:
             site_code = sp.get_site_code(explicit=args.site if args.site is not None else cur_site)
@@ -389,8 +399,22 @@ def main() -> int:
         brand = _clean(args.brand) if args.brand is not None else cur_brand
         mfr = _clean(args.manufacturer) if args.manufacturer is not None else brand
         origin = _clean(args.origin) if args.origin is not None else cur_origin
-        e_resp = _clean(args.email_resp) if args.email_resp is not None else (cur_email_resp or ("responsible@example.com" if gpsr_req else ""))
-        e_mfr = _clean(args.email_mfr) if args.email_mfr is not None else (cur_email_mfr or ("manufacturer@example.com" if gpsr_req else ""))
+        if gpsr_req:
+            e_resp = _clean(args.email_resp) if args.email_resp is not None else cur_email_resp
+            e_mfr = _clean(args.email_mfr) if args.email_mfr is not None else cur_email_mfr
+            if not e_resp or not e_mfr:
+                print(
+                    f"[警告] 目标站点 {site_code} 为欧盟站，必须提供有效的 GPSR 双邮箱"
+                    "（不会自动填入 example.com 占位值）；请补充 --email-resp 与 --email-mfr。",
+                    file=sys.stderr,
+                )
+        else:
+            e_resp = _clean(args.email_resp) if args.email_resp is not None else (
+                "" if "example.com" in cur_email_resp.lower() else cur_email_resp
+            )
+            e_mfr = _clean(args.email_mfr) if args.email_mfr is not None else (
+                "" if "example.com" in cur_email_mfr.lower() else cur_email_mfr
+            )
         ratio = args.ratio if args.ratio is not None else cur_ratio
         mult = args.multiplier if args.multiplier is not None else cur_mult
         if args.tail is not None:
@@ -400,6 +424,12 @@ def main() -> int:
             print(f"[提示] 站点 {site_code}（{currency}）为零小数币种，默认尾数已自动切换为 {tail}。")
         else:
             tail = cur_tail
+            if currency_decimals > 0 and float(cur_tail) == 0.0 and cur_site != site_code:
+                print(
+                    f"[提示] 从 {cur_site} 切换至 {site_code}（{currency}），未传 --tail，"
+                    f"当前保留尾数 0；如需小数位尾数请显式传 --tail {default_site_tail}。",
+                    file=sys.stderr,
+                )
         freight = args.freight if args.freight is not None else cur_freight
         prefix = _clean(args.sku_prefix) if args.sku_prefix is not None else cur_prefix
     else:
@@ -455,7 +485,7 @@ def main() -> int:
             print(f"      提示：{site_code}（{site_name}）为非欧盟站点，GPSR 邮箱可选，直接回车保留或输入 - 清空。")
             e_resp = prompt_str(
                 "GPSR 负责人邮箱（可选）",
-                cur_email_resp,
+                "" if "example.com" in cur_email_resp.lower() else cur_email_resp,
                 lambda s: bool(EMAIL_RE.match(s)),
                 "请输入合法邮箱格式，或直接回车跳过 / 输入 - 清空",
                 mask_default=True,
@@ -463,7 +493,7 @@ def main() -> int:
             )
             e_mfr = prompt_str(
                 "GPSR 制造商邮箱（可选）",
-                cur_email_mfr,
+                "" if "example.com" in cur_email_mfr.lower() else cur_email_mfr,
                 lambda s: bool(EMAIL_RE.match(s)),
                 "请输入合法邮箱格式，或直接回车跳过 / 输入 - 清空",
                 mask_default=True,
